@@ -48,20 +48,22 @@ if ! command -v xcodebuild >/dev/null 2>&1; then
   exit 1
 fi
 
+# Cargo.toml declares no staticlib, so the iOS builds ask for one here.
 build_target() {
   local target="$1"
   IPHONEOS_DEPLOYMENT_TARGET="16.0" \
     CARGO_TARGET_DIR="$BUILD_DIR" \
-    cargo build "${CARGO_FLAGS[@]}" --target "$target"
+    cargo rustc "${CARGO_FLAGS[@]}" --lib --crate-type staticlib --target "$target"
 }
 
+# Writes the bindings next to `library`, a file in the target's release folder.
 # uniffi reads the crate's own `uniffi.toml` from the crate root, so no `--config`.
 generate_swift_bindings() {
   local target="$1"
-  local lib_path="$BUILD_DIR/$target/release/lib$RUST_NAME.a"
+  local library="$2"
   cargo run "${CARGO_FLAGS[@]}" --features uniffi-cli \
     --bin uniffi-bindgen generate \
-    --library "$lib_path" \
+    --library "$BUILD_DIR/$target/release/$library" \
     --language swift \
     --out-dir "$BUILD_DIR/$target/release/"
 }
@@ -152,10 +154,10 @@ assemble_macos_framework() {
   echo "==> Building for $target (--cfg mobile --cfg ios)"
   IPHONEOS_DEPLOYMENT_TARGET="" \
   CARGO_TARGET_DIR="$BUILD_DIR" \
-    cargo rustc "${CARGO_FLAGS[@]}" --lib --target "$target" --features pollster -- \
+    cargo rustc "${CARGO_FLAGS[@]}" --lib --crate-type cdylib --target "$target" --features pollster -- \
       --cfg mobile --cfg ios \
       -C link-arg="-Wl,-install_name,@rpath/$FFI_NAME.framework/$FFI_NAME"
-  generate_swift_bindings "$target"
+  generate_swift_bindings "$target" "lib$RUST_NAME.dylib"
 
   # The Swift package compiles the wrapper generated from the iOS library,
   # and that wrapper checks every uniffi checksum when an app starts.
@@ -206,12 +208,12 @@ EOF
 
 echo "==> Building for aarch64-apple-ios"
 build_target "aarch64-apple-ios"
-generate_swift_bindings "aarch64-apple-ios"
+generate_swift_bindings "aarch64-apple-ios" "lib$RUST_NAME.a"
 assemble_framework "aarch64-apple-ios"
 
 echo "==> Building for aarch64-apple-ios-sim"
 build_target "aarch64-apple-ios-sim"
-generate_swift_bindings "aarch64-apple-ios-sim"
+generate_swift_bindings "aarch64-apple-ios-sim" "lib$RUST_NAME.a"
 assemble_framework "aarch64-apple-ios-sim"
 
 echo "==> Bundling iOS xcframework"

@@ -28,9 +28,12 @@ include = [
     "/THIRD_PARTY_NOTICES.md",
 ]
 
+# The cdylib serves the Python wheel, the wasm package, the Android AAR and the
+# macOS slice. `tools/build_ios` asks for the iOS static library itself with
+# `cargo rustc --crate-type staticlib`, so no other build links one.
 [lib]
 name = "fragmentcolor"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["cdylib", "rlib"]
 
 # The uniffi-bindgen CLI that `tools/build_ios` and `tools/build_android` run to write
 # the Swift and Kotlin bindings, with `--features uniffi-cli`. `cargo install` skips it.
