@@ -36,6 +36,7 @@ fn configure_aliases() {
         apple: { any(target_os = "macos", target_os = "ios") },
         android: { target_os = "android" },
         mobile: { any(android, ios) },
+        simulator: { all(ios, target_abi = "sim") },
         desktop: { not(any(wasm, mobile)) },
         python: { all(desktop, feature="python") },
     }
@@ -45,6 +46,7 @@ fn configure_aliases() {
     println!("cargo::rustc-check-cfg=cfg(apple)");
     println!("cargo::rustc-check-cfg=cfg(android)");
     println!("cargo::rustc-check-cfg=cfg(mobile)");
+    println!("cargo::rustc-check-cfg=cfg(simulator)");
     println!("cargo::rustc-check-cfg=cfg(desktop)");
 }
 

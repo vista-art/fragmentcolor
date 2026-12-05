@@ -144,6 +144,11 @@ mod reflect {
             "ios" => Some(build == Ios),
             "android" => Some(build == Android),
             "mobile" => Some(matches!(build, Ios | Android)),
+            // The xcframework holds a device slice and a Simulator slice.
+            "simulator" => match build {
+                Ios => None,
+                Wasm | Python | Android => Some(false),
+            },
             "dev" | "test" | "doc" | "doctest" | "miri" => Some(false),
             // The wheel builds for every desktop OS, so these stay open there.
             "apple" => match build {

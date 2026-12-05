@@ -19,5 +19,8 @@ pub(crate) mod android_window;
 #[cfg(any(ios, all(test, macos)))]
 pub(crate) mod metal_layer;
 
+#[cfg(simulator)]
+pub(crate) mod simulator;
+
 #[cfg(all(desktop, feature = "winit"))]
 mod winit_window;

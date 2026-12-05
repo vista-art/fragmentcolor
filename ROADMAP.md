@@ -64,6 +64,7 @@ Items found while reviewing 0.12.6, and the checks and error model that 0.13.0 b
 - [x] docs.rs builds 0.12.6 green
 - [x] Declare naga's `wgsl-out` feature, which the GLSL path and the WGSL the browser gets use, and `glsl-out`, which `process_overrides` needs (0.12.7)
 - [x] Drop the `popErrorScope` and `requestAdapter` rewrite in `platforms/web/patch_glue.mjs`, since wgpu 31 reads their `null` as empty (0.12.9)
+- [ ] Drop `src/core/renderer/platform/simulator.rs` and its `simulator` alias once a wgpu release carries gfx-rs/wgpu#11209, which skips the indirect command buffer probe on the iOS Simulator
 - [x] Validation fails on a method without `#[lsp_doc]`, and on a method page whose object has no such method (0.12.6)
 - [x] Fix the dead `Shader::get_bytes` link on the `Renderer::read_storage` page (0.12.6)
 - [x] Fix the `Model` and `Material` pages, which described a `Model::sync_transform` that does not exist and said models that share a mesh collide, where the renderer instances them (0.12.6)
