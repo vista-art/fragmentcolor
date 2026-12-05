@@ -75,6 +75,7 @@ A patch release for apps that compute and render without a window. Renders on on
 - The commit that bumps the consumers after a release skips CI, whose checks failed with no jobs.
 - The Android AAR builds with Gradle 9.9.3, the Android Gradle plugin 9.5.3 and Kotlin 2.5.0 against SDK 37, and depends on JNA 5.19.1 and kotlinx-coroutines 1.11.0. An app may still compile against SDK 28.
 - Every workflow runs the newest major of each action. The docs site moves to Astro 7.4, Starlight 0.43 and starlight-blog 0.31, and the JavaScript example and the REPL to Vite 8.
+- The free-threaded Python 3.14 wheels skip 32-bit Linux, musllinux and Windows, since rust-numpy 0.30 supports a free-threaded Python on a 32-bit target only from 3.15.
 
 ## 0.12.8: Materials
 
