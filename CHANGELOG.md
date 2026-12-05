@@ -19,11 +19,11 @@ A patch release for apps that compute and render without a window. Renders on on
 0.12.9 keeps every public signature. These changes in behavior can show:
 
 - A native `render` blocks while two earlier renders are on the GPU, until the oldest finishes, and returns an error after 10 seconds of that wait. A `render` that a second thread starts on the same `Renderer` blocks until the first one submits. The web has no cap.
-- Once the device is lost, `render` and `read_storage` return `DeviceError` with the cause in `detail`, a texture readback returns `TextureError::Readback`, and `create_target`, `create_texture_target`, `create_texture` and the other creates return `InitializationError::DeviceError`. A headless render or create returned `Ok`, a window render returned `SurfaceError::Validation`, and a read returned a generic map error. A new `Renderer` opens a new device.
+- Once the device is lost, `render` and `read_storage` return `DeviceError` with the cause in `detail`, a texture readback returns `TextureError::Readback`, and the creates return `InitializationError::DeviceError`, which `create_texture` and `create_storage_texture` wrap in `RendererError::InitializationError` and the other languages raise as the base `FragmentColorError`. A headless render or create returned `Ok`, a window render returned `SurfaceError::Validation`, and a read returned a generic map error. A new `Renderer` opens a new device.
 - The six colormaps above draw different colors, so every picture that uses them changes. `plasma` ends in yellow, where its blue channel reached 3.6 at the end.
 - `read_storage` refuses a root whose buffer the last render bound at another size, with `StorageBindingNotFound`, where it returned the bytes of the other shader's buffer. A shader that declares a storage root at a size another shader gave it a different one logs a warning, once for each root and size, since the new buffer drops what earlier passes wrote.
 - On macOS and iOS `render` records every pass before it submits any, where it submitted between two compute passes. It still waits for the GPU after a compute pass that binds a storage texture with atomic access.
-- The crate's license is `MIT AND Apache-2.0`, since the `turbo` colormap ports Google's Apache-2.0 code. A license audit that allows only MIT needs Apache-2.0 too.
+- The crate's license is `MIT AND Apache-2.0`, since the `turbo` colormap ports Google's Apache-2.0 code and `spectral` blends ColorBrewer's Apache-2.0 colors. A license audit that allows only MIT needs Apache-2.0 too.
 - Rust 1.88 is the oldest Rust that builds the crate, and `rust-version` in `Cargo.toml` says so.
 - A Swift package depends on `.upToNextMinor(from: "0.12.9")`. A minor release may change signatures, and a patch never does.
 - `cargo install fragmentcolor` no longer installs a `uniffi-bindgen` binary. The binary builds with `--features uniffi-cli`, which `./fc build_ios` and `./fc build_android` pass.
@@ -49,7 +49,7 @@ A patch release for apps that compute and render without a window. Renders on on
 
 ### Build
 
-- The `uniffi-bindgen` binary needs the `uniffi-cli` feature, so a dependent no longer compiles uniffi's CLI, `clap` or `cargo_metadata`. The unused `phf`, `uniffi` and `derive-new` dependencies are gone, and `objc2-app-kit` builds only for the Python wheel.
+- The `uniffi-bindgen` binary needs the `uniffi-cli` feature, so a dependent no longer compiles uniffi's CLI, `clap` or `cargo_metadata`. The unused `phf` and `uniffi` build dependencies and the unused `derive-new` dependency are gone, and `objc2-app-kit` builds only for the Python wheel.
 - The crate declares a `cdylib` and an `rlib`. `./fc build_ios` asks for the static library itself, so a dependent no longer links one it never uses.
 - `build.rs` runs the docs pipeline in a git checkout only when `FC_DOCS` is set, as this repository's `.cargo/config.toml` sets it. A crate that depends on FragmentColor by git or by path no longer runs the pipeline, or fails on its checks.
 - The build no longer stamps its time into the library, and the GPU error report reads the build profile when it compiles.

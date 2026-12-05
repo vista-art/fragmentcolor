@@ -240,4 +240,4 @@ Platform support follows upstream [wgpu](https://github.com/gfx-rs/wgpu):
 
 ## License
 
-FragmentColor is released under the [MIT License](./LICENSE.md). Registry shaders that port outside code keep their authors' terms, which [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) lists. The `turbo` colormap ports Apache-2.0 code, so the crate's license is `MIT AND Apache-2.0`.
+FragmentColor is released under the [MIT License](./LICENSE.md). Registry shaders that port outside code keep their authors' terms, which [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) lists. The `turbo` and `spectral` colormaps carry Apache-2.0 work, Google's Turbo fit and ColorBrewer's Spectral colors, so the crate's license is `MIT AND Apache-2.0`.
