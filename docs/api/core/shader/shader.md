@@ -176,7 +176,7 @@ A `set` on a field or an item uploads only its bytes at the next render that bin
 
 ## Immediate data
 
-Immediate data, declared with `var<immediate>`, works on every platform, in render and compute shaders. One root that fits the device's `max_immediate_size` takes native immediates. It becomes a classic uniform buffer instead on the web, on the GL backends, on a device without immediates, and when the shader declares more than one root, with one binding per root in the lowest bind group the shader leaves free. On WebGL2 and native GL the uniform is padded to a multiple of 16 bytes, as those backends take it. A root must therefore also follow the uniform layout rules, such as a 16-byte array stride, and `Shader::new` refuses one that doesn't. An entry point reads at most one root.
+Immediate data, declared with `var<immediate>`, works on every platform, in render and compute shaders. One root that fits the device's `max_immediate_size` takes native immediates. It becomes a classic uniform buffer instead on the web, on the GL backends, on a device without immediates, and when the shader declares more than one root, with one binding per root in the lowest bind group the shader leaves free. On WebGL2 and native GL the uniform is padded to a multiple of 16 bytes, as those backends take it. A root must therefore also follow the uniform layout rules, such as the 16-byte alignment of a struct member that is itself a struct, and `Shader::new` refuses one that doesn't. A root holds no array, as WGSL's immediate data rules say. An entry point reads at most one root.
 
 A root takes its bytes whole through `set`, as a storage root does. A struct root also takes each field by name, as in `pc.color`, as numbers or as that field's bytes.
 

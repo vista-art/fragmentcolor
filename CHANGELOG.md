@@ -25,6 +25,7 @@ A patch release for apps that compute and render without a window. Renders on on
 - On macOS and iOS `render` records every pass before it submits any, where it submitted between two compute passes. It still waits for the GPU after a compute pass that binds a storage texture with atomic access.
 - The crate's license is `MIT AND Apache-2.0`, since the `turbo` colormap ports Google's Apache-2.0 code and `spectral` blends ColorBrewer's Apache-2.0 colors. A license audit that allows only MIT needs Apache-2.0 too.
 - Rust 1.95 is the oldest Rust that builds the crate, as `parking_lot` 0.13 needs, and `rust-version` in `Cargo.toml` says so.
+- `Shader::new` refuses an array in `var<immediate>`, as a root or inside a struct root, since naga 31 follows WGSL's rules for immediate data.
 - A Swift package depends on `.upToNextMinor(from: "0.12.9")`. A minor release may change signatures, and a patch never does.
 - `cargo install fragmentcolor` no longer installs a `uniffi-bindgen` binary. The binary builds with `--features uniffi-cli`, which `./fc build_ios` and `./fc build_android` pass.
 

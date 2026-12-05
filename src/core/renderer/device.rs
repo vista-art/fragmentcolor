@@ -37,8 +37,10 @@ pub(crate) async fn request_adapter(
 }
 
 /// The features a device may open with, when the adapter offers them.
-/// `Shader::new` refuses a shader that needs any other feature.
-pub(crate) const CANDIDATES: wgpu::Features = wgpu::Features::IMMEDIATES
+/// `Shader::new` refuses a shader that needs any other feature. wgpu turns on
+/// `CORE_FEATURES_AND_LIMITS` itself wherever the adapter has it.
+pub(crate) const CANDIDATES: wgpu::Features = wgpu::Features::CORE_FEATURES_AND_LIMITS
+    .union(wgpu::Features::IMMEDIATES)
     .union(wgpu::Features::TEXTURE_COMPRESSION_BC)
     .union(wgpu::Features::TEXTURE_COMPRESSION_BC_SLICED_3D)
     .union(wgpu::Features::TEXTURE_COMPRESSION_ETC2)

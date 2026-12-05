@@ -1411,7 +1411,8 @@ fn features_no_device_opens_fail_at_new() {
 @compute @workgroup_size(1) fn cs_main() { textureAtomicMax(counts, vec2<i32>(0), 1lu); }"
             .to_string(),
         "enable wgpu_ray_query;\n@compute @workgroup_size(1) fn cs_main() {}".to_string(),
-        "@compute @workgroup_size(1) fn cs_main() { let x: f64 = 1.0lf; }".to_string(),
+        "enable wgpu_f64;\n@compute @workgroup_size(1) fn cs_main() { let x: f64 = 1.0lf; }"
+            .to_string(),
     ];
     for source in sources {
         assert!(is_valid_anywhere(&source), "{source}");
@@ -1629,8 +1630,8 @@ fn whole_values_are_refused() {
     assert_eq!(shader.get::<[f32; 3]>("u.b").expect("u.b"), [1.0, 2.0, 3.0]);
 }
 
-// Story: naga refuses f16 in immediate data, as a root and inside a struct root,
-// so Shader::new fails with naga's report.
+// Story: immediate data can't hold f16, as a root or inside a struct root,
+// so Shader::new fails with a report that points at the declaration.
 #[test]
 fn f16_immediates_fail_at_new() {
     let sources = [
@@ -1640,6 +1641,7 @@ fn f16_immediates_fail_at_new() {
     for source in sources {
         let error = Shader::new(source).expect_err("f16 immediates");
         assert!(matches!(error, ShaderError::ValidationError(_)), "{error}");
+        assert!(error.to_string().contains("`pc` holds f16"), "{error}");
     }
 }
 
@@ -1805,7 +1807,7 @@ fn f16_directive_in_a_helper_part() {
     assert!(shader.object.source.starts_with("enable f16;"));
 }
 
-// Story: naga 30 refuses `enable subgroups;` as an extension it doesn't implement yet,
+// Story: naga 31 refuses `enable subgroups;` as an extension it doesn't implement yet,
 // so subgroup code leaves it out. A naga that takes it fails here, and the docs that
 // say to leave it out change with it.
 #[test]
@@ -1922,7 +1924,8 @@ fn moved_reports_match_the_written_source() {
 }
 
 // Story: an immediate root a uniform can't hold fails at Shader::new on every device,
-// since a device without native immediates binds it as a uniform.
+// since a device without native immediates binds it as a uniform. Immediate data
+// holds no array, which naga refuses before the uniform rules apply.
 #[test]
 fn immediates_follow_uniform_rules() {
     let shader = |declaration: &str| {
@@ -1936,13 +1939,21 @@ fn immediates_follow_uniform_rules() {
     let field = shader(
         "struct Weights { weights: array<f32, 4> };\nvar<immediate> pc: Weights;\nfn read() -> f32 { return pc.weights[1]; }",
     );
+    let nested = shader(
+        "struct Gain { value: f32 };\nstruct Mix { scale: f32, gain: Gain };\nvar<immediate> pc: Mix;\nfn read() -> f32 { return pc.gain.value; }",
+    );
     for source in [array, field] {
         let err = Shader::new(source.as_str()).unwrap_err().to_string();
         assert!(
-            err.contains("immediate roots pc must also follow the uniform layout rules"),
+            err.contains("Arrays are not supported in the immediate address space"),
             "{err}"
         );
     }
+    let err = Shader::new(nested.as_str()).unwrap_err().to_string();
+    assert!(
+        err.contains("immediate roots pc must also follow the uniform layout rules"),
+        "{err}"
+    );
     let vector = shader("var<immediate> pc: vec4<f32>;\nfn read() -> f32 { return pc.y; }");
     assert!(Shader::new(vector.as_str()).is_ok());
 }
