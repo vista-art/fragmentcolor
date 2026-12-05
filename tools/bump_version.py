@@ -85,6 +85,7 @@ def bump_version(file_path, bump_type):
             pkg['version'] = new_version
             with site_pkg.open('w', encoding='utf-8') as f:
                 json.dump(pkg, f, ensure_ascii=False, indent=2)
+                f.write("\n")
             print(f"Bumped version in {site_pkg} from {old} to {new_version}")
         except Exception as e:
             print(f"Warning: failed updating {site_pkg}: {e}")
