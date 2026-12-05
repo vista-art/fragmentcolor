@@ -214,11 +214,9 @@ jobs:
           args: --release --out dist
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
       - uses: actions/setup-python@v7
-        if: matrix.platform.free_threaded != false
         with:
           python-version: 3.14t
       - name: Build free-threaded wheels
-        if: matrix.platform.free_threaded != false
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
