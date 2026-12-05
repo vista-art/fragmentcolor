@@ -24,7 +24,7 @@ const HOLDS = [
     name: 'typescript',
     latestMajor: 7,
     reason:
-      '@astrojs/check and @astrojs/language-server peer-depend on typescript ^5 || ^6; astro check crashes under 7',
+      '@astrojs/check peer-depends on typescript ^5 || ^6, and astro check refuses to run under 7',
   },
 ];
 

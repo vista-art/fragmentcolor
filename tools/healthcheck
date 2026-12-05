@@ -322,20 +322,22 @@ ensure_playwright() {
   # Playwright's extractor can stall on GitHub's Linux runners.
   #
   # It stops after "extracting archive" with one file on disk. The fallback
-  # fetches the same zips from Playwright's CDN with curl, unpacks them with
-  # the system `unzip`, and puts them in the `chrome-linux/` folders under
+  # fetches the same Chrome for Testing zips from Playwright's CDN with curl,
+  # unpacks them with the system `unzip`, and puts them in the folders under
   # `chromium-<build>` and `chromium_headless_shell-<build>` that `chromium.launch()` reads.
   #
-  # The lockfile pins playwright@1.56.0, which runs Chromium build 1194. Bump both together.
-  local pw_build=1194
+  # The lockfile pins playwright@1.65.2, which runs Chromium build 1255, Chrome 159.0.8154.6.
+  # Bump all three together: Playwright's `browsers.json` lists the build and the Chrome version.
+  local pw_build=1255
+  local pw_chrome=159.0.8154.6
   local pw_cache="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
   mkdir -p "$pw_cache"
   # The installer goes first, and the fallback fetches what it left out.
   echo "[ensure_playwright] pnpm exec playwright install --no-shell chromium (best-effort)"
   ( cd "$dir" && DEBUG=pw:install with_timeout 240 pnpm exec playwright install --no-shell chromium ) || \
     echo "[ensure_playwright] official installer didn't finish; falling through to manual"
-  if [ ! -x "$pw_cache/chromium-$pw_build/chrome-linux/chrome" ]; then
-    local url="https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/$pw_build/chromium-linux.zip"
+  if [ ! -x "$pw_cache/chromium-$pw_build/chrome-linux64/chrome" ]; then
+    local url="https://cdn.playwright.dev/builds/cft/$pw_chrome/linux64/chrome-linux64.zip"
     local zip="$pw_cache/chromium-$pw_build.zip"
     echo "[ensure_playwright] curl + unzip chromium from $url"
     rm -rf "$pw_cache/chromium-$pw_build"
@@ -350,8 +352,8 @@ ensure_playwright() {
   else
     echo "[ensure_playwright] chromium binary already present"
   fi
-  if [ ! -x "$pw_cache/chromium_headless_shell-$pw_build/chrome-linux/headless_shell" ]; then
-    local url="https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/$pw_build/chromium-headless-shell-linux.zip"
+  if [ ! -x "$pw_cache/chromium_headless_shell-$pw_build/chrome-headless-shell-linux64/chrome-headless-shell" ]; then
+    local url="https://cdn.playwright.dev/builds/cft/$pw_chrome/linux64/chrome-headless-shell-linux64.zip"
     local zip="$pw_cache/chromium_headless_shell-$pw_build.zip"
     echo "[ensure_playwright] curl + unzip chromium-headless-shell from $url"
     rm -rf "$pw_cache/chromium_headless_shell-$pw_build"
