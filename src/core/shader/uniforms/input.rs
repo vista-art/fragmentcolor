@@ -32,7 +32,7 @@ impl UniformInput {
                     _ => Err(mismatch(key, slot, "a texture")),
                 };
             }
-            Self::Bytes(bytes) => return fill_root(key, slot, bytes),
+            Self::Bytes(bytes) => return fill_bytes(key, slot, bytes),
             Self::Bool(value) => vec![f64::from(u8::from(value))],
             Self::Number(value) => vec![value],
             Self::Numbers(values) => values,
@@ -101,12 +101,15 @@ impl TryFrom<UniformData> for UniformInput {
     }
 }
 
-/// Raw bytes for a storage or push-constant root, which must be exactly its size.
-fn fill_root(key: &str, slot: &UniformData, bytes: Vec<u8>) -> Result<UniformData, ShaderError> {
+/// Raw bytes for a key with a fixed size, in the layout the GPU reads: a whole uniform,
+/// storage or push-constant root, or a field or an item of one. They must be exactly its size.
+fn fill_bytes(key: &str, slot: &UniformData, bytes: Vec<u8>) -> Result<UniformData, ShaderError> {
+    use UniformData as U;
     let span = match slot {
-        UniformData::Storage(entries) => entries.first().map(|entry| entry.span),
-        UniformData::PushConstant(entries) => entries.first().map(|entry| entry.span),
-        _ => None,
+        U::Storage(entries) => entries.first().map(|entry| entry.span),
+        U::PushConstant(entries) => entries.first().map(|entry| entry.span),
+        U::Texture(_) | U::Sampler(_) | U::Bool(_) | U::Bytes(_) => None,
+        other => Some(other.size()).filter(|size| *size > 0),
     };
     match span {
         Some(span) if bytes.len() == span as usize => Ok(UniformData::Bytes(bytes)),
@@ -391,9 +394,10 @@ mod tests {
         );
     }
 
-    // Story: raw bytes fill storage and push-constant roots, and nothing else.
+    // Story: raw bytes fill any key with a fixed size, a whole root or a field,
+    // and never a texture or a sampler.
     #[test]
-    fn bytes_fill_only_buffer_roots() {
+    fn bytes_fill_every_sized_key() {
         let bytes = UniformInput::Bytes(vec![1, 2, 3, 4]);
         let storage = UniformData::Storage(vec![StorageEntry {
             inner: vec![UniformData::Float(0.0)],
@@ -408,16 +412,20 @@ mod tests {
         assert_eq!(resolve(bytes.clone(), storage), expected);
         assert_eq!(resolve(bytes.clone(), push), expected);
 
-        let err = resolve(bytes.clone(), UniformData::Vec4(vec![0.0; 4])).unwrap_err();
-        assert!(
-            err.ends_with("key: expected vec4<f32>, got raw bytes"),
-            "{err}"
-        );
+        assert_eq!(resolve(bytes.clone(), UniformData::Float(0.0)), expected);
         let shape = StructShape {
             fields: Vec::new(),
             size: 4,
         };
-        assert!(resolve(bytes, UniformData::Struct(shape)).is_err());
+        assert_eq!(resolve(bytes.clone(), UniformData::Struct(shape)), expected);
+
+        let err = resolve(bytes.clone(), UniformData::Vec4(vec![0.0; 4])).unwrap_err();
+        assert!(err.ends_with("key: expected 16 bytes, got 4"), "{err}");
+        let err = resolve(bytes, texture_slot()).unwrap_err();
+        assert!(
+            err.ends_with("key: expected a texture, got raw bytes"),
+            "{err}"
+        );
     }
 
     // Story: raw bytes replace a whole root, so too few and too many both fail.

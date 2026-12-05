@@ -233,22 +233,11 @@ impl UniformStorage {
 
     /// Update a single uniform
     pub fn update(&mut self, key: &str, value: &UniformData) -> Result<(), ShaderError> {
+        if let UniformData::Bytes(bytes) = value {
+            return self.write_bytes(key, bytes);
+        }
         // Fast path: exact key exists in the index
         if let Some((offset, size, uniform)) = self.uniforms.get_mut(key) {
-            // Special-case: storage root receiving raw bytes
-            let root = key.split('.').next().unwrap_or(key).to_string();
-            let is_storage_root = matches!(uniform.data, UniformData::Storage(_)) && root == *key;
-            if is_storage_root && let UniformData::Bytes(b) = value {
-                self.set_storage_bytes(&root, b)?;
-                return Ok(());
-            }
-            // Special-case: push root receiving raw bytes
-            let is_push_root = matches!(uniform.data, UniformData::PushConstant(_)) && root == *key;
-            if is_push_root && let UniformData::Bytes(b) = value {
-                self.set_push_bytes(&root, b)?;
-                return Ok(());
-            }
-
             // A texture takes the incoming id and keeps the slot's reflected metadata.
             // Id 0 unsets the slot.
             match (&uniform.data, value) {
@@ -387,6 +376,58 @@ impl UniformStorage {
             }
             Ok(())
         }
+    }
+
+    /// Writes raw bytes over `key`, a whole root, a field or an item, in the layout the GPU reads.
+    /// The key keeps its declared type, so a typed set or get of it works as before.
+    fn write_bytes(&mut self, key: &str, bytes: &[u8]) -> Result<(), ShaderError> {
+        if self.storage_blobs.contains_key(key) {
+            return self.set_storage_bytes(key, bytes);
+        }
+        if self.push_blobs.contains_key(key) {
+            return self.set_push_bytes(key, bytes);
+        }
+        let (root, blob, range) = self.locate_bytes(key)?;
+        if bytes.len() != range.len() {
+            return Err(refuse_count(key, range.len(), bytes.len()));
+        }
+        let target = match blob {
+            Blob::Uniform => Some(&mut self.uniform_bytes),
+            Blob::Storage => self.storage_blobs.get_mut(&root),
+            Blob::Push => self.push_blobs.get_mut(&root),
+        };
+        match target {
+            Some(target) if range.end <= target.len() => {
+                target[range.clone()].copy_from_slice(bytes)
+            }
+            _ => return Err(ShaderError::InvalidKey(key.into())),
+        }
+        if blob == Blob::Storage {
+            mark_storage(&mut self.storage_changes, &root, range);
+        }
+        Ok(())
+    }
+
+    /// Where the bytes of `key` live: its root, the blob that holds the root, and their range there.
+    fn locate_bytes(&self, key: &str) -> Result<(String, Blob, Range<usize>), ShaderError> {
+        if let Some((offset, size, _)) = self.uniforms.get(key) {
+            let root = key.split('.').next().unwrap_or(key).to_string();
+            let blob = if self.storage_blobs.contains_key(&root) {
+                Blob::Storage
+            } else if self.push_blobs.contains_key(&root) {
+                Blob::Push
+            } else {
+                Blob::Uniform
+            };
+            let start = *offset as usize;
+            return Ok((root, blob, start..start.saturating_add(*size as usize)));
+        }
+        let (root, blob, start, leaf) = self.locate_key(key)?;
+        Ok((
+            root,
+            blob,
+            start..start.saturating_add(leaf.size() as usize),
+        ))
     }
 
     /// The declared type of `key`, including nested and indexed keys like `buf.items[2].v`.

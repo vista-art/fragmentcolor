@@ -1222,9 +1222,18 @@ fn indexed_keys_check_the_declared_type() {
     assert!(matches!(shape, UniformData::Vec4(_)));
 }
 
-// Story: raw bytes fill a storage root, and are rejected anywhere else.
+/// The little-endian bytes of `values`.
+fn bytes_of(values: &[f32]) -> Vec<u8> {
+    values
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect()
+}
+
+// Story: raw bytes fill any key with a fixed size, a root, a field or an item,
+// in the layout the GPU reads, and the key keeps its declared type.
 #[test]
-fn set_takes_bytes_only_for_buffer_roots() {
+fn set_takes_bytes_on_every_sized_key() {
     let shader = Shader::new(TYPED).expect("shader");
     let blob: Vec<u8> = (0..48).collect();
     shader
@@ -1235,9 +1244,46 @@ fn set_takes_bytes_only_for_buffer_roots() {
     assert_eq!(storage.get_bytes("buf").expect("blob"), &blob[..]);
     drop(storage);
 
-    let bytes = UniformInput::Bytes(vec![0; 8]);
-    assert!(shader.object.set_input("cell", bytes.clone()).is_err());
-    assert!(shader.object.set_input("buf.items[0].v", bytes).is_err());
+    let cell = [7i32.to_le_bytes(), (-2i32).to_le_bytes()].concat();
+    shader
+        .object
+        .set_input("cell", UniformInput::Bytes(cell))
+        .expect("bytes into a uniform root");
+    assert_eq!(shader.get::<[i32; 2]>("cell").expect("cell"), [7, -2]);
+    shader.set("cell", [1, 2]).expect("a typed set after bytes");
+    assert_eq!(shader.get::<[i32; 2]>("cell").expect("cell"), [1, 2]);
+
+    let item = bytes_of(&[1.0, 2.0, 3.0, 4.0]);
+    shader
+        .object
+        .set_input("buf.items[2].v", UniformInput::Bytes(item))
+        .expect("bytes into a storage item");
+    let v: [f32; 4] = shader.get("buf.items[2].v").expect("item");
+    assert_eq!(v, [1.0, 2.0, 3.0, 4.0]);
+    let storage = shader.object.storage.read();
+    assert_eq!(&storage.get_bytes("buf").expect("blob")[..32], &blob[..32]);
+    drop(storage);
+
+    let element = bytes_of(&[5.0, 6.0, 7.0, 8.0]);
+    shader
+        .object
+        .set_input("u.arr[1]", UniformInput::Bytes(element))
+        .expect("bytes into a uniform array element");
+    let e: [f32; 4] = shader.get("u.arr[1]").expect("element");
+    assert_eq!(e, [5.0, 6.0, 7.0, 8.0]);
+
+    let short = UniformInput::Bytes(vec![0; 4]);
+    let err = shader.object.set_input("cell", short.clone()).unwrap_err();
+    assert!(
+        err.to_string().ends_with("expected 8 bytes, got 4"),
+        "{err}"
+    );
+    let err = shader.object.set_input("u.arr[0]", short).unwrap_err();
+    assert!(
+        err.to_string().ends_with("expected 16 bytes, got 4"),
+        "{err}"
+    );
+    assert_eq!(shader.get::<[i32; 2]>("cell").expect("cell"), [1, 2]);
 }
 
 // Story: an array of structs costs one key per field, not one per element, and its elements still resolve.
