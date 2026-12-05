@@ -1,5 +1,7 @@
 //! Reads a shader's storage buffer back to the CPU through a pooled readback buffer.
 
+use std::ops::Range;
+
 use crate::Shader;
 #[cfg(not(wasm))]
 use crate::core::renderer::{MAP_LIMIT, poll_map};
@@ -17,7 +19,7 @@ impl Renderer {
         start: Start,
     ) -> Result<Vec<u8>, RendererError> {
         let missing = || RendererError::StorageBindingNotFound(binding.to_string());
-        let declared = shader.object.storage_span(binding).ok_or_else(missing)?;
+        let slice = shader.object.locate_storage(binding)?.ok_or_else(missing)?;
         if let Some(context) = self.context.read().as_ref() {
             context.check_lost("read_storage")?;
         }
@@ -27,37 +29,32 @@ impl Renderer {
         #[cfg(not(wasm))]
         let _ = start;
         // The buffer behind the root is another shader's when the last render bound it at another size.
-        let (buffer, span) = context
+        let buffer = context
             .storage_registry
-            .get(binding)
-            .filter(|entry| entry.span == declared)
-            .map(|entry| (entry.buffer.clone(), entry.span))
+            .get(&slice.root)
+            .filter(|entry| entry.span == slice.span)
+            .map(|entry| entry.buffer.clone())
             .ok_or_else(missing)?;
-        let read = read_buffer_bytes(&context, &buffer, span).await;
+        let read = read_buffer_bytes(&context, &buffer, slice.range).await;
         context.check_lost("read_storage")?;
         read
     }
 }
 
-/// Copy `[0, span)` of `buffer` into a pooled readback buffer, map it,
-/// and return exactly `span` bytes of it. The copy and the map both take
-/// `span` rounded up to whole 4-byte words, the size wgpu copies and maps.
-///
-/// Caller has already validated:
-///   - the shader declares the storage binding,
-///   - the renderer's `storage_registry` has materialized the GPU buffer
-///     (i.e. at least one render pass with this binding has fired).
+/// Copies `range` of `buffer` into a readback buffer, maps it, and returns exactly those bytes.
+/// The copy takes the whole 4-byte words around `range`, since wgpu copies and maps words,
+/// and the buffer holds whole words. The buffer is the one the last render bound for the root.
 async fn read_buffer_bytes(
     context: &RenderContext,
     buffer: &wgpu::Buffer,
-    span: u64,
+    range: Range<u64>,
 ) -> Result<Vec<u8>, RendererError> {
-    if span == 0 {
+    if range.is_empty() {
         return Ok(Vec::new());
     }
 
-    // Copies and maps take whole 4-byte words, and the buffer holds them.
-    let padded = pools::align_size(span);
+    let first = range.start - range.start % wgpu::COPY_BUFFER_ALIGNMENT;
+    let padded = pools::align_size(range.end) - first;
     let staging = {
         let mut pool = context.readback_pool.write();
         pool.take(&context.device, padded)
@@ -68,7 +65,7 @@ async fn read_buffer_bytes(
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Storage readback encoder"),
         });
-    encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, padded);
+    encoder.copy_buffer_to_buffer(buffer, first, &staging, 0, padded);
     context.queue.submit(Some(encoder.finish()));
     let readback = PendingReadback::new(&context.readback_pool, staging.clone());
 
@@ -94,7 +91,8 @@ async fn read_buffer_bytes(
     let view = slice.get_mapped_range().map_err(|e| {
         RendererError::Error(format!("storage readback get_mapped_range failed: {e:?}"))
     })?;
-    let bytes = view[..span as usize].to_vec();
+    let skip = (range.start - first) as usize;
+    let bytes = view[skip..skip + (range.end - range.start) as usize].to_vec();
     drop(view);
     staging.unmap();
     readback.finish();

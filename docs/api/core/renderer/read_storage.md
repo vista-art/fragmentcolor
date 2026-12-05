@@ -5,6 +5,11 @@ storage binding back to the CPU. Submits any pending uploads, copies the
 storage buffer into a pooled readback staging buffer, maps it, and returns
 the bytes.
 
+`binding` names a storage root, or a field or an item of one, as a
+[`Shader::set`](https://fragmentcolor.org/api/core/shader#set) key does,
+such as `"out.values[1]"`. A field or an item copies only the 4-byte words
+that hold it and returns only its own bytes.
+
 This is the only way to observe what a compute pass *wrote* into a storage
 binding. [`Shader::get`](https://fragmentcolor.org/api/core/shader) returns
 what was last set on the CPU side, so GPU writes don't show up through it.
@@ -27,14 +32,15 @@ the implementation drives the device forward (`device.poll(Wait)`) before
 awaiting, so callers don't have to spin their own poll loop. On Web the
 browser schedules the callback; the helper just awaits.
 
-The result holds exactly as many bytes as the binding spans, also for a
-root of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
+The result holds exactly as many bytes as the key spans, also for a key
+of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
 IEEE halves.
 
-Returns `RendererError::StorageBindingNotFound` when the shader does not
-declare a storage binding called `binding`, or when no render pass has yet
-materialized the GPU-side buffer (storage buffers are allocated lazily on
-first bind).
+Returns `RendererError::StorageBindingNotFound` when the shader declares
+no storage root of that name, when no render pass has bound the root yet
+(storage buffers are created on first bind), or when the last render bound
+it at another size. A field the root doesn't have, or an item past the
+array's end, throws the `ShaderError` that `Shader::set` throws for it.
 
 In JavaScript, `readStorage` waits for the frames rendered before it to
 report their GPU errors and throws the first one, as
@@ -72,8 +78,11 @@ pass.add_shader(&compute)?;
 renderer.render(&pass, &target)?;
 
 let bytes = renderer.read_storage(&compute, "out").await?;
+let second = renderer.read_storage(&compute, "out.values[1]").await?;
 # let values: &[f32] = bytemuck::cast_slice(&bytes);
 # assert_eq!(values, &[1.0, 2.0, 3.0, 4.0]);
+# let second: &[f32] = bytemuck::cast_slice(&second);
+# assert_eq!(second, &[2.0]);
 # Ok(())
 # }
 # fn main() -> Result<(), Box<dyn std::error::Error>> { pollster::block_on(run()) }

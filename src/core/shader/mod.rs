@@ -468,16 +468,9 @@ impl ShaderObject {
         Ok(slot.decode(bytes))
     }
 
-    /// The size of the storage root `root` this shader declares, or `None` when it declares none.
-    pub(crate) fn storage_span(&self, root: &str) -> Option<u64> {
-        let storage = self.storage.read();
-        match storage.uniforms.get(root) {
-            Some((_, _, uniform)) => match &uniform.data {
-                UniformData::Storage(data) => data.first().map(|entry| entry.span as u64),
-                _ => None,
-            },
-            None => None,
-        }
+    /// The storage root `key` names, or the root of its field or item, with the bytes it covers.
+    pub(crate) fn locate_storage(&self, key: &str) -> Result<Option<StorageSlice>, ShaderError> {
+        self.storage.read().locate_storage(key)
     }
 
     /// The entry point a pipeline runs for `stage`: the first one declared.

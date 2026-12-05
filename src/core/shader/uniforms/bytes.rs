@@ -25,6 +25,14 @@ pub(crate) struct UniformStorage {
     pub(crate) push_blobs: HashMap<String, Vec<u8>>,
 }
 
+/// The bytes a storage key covers: its root, the root's declared size, and their range in it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct StorageSlice {
+    pub root: String,
+    pub span: u64,
+    pub range: Range<u64>,
+}
+
 impl UniformStorage {
     /// Create a new UniformStorage from a HashMap of key->Uniform
     pub(crate) fn new(uniforms: &HashMap<String, Uniform>) -> Result<Self, ShaderError> {
@@ -428,6 +436,30 @@ impl UniformStorage {
             blob,
             start..start.saturating_add(leaf.size() as usize),
         ))
+    }
+
+    /// The storage root `key` names, or the root of the field or item it names, with the bytes
+    /// it covers there. `None` when the shader declares no storage root of that name.
+    pub(crate) fn locate_storage(&self, key: &str) -> Result<Option<StorageSlice>, ShaderError> {
+        let root = key.split(['.', '[']).next().unwrap_or(key);
+        let span = match self.uniforms.get(root) {
+            Some((_, _, uniform)) => match &uniform.data {
+                UniformData::Storage(entries) => entries.first().map(|entry| entry.span as u64),
+                _ => None,
+            },
+            None => None,
+        };
+        let Some(span) = span else {
+            return Ok(None);
+        };
+        let range = if root == key {
+            0..span
+        } else {
+            let (_, _, range) = self.locate_bytes(key)?;
+            range.start as u64..range.end as u64
+        };
+        let root = root.to_string();
+        Ok(Some(StorageSlice { root, span, range }))
     }
 
     /// The declared type of `key`, including nested and indexed keys like `buf.items[2].v`.
