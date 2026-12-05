@@ -64,7 +64,7 @@ members = ["examples/rust"]
 # so the wasm bundle stays slim — slugs resolve via the registry over
 # the browser's `fetch` instead.
 default = ["shaders-all"]
-python = ["pyo3", "numpy", "pollster"]
+python = ["pyo3", "numpy", "pollster", "dep:objc2-app-kit"]
 winit = ["dep:winit", "pollster"]
 
 # `network` — opt-in HTTP fetch on native targets.
@@ -169,7 +169,6 @@ wgpu-naga-bridge = "30"
 # The window traits `Renderer::create_target` takes, which wgpu and winit share.
 raw-window-handle = "0.6"
 parking_lot = "0.12"
-derive-new = "0.7"
 thiserror = "2.0"
 bytemuck = "1.0"
 half = "2.7"
@@ -208,7 +207,8 @@ numpy = { version = "0.29", optional = true }
 
 # MacOS
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3" }
+# The Python wheel finds the window behind a view.
+objc2-app-kit = { version = "0.3", optional = true }
 
 # Apple (MacOS + iOS)
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
