@@ -7,30 +7,26 @@
 
 plugins {
     id 'com.android.library'
-    id 'org.jetbrains.kotlin.android'
 }
 
 android {
-    namespace 'org.fragmentcolor'
-    compileSdk 34
+    namespace = 'org.fragmentcolor'
+    compileSdk = 34
     defaultConfig {
-        minSdk 28
-        targetSdk 34
+        minSdk = 28
+        targetSdk = 34
         consumerProguardFiles "proguard-rules.pro"
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     // The examples read fixtures relative to the repository root, as the Rust
     // doctests do. The test APK carries a copy that ExampleCase runs them from.
     sourceSets {
         androidTest {
-            assets.srcDir layout.buildDirectory.dir('fixtures')
+            assets.srcDir layout.buildDirectory.dir('fixtures').get().asFile
         }
     }
 }
@@ -56,7 +52,7 @@ dependencies {
     implementation "androidx.annotation:annotation:1.7.1"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
 
-    androidTestImplementation "org.jetbrains.kotlin:kotlin-test:1.9.22"
+    androidTestImplementation "org.jetbrains.kotlin:kotlin-test:2.5.0"
     androidTestImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3"
     androidTestImplementation "androidx.test:rules:1.5.0"
     androidTestImplementation "androidx.test.ext:junit:1.1.5"

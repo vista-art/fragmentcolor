@@ -1,5 +1,6 @@
 // Root gradle build file for the FragmentColor Kotlin workspace.
-// Provides the version catalog + plugin management for the library module.
+// The Android Gradle plugin compiles Kotlin with its built-in support,
+// and the Kotlin Gradle plugin on the classpath sets the Kotlin version.
 
 buildscript {
     repositories {
@@ -7,8 +8,8 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.2.2'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22'
+        classpath 'com.android.tools.build:gradle:9.5.3'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0'
     }
 }
 
