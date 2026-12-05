@@ -42,8 +42,8 @@ const OUTLINE: &str = include_str!("shaders/outline.wgsl");
 const NEAR: f32 = 0.1;
 const FAR: f32 = 50.0;
 
-/// The scene, its camera, and the two textures the outline reads, which
-/// follow the size of the window.
+/// The scene and its camera, with the two textures the outline reads,
+/// which follow the size of the window.
 struct Stage {
     scene: Scene,
     camera: Camera,

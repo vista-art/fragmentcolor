@@ -1,5 +1,5 @@
 //! `Scene`, the flat list of models, cameras and lights a frame shows, as in glTF and USD,
-//! with `Model`, `Camera`, `Light`, the material types, the glTF loader and the `SceneObject` trait.
+//! with `Model`, `Camera`, `Light`, the material types, glTF loader and `SceneObject` trait.
 
 mod camera;
 mod finite;

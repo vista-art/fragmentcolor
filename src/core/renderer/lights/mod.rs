@@ -691,8 +691,12 @@ impl BinningPipeline {
     }
 }
 
-/// The key of a light set: the light ids in order, the placeholder and ambient
-/// bits, the shape, and the shader when the pass has no camera to bin in.
+/// The key of a light set, which hashes:
+///
+/// - the light ids in order
+/// - the placeholder and ambient bits
+/// - the shape
+/// - the shader, when the pass has no camera to bin in
 fn set_key(shader: &ShaderObject, shape: SetShape, own_matrix: bool) -> u64 {
     let mut hasher = DefaultHasher::new();
     shader.summarize_lights().hash.hash(&mut hasher);

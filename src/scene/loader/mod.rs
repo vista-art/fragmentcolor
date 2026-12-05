@@ -214,8 +214,8 @@ impl From<GltfFailure> for SceneLoadError {
     }
 }
 
-/// What the glTF parser reads from a file: its document, its buffers, and the folder
-/// its external files sit in when it came from a path. Images stay unread here.
+/// What the glTF parser reads from a file: its document and buffers, with the folder
+/// that holds its external files when it came from a path. Images stay unread here.
 struct GltfParts {
     document: gltf::Document,
     buffers: Vec<gltf::buffer::Data>,

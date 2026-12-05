@@ -1,8 +1,8 @@
 """Runs one step of the tutorial in a window: `python host.py 02-on-the-gpu`.
 
 It loads the step's `example.py`, calls its `setup` once, and calls its `frame`
-about 60 times a second with the seconds since the window opened, the window's
-size, and the pointer, all in pixels with y pointing down. A `frame` that takes
+about 60 times a second with the seconds since the window opened, then the
+window's size and the pointer in pixels, with y pointing down. A `frame` that takes
 a seventh argument also gets the wheel and left-button drags since the last
 frame, as `{"zoom": doublings, "pan": [dx, dy]}`, where a positive zoom goes in.
 With `FC_TUTORIAL_FRAMES=n` set, it closes the window after `n` frames.

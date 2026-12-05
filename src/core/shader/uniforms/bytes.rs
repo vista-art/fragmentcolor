@@ -25,7 +25,7 @@ pub(crate) struct UniformStorage {
     pub(crate) push_blobs: HashMap<String, Vec<u8>>,
 }
 
-/// The bytes a storage key covers: its root, the root's declared size, and their range in it.
+/// The bytes a storage key covers, as a `range` in its `root`, whose declared size is `span`.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct StorageSlice {
     pub root: String,
@@ -471,8 +471,7 @@ impl UniformStorage {
     }
 
     /// Finds a key that the index does not hold by walking its root's declared shape.
-    /// Returns the root name, the blob holding the root, the key's byte offset in
-    /// that blob, and the key's declared type.
+    /// Returns the root's name and blob, with the key's byte offset in that blob and its type.
     fn locate_key(&self, key: &str) -> Result<(String, Blob, usize, &UniformData), ShaderError> {
         let (root, parts) = parse_key(key)?;
         let (root_offset, _, uniform) = self

@@ -693,8 +693,8 @@ impl Wide {
 }
 // #endregion: reference
 
-/// Where the view is and how it moves: its zoom in doublings,
-/// its center at `bits` of precision, and the reference orbits that serve it.
+/// Where the view is and how it moves: its zoom in doublings and its center
+/// at `bits` of precision, with the reference orbits that serve it.
 struct Motion {
     reference: Reference,
     next: Option<Reference>,

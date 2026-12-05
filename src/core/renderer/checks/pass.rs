@@ -1067,7 +1067,7 @@ fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         frame.context.get_texture(&id).expect("a copy")
     }
 
-    // Story: a Renderer's copy of a map goes with the Renderer, its target and its context,
+    // Story: a Renderer's copy of a map goes with the Renderer and its target and context,
     // and the map stays on the shader for the next Renderer.
     #[test]
     fn dropping_a_renderer_frees_its_map_copy() {

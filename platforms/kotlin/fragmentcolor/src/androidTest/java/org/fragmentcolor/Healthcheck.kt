@@ -28,9 +28,9 @@ class Healthcheck : ExampleCase() {
         runHeadlessRenderSmoke()
     }
 
-    // A pipeline the GPU refuses throws FragmentColorException.Device, with its kind, the
-    // step's label and the device's own detail. An error scope catches it, so the
-    // GPU error log stays empty. Its name is the class Python raises, and its message
+    // A pipeline the GPU refuses throws FragmentColorException.Device, which carries
+    // the step's label and the device's own detail beside its kind. An error scope
+    // catches it, so the GPU error log stays empty. Its name is the class Python raises, and its message
     // and toString() carry the full text.
     @Test
     fun refusedPipelineThrowsDevice() = runBlocking {

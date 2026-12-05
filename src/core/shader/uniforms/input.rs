@@ -453,7 +453,7 @@ mod tests {
 
     // Story: an f32 slot, a vector or matrix one included, takes any number that is finite
     // after rounding to f32 and refuses NaN, infinities and numbers past the f32 range,
-    // naming the key, the type and the value, as an f16 slot does.
+    // naming the key, type and value, as an f16 slot does.
     #[test]
     fn float_slots_refuse_values_past_f32() {
         let float = UniformData::Float(0.0);
@@ -485,7 +485,7 @@ mod tests {
     }
 
     // Story: an f16 slot rounds each number to the nearest f16 and refuses one that isn't
-    // finite after rounding, naming the key, the type and the value. Nothing is clamped.
+    // finite after rounding, naming the key, type and value. Nothing is clamped.
     #[test]
     fn half_slots_round_and_refuse_values_past_f16() {
         let half = UniformData::Half(0.0);

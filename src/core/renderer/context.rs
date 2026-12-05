@@ -86,7 +86,7 @@ pub(crate) struct RenderContext {
 
     /// The GPU submissions of the last renders, oldest first.
     /// A render holds this lock from the pool rewind to its last submit, since every render
-    /// shares the pools, the light sets and the scratch, and a native render waits here
+    /// shares the pools, light sets and scratch, and a native render waits here
     /// for the oldest submission while `FRAMES_IN_FLIGHT` of them are on the GPU.
     pub(super) frames: Mutex<FrameQueue>,
 

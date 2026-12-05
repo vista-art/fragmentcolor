@@ -52,7 +52,7 @@ pub(crate) struct ShaderLights {
 /// the light epoch, so one summary holds for the epoch it was taken at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LightSummary {
-    /// A hash of the live light ids in order, the ambient term and the placeholder flag.
+    /// A hash of the live light ids in order, with the ambient term and placeholder flag.
     pub(crate) hash: u64,
     /// The number of live lights.
     pub(crate) count: u64,

@@ -85,7 +85,7 @@ impl SceneObject for Model {
         // should result in one entry on the pass. The renderer iterates
         // shaders linearly and a doubled entry would set pipeline + bind
         // groups twice for the same draws. A shader that joins must fit the
-        // pass, its kind and its lights, which is checked before the mesh
+        // pass, its kind and lights included, which is checked before the mesh
         // attaches, and the join can't fail once the mesh has.
         let joined = pass
             .object

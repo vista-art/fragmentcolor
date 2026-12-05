@@ -102,7 +102,7 @@ pub(crate) fn raise_class(class: ErrorClass, message: String) -> PyErr {
     }
 }
 
-/// The exception for `error`: its class, its full message and its fields as attributes.
+/// The exception of `error`'s class, with its full message and its fields as attributes.
 pub(crate) fn raise_error<E: Classify + ?Sized>(error: &E) -> PyErr {
     let ErrorShape {
         class,

@@ -1,5 +1,5 @@
-//! What every language binding shares: the Python module,
-//! the wasm entry point, the number rules and the JavaScript brand.
+//! What every language binding shares:
+//! the Python module, wasm entry point, number rules and JavaScript brand.
 
 #[cfg(python)]
 pub mod python;
