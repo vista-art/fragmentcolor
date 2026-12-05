@@ -217,9 +217,10 @@ pollster = { version = "0.4", optional = true }
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["native-tls"], optional = true }
 
-# Mobile (iOS + Android) always needs pollster for blocking on adapter/device
-# creation inside sync FFI entry points (uniffi can't marshal non-Send futures).
-[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+# Every native target blocks with pollster: render waits for its Material maps and
+# error scopes, and the mobile FFI waits for the adapter and device. Unlike `futures`'s
+# `block_on`, it runs inside another executor. The optional entry above keeps the `pollster` feature.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 pollster = "0.4"
 
 # Android Specific
