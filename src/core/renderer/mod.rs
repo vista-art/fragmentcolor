@@ -191,21 +191,6 @@ impl Renderer {
         self.load_from(renderable, self.start()).await
     }
 
-    /// Read the GPU-side bytes of a storage binding back to the CPU.
-    ///
-    /// Submits any pending CPU→GPU uploads, copies the storage buffer into a
-    /// pooled readback staging buffer, maps it, and returns the raw bytes.
-    /// The caller is expected to `bytemuck::cast_slice::<T>` (or equivalent)
-    /// to recover the typed view.
-    ///
-    /// Returns [`RendererError::StorageBindingNotFound`] when the shader does
-    /// not declare `binding`, or when no render pass has yet materialized the
-    /// GPU-side buffer (the registry is populated lazily on first bind).
-    ///
-    /// This is intentionally explicit and async because the underlying
-    /// `map_async` is async on every platform. Keeping it visible at the
-    /// call site stops callers from paying a GPU sync per frame by accident.
-    /// [`Shader::get`] stays the cheap read of what was last set on the CPU side.
     #[lsp_doc("docs/api/core/renderer/read_storage.md")]
     pub async fn read_storage(
         &self,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // tonemap_filmic — Jim Hejl / Richard Burgess-Dawson curve (no sRGB encode needed).
 fn tonemap_filmic(c: vec3<f32>) -> vec3<f32> {
   let x = max(vec3<f32>(0.0), c - vec3<f32>(0.004));

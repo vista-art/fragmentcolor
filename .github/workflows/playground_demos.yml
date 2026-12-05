@@ -1,0 +1,73 @@
+name: Playground demos (Rust)
+
+# Builds the Rust tab of every website playground demo against this checkout and
+# runs it headless on Mesa's software Vulkan (lavapipe). See tools/js/playground_demos.mjs.
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'Cargo.*'
+      - 'build.rs'
+      - 'docs/api/**'
+      - 'scripts/**'
+      - 'docs/guides/**'
+      - 'docs/website/public/shaders/**'
+      - 'docs/website/public/playground/**'
+      - 'docs/website/src/playground/**'
+      - 'docs/website/src/demos/**'
+      - 'docs/website/src/runtime.js'
+      - 'tools/playground_demos'
+      - 'tools/js/playground_demos.mjs'
+      - '.github/workflows/playground_demos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: "always"
+
+jobs:
+  playground-demos:
+    timeout-minutes: 45
+    name: Playground demos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install system dependencies for headless GPU
+        run: |
+          sudo apt-get update -y -qq
+          sudo apt-get install -y libosmesa6-dev libegl1 libgl1-mesa-dri libxcb-xfixes0-dev mesa-vulkan-drivers
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-directories: ${{ github.workspace }}/target
+          cache-all-crates: true
+
+      # The tool imports the demo modules with Node alone, so no pnpm install runs.
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # WGPU_DEBUG=0 matches the Tests step of pull_request.yml, which explains the
+      # Vulkan loader crash it avoids under lavapipe.
+      - name: Run the playground demos
+        env:
+          WGPU_DEBUG: "0"
+        run: |
+          chmod +x ./fc ./tools/playground_demos
+          ./fc playground_demos

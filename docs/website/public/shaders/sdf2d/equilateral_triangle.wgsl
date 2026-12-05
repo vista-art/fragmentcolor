@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Inigo Quilez. 2D distance functions: https://iquilezles.org/articles/distfunctions2d/
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // sdf2d/equilateral_triangle — centered, pointing +y, circumradius `r`.
 fn equilateral_triangle(p: vec2<f32>, r: f32) -> f32 {
   let k = sqrt(3.0);

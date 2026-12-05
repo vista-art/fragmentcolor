@@ -8,6 +8,7 @@
 **Sequence.**
 
 1. **0.12.x:** fixes, shader support and tooling that keep today's public signatures. 0.12.7 is the exception: it changes signatures in every language so that 0.13.0 starts from typed errors, one set of number rules and types at the crate root, and its CHANGELOG opens with an upgrade list.
+   0.12.8 is the last patch that changes a signature. From 0.12.9 on, a patch adds API and never removes or changes a public signature in any language, a minor release may, and CI fails a patch that does.
 2. **0.12.8:** the material release, which breaks signatures as 0.12.7 does. `Material` gives way to one type per shading model, so 0.13.0 builds its 3D layer on them, and errors take one shape in every language.
 3. **0.13.0:** one breaking minor with every break and API addition that the earlier plan spread from 0.13.0 to 0.14.x: the primitives an engine drives, instances that live on `Mesh`, the 3D and scene layers with draw merging, plugins, live shader editing, the dependency features, and the record and enum changes the reference scenes need.
 4. **0.13.x:** patches that break no public API: fixes, USD loading, the feature tracks, which only add calls (characters and the 2D layer among them), the Mario walk-through and the first integrations.
@@ -62,7 +63,8 @@ Items found while reviewing 0.12.6, and the checks and error model that 0.13.0 b
 - [x] Build from read-only sources, so docs.rs documents the crate again (0.12.6)
 - [x] docs.rs builds 0.12.6 green
 - [x] Declare naga's `wgsl-out` feature, which the GLSL path and the WGSL the browser gets use, and `glsl-out`, which `process_overrides` needs (0.12.7)
-- [ ] Drop the `popErrorScope` and `requestAdapter` rewrite in `platforms/web/patch_glue.mjs`, and the `Cargo.toml` note on it, once a wgpu release carries gfx-rs/wgpu#10039. wasm-bindgen 0.2.123 and later read only `undefined` as an empty `JsOption`, and wgpu 30.0.1 still reads the `null` a clean error scope resolves with as an error
+- [x] Drop the `popErrorScope` and `requestAdapter` rewrite in `platforms/web/patch_glue.mjs`, since wgpu 31 reads their `null` as empty (0.12.9)
+- [ ] Drop `src/core/renderer/platform/simulator.rs` and its `simulator` alias once a wgpu release carries gfx-rs/wgpu#11209, which skips the indirect command buffer probe on the iOS Simulator
 - [x] Validation fails on a method without `#[lsp_doc]`, and on a method page whose object has no such method (0.12.6)
 - [x] Fix the dead `Shader::get_bytes` link on the `Renderer::read_storage` page (0.12.6)
 - [x] Fix the `Model` and `Material` pages, which described a `Model::sync_transform` that does not exist and said models that share a mesh collide, where the renderer instances them (0.12.6)
@@ -120,10 +122,8 @@ These landed in 0.12.6. JavaScript errors and the JavaScript `Shader` constructo
 - [x] A shader naga refuses reports naga's message with the source lines it points at, and the Rust `ShaderError` carries each place as a `SourceLocation` with a line, a column and a length (0.12.7)
 - [x] `f16`, subgroups, texture atomics on `r32uint` and `r32sint`, `texture_external` and `primitive_index` work in every language. A device opens with each one its adapter offers, and `Renderer::render` refuses a shader that needs one the device lacks with a `FeatureError` that names it (0.12.7)
 - [ ] The naga capabilities that need no new call join the features a device opens with, each with a test: `clip_distances`, early depth tests, barycentrics, per-vertex inputs and the `coherent` and `volatile` memory decorations
-- [ ] 64-bit values: `f64`, `i64` and `u64` with their atomics, and 64-bit texture atomics on `r64uint`, once `UniformData` reflects 64-bit scalars and `TextureFormat` takes `R64Uint`
 - [ ] `atomic<f32>` in storage buffers, once reflection takes atomic floats
 - [ ] Dual-source blending, with a blend state on `Pass` or `Pipeline`
-- [ ] Multiview and binding arrays, with a view mask on the pass and a list of textures or buffers in `Shader::set`
 
 ### Internal names
 
@@ -171,7 +171,7 @@ Every public call ships in all five languages in this release, and every platfor
 
 Every heavy item stays in this release: the 3D and scene layers, plugins, freeing on drop, non-blocking `render`, storage roots owned by their shader and the dependency features. Plugins only add calls, so they may slip to 0.13.1 if they are the last item left. Any other item that slipped would wait for 0.14.
 
-The breaks, detailed below: `add_mesh` on `Pass` takes a shader and an instance range; instances live only on `Mesh`, `add_instance` returns an index, `resize_instances` replaces `add_instances`, `clear_instances` and `set_instance_count`, and `Instance` goes; a mesh lays out its instance slots from the shader in location order, and `set_source` lays them out again; `list_keys` and `list_uniforms` go; `set` takes exact byte lengths and one key grammar; `Compare` replaces `CompareFunction`; `SamplerOptions` and `TextureOptions` gain fields and `TextureFormat` gains cases; the pool types turn internal; sizes, regions and colors become arrays, JavaScript records plain objects, and `TextureId` and `TextureUsage` plain numbers; three free functions become methods; parse errors gain fields, and every public error enum and every record FC returns turns `#[non_exhaustive]`; `Shader::new` rejects ambiguous entry points; core fills five magic uniforms; storage roots belong to their shader; GPU objects are freed on last drop; `render` stops blocking, `Renderer::load` becomes optional warm-up and `MaterialMap::texture` takes a `Texture`; neighboring entries merge, so a hand-ordered list can cost more draws than in 0.12; `Pass::add` keeps its objects in that pass only; `Scene` keeps one pass and `Scene::load` turns async; the glTF loader builds a `SceneNode` per glTF node with a `Model` per primitive over meshes the nodes share, and `scene.nodes()` returns the root nodes; `Model::new` takes references and returns a `Result`, and each instance draws at the model's transform times its `model` slot; `Camera` and `Light` stop writing into shaders; `SceneObject` is sealed and moves into core; `SceneLoadError` and `TextureError` stop wrapping decoder errors; `App` moves to the examples; and the glTF, image and KTX2 decoders move behind default features.
+The breaks, detailed below: `add_mesh` on `Pass` takes a shader and an instance range; instances live only on `Mesh`, `add_instance` returns an index, `resize_instances` replaces `add_instances`, `clear_instances` and `set_instance_count`, and `Instance` goes; a mesh lays out its instance slots from the shader in location order, and `set_source` lays them out again; `list_keys` and `list_uniforms` go; `set` takes exact byte lengths and one key grammar; `Compare` replaces `CompareFunction`; `SamplerOptions` and `TextureOptions` gain fields and `TextureFormat` gains cases; the pool types turn internal; sizes, regions and colors become arrays, JavaScript records plain objects, and `TextureId` and `TextureUsage` plain numbers; three free functions become methods; parse errors gain fields, and every public error enum and every record FC returns turns `#[non_exhaustive]`; `Shader::new` rejects ambiguous entry points; core fills five magic uniforms; storage roots belong to their shader; GPU objects are freed on last drop; `render` stops blocking, `Renderer::load` becomes optional warm-up and `MaterialMap::texture` takes a `Texture`; neighboring entries merge, so a hand-ordered list can cost more draws than in 0.12; `Pass::add` keeps its objects in that pass only; `Scene` keeps one pass and `Scene::load` turns async; the glTF loader builds a `SceneNode` per glTF node with a `Model` per primitive over meshes the nodes share, and `scene.nodes()` returns the root nodes; `Model::new` takes references and returns a `Result`, and each instance draws at the model's transform times its `model` slot; `Camera` and `Light` stop writing into shaders; `SceneObject` is sealed and moves into core; `App` moves to the examples; and the glTF, image and KTX2 decoders move behind default features.
 
 ### Before coding starts
 
@@ -210,16 +210,17 @@ Core holds `Renderer`, the targets, `Shader` with `Pipeline`, `Pass`, `Mesh`, `T
 
 - [ ] Cargo features gate dependencies only, and no feature removes a type, a variant or a method. The dependency features are on by default: `gltf`, `obj`, the `image` and `ktx2` codecs, `exr`, `network`, and `usd` once it lands. Today `image`, `ktx2` and `gltf` are required. The `shaders-*` features keep embedding the registry's WGSL
 - [ ] An `exr` decoder, through the `image` crate's `exr` codec, as a default dependency feature. The `image` codecs are `jpeg`, `png`, `bmp` and `hdr` today. It adds no call, and every environment map and reference image in the first pbrt-v4 scenes is an EXR
-- [ ] With a decoder off, `Scene::load` of that format and `create_texture` of that codec return a typed error that names the feature, the way a URL returns `NetworkError::feature_disabled()` without `network`. Each error type has one such case, which later decoders such as `usd` and `basis` reuse, so a patch adds no variant. `SceneLoadError` and `TextureError` carry the decoder's message instead of wrapping `gltf::Error` and `image::ImageError`
+- [ ] With a decoder off, `Scene::load` of that format and `create_texture` of that codec return a typed error that names the feature, the way a URL returns `NetworkError::feature_disabled()` without `network`. Each error type has one such case, which later decoders such as `usd` and `basis` reuse, so a patch adds no variant. `SceneLoadError` and `TextureError` carry the decoder's message as text, as they do since 0.12.8
 - [ ] `network` joins the defaults, which reverses the rule in `Cargo.toml` that keeps a TLS stack out of default builds. ureq builds only on Linux, macOS and Windows, so every `network` gate names those systems, as `agent()` and the ureq conversion do. Mobile keeps returning an error, with a message of its own, since `FEATURE_DISABLED` blames a feature that is now on. Every desktop wheel then compiles native-tls, so a dry run of the wheel matrix checks that its six manylinux and four musllinux targets in `publish_py.yml` find OpenSSL, which `Cargo.toml` promises only for maturin's manylinux images
-- [ ] `mobile` and `uniffi-cli` gate uniffi, which builds on every target but wasm today, and the `mobile` cfg alias in `build.rs` also requires `feature = "mobile"`. Like `python`, they gate a binding dependency and its glue
+- [ ] `mobile` gates uniffi, which builds on every target but wasm today, and the `mobile` cfg alias in `build.rs` also requires `feature = "mobile"`. Like `python`, it gates a binding dependency and its glue, as `uniffi-cli` gates the bindgen binary with uniffi's CLI and cargo metadata
 - [ ] Every packaging script turns on every dependency feature: `tools/build_web`, which drops the defaults to leave out the embedded registry and so must name each decoder, the maturin list in `pyproject.toml`, `tools/build_ios` and `tools/build_android`
-- [ ] The feature list in `scripts/reflect.rs` follows the new features: the dependency features hold in every binding build, `mobile` on iOS and Android, and `winit` and `uniffi/cli` leave. A feature name with no entry fails the build. Today an unknown feature counts as compiled, and so does its `not(...)` arm
+- [ ] The feature list in `scripts/reflect.rs` follows the new features: the dependency features hold in every binding build, `mobile` on iOS and Android, and `winit` and `uniffi-cli` leave. A feature name with no entry fails the build. Today an unknown feature counts as compiled, and so does its `not(...)` arm
+- [ ] A `glsl` feature gates naga's `glsl-in`, with a typed error of its own when it is off. The packaging scripts turn it on, since `build_web` passes `--no-default-features`
 - [ ] Validation also fails on a public struct with neither `#[lsp_doc]` nor `#[doc(hidden)]`, as it does for methods since 0.12.6
 - [ ] CI runs clippy with no default features and once per dependency feature (`cargo hack clippy --lib --each-feature` over `gltf`, `obj`, `image`, `ktx2`, `exr` and `network`), so a source build with fewer dependencies keeps compiling. Today clippy runs only with `--all-features`
 - [ ] `docs/guides/cargo-features.md` lists every feature, the error its absence returns, and the source build for each package with fewer features. It says why no slim package exists: stripping the scene and 3D exports from the 0.12.5 wasm saved 131 KB, 6.8% of its gzip size, and Rust's linker already drops the layers a Rust app never calls
 - [ ] A `build.rs` check, next to the no-panic scan, that the shader front end names no `wgpu::` type and no other FragmentColor module
-- [ ] The winit `App` and the `winit` feature move into the examples, the dead `dev` alias in `build.rs` goes, and so does the unused PyPI `gltf` dependency in `pyproject.toml`
+- [ ] The winit `App` and the `winit` feature move into the examples, and the unused PyPI `gltf` dependency in `pyproject.toml` goes
 
 ### Bindings from one attribute
 
@@ -258,7 +259,7 @@ Core holds `Renderer`, the targets, `Shader` with `Pipeline`, `Pass`, `Mesh`, `T
 - [ ] The pipeline cache key carries the record, and strip topologies set a strip index format
 - [ ] Before any wgpu call, FC checks override values and blendable formats, each with a typed error, as it has checked the device's features since 0.12.7. A failed build stays out of the cache, so the next frame reports it again
 - [x] Pipeline creation runs inside error scopes, so wgpu failures return typed errors on native and WebGL2 (0.12.7)
-- [ ] Every public error enum turns `#[non_exhaustive]`, and so does every record FC returns and users never build: the `layout()` records and `HdrInfo`. A patch can then add a variant or a field without breaking callers, and a field it adds carries a uniffi default. No FragmentColor type has the attribute today. The surface that lists no formats then gets its own `InitializationError` variant
+- [ ] Every public error enum turns `#[non_exhaustive]`, and so does every record FC returns and users never build: the `layout()` records and `HdrInfo`. A patch can then add a variant or a field without breaking callers, and a field it adds carries a uniffi default. Only `Material` has the attribute today. The surface that lists no formats then gets its own `InitializationError` variant
 - [ ] Each material type's `alpha_mode` and `double_sided` become sugar over `set_pipeline`
 
 ### Textures and samplers
@@ -267,6 +268,13 @@ Core holds `Renderer`, the targets, `Shader` with `Pipeline`, `Pass`, `Mesh`, `T
 - [ ] A texture uniform binds a view of the dimension its slot declares, so `texture_cube`, `texture_cube_array` and `texture_2d_array` slots take cube and layered textures. `Renderer::render` refuses those slots with `BindingError` today, since every view covers the whole texture
 - [ ] `TextureOptions` gains `dimension` (2D, cube, array or 3D) and a layer count, picked from the container when unset. `TextureFormat` gains the BC family, ASTC (4×4 to 12×12, Unorm, UnormSrgb and HDR), ETC2 and EAC, which the KTX2 path reads as `wgpu::TextureFormat` today. Cube, array and 3D uploads from KTX2 follow as 0.13.x patches
 - [x] `create_external_texture` goes from every binding, with its pages, since each returned an error and reshaping it later would break callers. Video without a copy returns as a new call once wgpu supports it everywhere (0.12.7)
+
+### Shader support
+
+Each of these adds a case to a public enum that a Rust `match` or a Swift `switch` covers, so they wait for this release.
+
+- [ ] 64-bit values: `f64`, `i64` and `u64` with their atomics, and 64-bit texture atomics on `r64uint`, once `UniformData` reflects 64-bit scalars and `TextureFormat` takes `R64Uint`
+- [ ] Multiview and binding arrays, with a view mask on the pass and a list of textures or buffers in `Shader::set`
 
 ### WGSL `override` constants
 
@@ -279,7 +287,8 @@ Core holds `Renderer`, the targets, `Shader` with `Pipeline`, `Pass`, `Mesh`, `T
 ### One value conversion and one key grammar for `set`
 
 - [ ] Numbers spread over struct and array keys, in declaration order
-- [ ] Bytes on any key, raw bytes into uniform struct roots included. They must fit the key exactly: the full size of a fixed-size key, or a whole number of elements for a runtime-sized array. Today only a storage or immediate root takes bytes, of exactly its size
+- [x] Bytes on any key with a fixed size, a root, a field or an item, in any root kind, of exactly the key's size (0.12.9)
+- [ ] Bytes on a runtime-sized array take a whole number of elements, and `read_storage` takes spans as `set` does (`"mail.items[0:n]"`)
 - [ ] One key grammar on `Mesh`, `Buffer` and `Shader`. `[7].tint` is one instance, `[200:250].tint` a half-open span and `[200:].tint` runs to the end. `tint` with no index writes every instance and the start value new ones take. `Shader` keys start with the root: `particles[7].pos`, `particles.pos`. Today a key reaches one element at a time (`data.arr[3].field`). `tint`, `pos` and `particles` are example names a shader would declare
 - [ ] A value fills its key exactly: one value, or the span length times the slot size in bytes, and a bare key's one value copies everywhere. `set` never changes a count, an index past the end is a typed error, and instance keys end in a slot name. A bare `get` reads the start value: the identity for a matrix, zero otherwise
 - [x] A value converts by its slot's WGSL type, so a plain `7` fills a `u32` in every language. `Shader::set` converts uniforms, and `Vertex::set` and `Instance::set` values convert when the mesh attaches (0.12.6)
@@ -307,6 +316,11 @@ Core holds `Renderer`, the targets, `Shader` with `Pipeline`, `Pass`, `Mesh`, `T
 - [ ] Textures from the create calls finish uploading inside those calls, which wait, so `render` never blocks on them. Today native `render` blocks on `load` first
 - [ ] `Renderer::load` keeps its signature as optional warm-up for any renderable. It creates a missing device and uploads every texture and mesh the renderable draws, with their vertices and instances. Pipelines still build in the first render, since their key holds the target's formats and sample count. `render` uploads whatever `load` skipped with queued writes
 - [ ] `MaterialMap::texture` stops queuing uploads for `render`. Proposed: it takes a `Texture` from `create_texture`
+- [ ] Readbacks yield in step 10 instead of blocking their thread for up to `MAP_LIMIT`, which in Python also holds the GIL. The poller waits in short steps, since wgpu-core holds its snatch lock through a fence wait and that stalls present, and each read keeps its own timeout
+- [ ] The cap of two renders in flight holds when `render` stops blocking and when `submit` runs
+- [ ] `Renderer::capabilities()` and `Renderer::memory()`, async, return records FragmentColor owns
+- [ ] A lost device has an error kind of its own (`ErrorKind::Lost` is one option), and a failed frame tells whether it reached the queue. Today a lost device returns `DeviceError`
+- [ ] `Pass::set_compute_invocations(x, y, z)` sets the invocations to cover and derives the dispatch from the workgroup size. "Invocations" is the word WGSL and `set_compute_dispatch` use
 
 ### `Buffer`
 
@@ -318,6 +332,7 @@ A `Buffer` holds uniform and storage roots. Instance data lives on `Mesh`, so a 
 - [ ] A uniform root bound to a buffer uploads once per render, however many shaders bind it
 - [ ] A storage `Buffer` bound to an `array<T>` root takes the shared key grammar: `[7].glow`, `[200:250].glow`, `[200:].glow`, and a bare `glow` for every element (`glow` is an example field)
 - [ ] Storage roots belong to their shader. A `Buffer` is the one way to share them, and `read_storage` reads it back through a shader that binds it. Today the renderer shares them by root name
+- [ ] A `Buffer` allocates its CPU copy on the first `set`, and a recipe moves an app that shares roots by name to `Buffer`
 - [ ] One GPU copy per device for `Buffer` and `Mesh`
 - [ ] GPU objects are freed when their last handle drops, and `unregister_texture` becomes an early release. Textures are freed this way since 0.12.7
 - [ ] A pass error when one buffer is read-write storage and also has another role in the same pass
@@ -521,7 +536,8 @@ The Reference scenes goal below holds the detail.
 ### More additions
 
 - [ ] Frustum culling on `Camera`, beside `sort`, which a pass that keeps models runs before it sorts (3D)
-- [ ] Picking, debug lines drawn as quads, and GPU timings, which are optional and coarse on WebGPU and absent on WebGL2
+- [ ] Picking, debug lines drawn as quads, and GPU timings through `read_timings()`, which are optional and coarse on WebGPU and absent on WebGL2
+- [ ] `Texture::read_region(region)` reads one region of a texture back
 - [ ] The web fetch and the WebGL2 readback yield reach the browser through `js_sys::global()`, so both work inside a web worker, where `web_sys::window()` is absent
 
 ### Integrations
@@ -914,6 +930,7 @@ Basis Universal encodes once and transcodes at load time into the device's nativ
 - [ ] Sampler and texture-view caches keyed by descriptor, with LRU caps
 - [ ] Pipeline warming per shader, format and sample count, so a warm-up that knows its target builds pipelines the way `renderer.load` uploads data. An optional `wgpu::PipelineCache` owned by `Renderer` on Vulkan, the only backend that supports it
 - [ ] Throttled counters and one-time warnings for frame-acquire retries on `Lost` and `Outdated`
+- [ ] `request_image` and `try_take` over a ring of staging buffers, so a readback never waits, in all five languages at once
 - [ ] Texture worker: several workers, cancellation on drop, shader compiles and buffer uploads off the main thread
 
 ### Examples, tutorials and tests

@@ -442,7 +442,9 @@ struct Particles { items: array<vec4<f32>, 2> };
     same("vec2 kept after a rejected set", shader.get("offset"), [5, 6]);
     rejects("3.5 for a u32", "count", 3.5);
     rejects("-1 for a u32", "count", -1);
-    rejects("bytes for a vec2", "offset", new Uint8Array(8));
+    rejects("6 bytes for a vec2", "offset", new Uint8Array(6));
+    shader.set("offset", new Uint8Array(new Float32Array([7, 8]).buffer));
+    same("vec2<f32> from its bytes", shader.get("offset"), [7, 8]);
 
     const blob = Uint8Array.from({ length: 32 }, (_, i) => i);
     shader.set("particles", blob);

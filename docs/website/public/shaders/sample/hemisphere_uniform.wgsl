@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sample/hemisphere_uniform — uniform hemisphere direction around normal `n`.
 fn hemisphere_uniform(rnd: vec2<f32>, n: vec3<f32>) -> vec3<f32> {
   let z = rnd.x;

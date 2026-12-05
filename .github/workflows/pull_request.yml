@@ -25,7 +25,7 @@ jobs:
       web: ${{ steps.changes.outputs.web }}
       python: ${{ steps.changes.outputs.python }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: ${{ github.event_name == 'push' }}
       - uses: dorny/paths-filter@v4
         id: changes
@@ -38,6 +38,7 @@ jobs:
               - "**/*.toml"
               - "*.toml"
               - "**/*.sh"
+              - "about.hbs"
               - "tools/**"
               - ".github/**/*"
             web:
@@ -63,7 +64,7 @@ jobs:
           comment_on_pr: false
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           submodules: "recursive"
           lfs: true
@@ -74,7 +75,7 @@ jobs:
           sudo apt-get install -y libosmesa6-dev libegl1 libgl1-mesa-dri libxcb-xfixes0-dev mesa-vulkan-drivers
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           cache: false
 
@@ -85,7 +86,7 @@ jobs:
           cache-all-crates: true
 
       # - name: Run sccache-cache
-      #   uses: mozilla-actions/sccache-action@v0.0.8
+      #   uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Install nextest
         uses: taiki-e/install-action@nextest
@@ -100,14 +101,38 @@ jobs:
       # device can read freed memory. Ubuntu 26.04's loader segfaults there under lavapipe.
       # WGPU_DEBUG=0 keeps wgpu from enabling VK_EXT_debug_utils, which names the objects.
       - name: Tests
+        id: tests
         env:
           WGPU_DEBUG: "0"
-        run: cargo test
+        run: |
+          sudo sysctl -w kernel.core_pattern=/tmp/core.%p
+          ulimit -c unlimited
+          cargo test
+
+      # A crash inside the driver or the loader prints no Rust trace, so a failed run
+      # prints every thread's stack from each core file the tests left.
+      - name: Backtraces of crashed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        run: |
+          shopt -s nullglob
+          cores=(/tmp/core.*)
+          if [ ${#cores[@]} -eq 0 ]; then
+            echo "No test crashed."
+            exit 0
+          fi
+          sudo apt-get install -y gdb
+          for core in "${cores[@]}"; do
+            binary=$(file -b "$core" | sed -n "s/.*execfn: '\([^']*\)'.*/\1/p")
+            echo "::group::$core from $binary"
+            timeout 300 gdb -batch -iex "set debuginfod enabled off" \
+              -ex "info symbol \$pc" -ex "thread apply all bt" "$binary" "$core" || true
+            echo "::endgroup::"
+          done
 
       # @TODO Implement image diffs
       # - name: Upload artifacts (on failure)
       #   if: failure()
-      #   uses: actions/upload-artifact@v6
+      #   uses: actions/upload-artifact@v7
       #   with:
       #     name: image-diffs
       #     overwrite: true
@@ -129,9 +154,77 @@ jobs:
       - name: Build example app_healthcheck
         run: cargo build -p fce --example app_healthcheck
 
+  # Some render paths compile only for macOS and iOS, such as the wait after a compute
+  # pass whose texture atomics a later pass reads. The runner's virtual GPU runs them
+  # on Metal. The doctests run on Linux alone, since they take no Apple path.
+  test_macos:
+    timeout-minutes: 40
+    name: Tests (macOS, Metal)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: "recursive"
+          lfs: true
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test -p fragmentcolor --lib --tests
+
   # iOS + Android bindings live in dedicated workflow files:
   #   - .github/workflows/healthcheck_ios.yml     (runs on macos-15 with Xcode)
   #   - .github/workflows/healthcheck_android.yml (runs on ubuntu-latest with KVM)
+
+  # The release workflows write the same file before they build each binary
+  # package. Writing it here shows on the PR when a new dependency's license
+  # needs a clarification in about.toml.
+  dependency_notices:
+    name: Dependency notices
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    uses: ./.github/workflows/dependency_notices.yml
+
+  # A dependent on the oldest Rust that Cargo.toml's rust-version names resolves
+  # its own lock, with each dependency at the newest version that Rust builds.
+  # This job resolves that lock and checks the library builds with it.
+  msrv:
+    timeout-minutes: 30
+    name: Minimum Rust version
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read the minimum Rust version
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+
+      - name: Resolve a lock for the minimum Rust version
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+        run: cargo +${{ steps.msrv.outputs.version }} generate-lockfile
+
+      - name: Check the library
+        env:
+          FC_DOCS: "0"
+        run: cargo +${{ steps.msrv.outputs.version }} check --lib --features winit
 
   test_web_bindings:
     timeout-minutes: 20
@@ -146,7 +239,7 @@ jobs:
           comment_on_pr: false
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           submodules: "recursive"
 
@@ -167,11 +260,11 @@ jobs:
           cache-directories: ${{ github.workspace }}/build
           cache-all-crates: true
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
       - name: Install Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: "pnpm"
@@ -196,11 +289,11 @@ jobs:
           chmod +x ./tools/build_web
           ./tools/build_web
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -214,7 +307,7 @@ jobs:
 
       - name: Upload Playwright artifacts (on failure)
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: web-healthcheck-artifacts
           path: platforms/web/healthcheck/playwright-artifacts

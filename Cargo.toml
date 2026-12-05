@@ -1,18 +1,23 @@
 [package]
 name = "fragmentcolor"
-version = "0.12.8"
+version = "0.12.9"
 homepage = "https://fragmentcolor.org"
 repository = "https://github.com/vista-art/fragmentcolor"
 description = "Universal GPU abstraction for Rust, JavaScript, Python, Swift, and Kotlin."
 authors = ["Vista Tech & Art GmbH"]
 readme = "README.md"
-license = "MIT"
+license = "MIT AND Apache-2.0"
 keywords = ["graphics", "rendering", "wgpu", "cross-platform", "art"]
 categories = ["rendering", "rendering::engine", "parsing"]
 edition = "2024"
-# The published crate carries what a build reads and nothing else: the sources,
-# build.rs and its scripts, the docs/api pages `#[lsp_doc]` embeds, the guides
-# `src/guides.rs` includes, and the registry shaders the embedded lookup reads.
+# The oldest Rust a dependent builds this crate with. CI resolves a lock for it
+# and builds the library, and clippy flags a std call newer than it.
+rust-version = "1.95"
+# The published crate carries what a build reads: the sources, build.rs and its
+# scripts, the docs/api pages `#[lsp_doc]` embeds, the guides `src/guides.rs`
+# includes, the registry shaders the embedded lookup reads, and the uniffi.toml
+# the binding generator reads. It also carries the README, FragmentColor's license,
+# and the notices for the outside code that some registry shaders port.
 include = [
     "/src",
     "/build.rs",
@@ -23,17 +28,22 @@ include = [
     "/uniffi.toml",
     "/README.md",
     "/LICENSE.md",
+    "/THIRD_PARTY_NOTICES.md",
 ]
 
+# The cdylib serves the Python wheel, the wasm package, the Android AAR and the
+# macOS slice. `tools/build_ios` asks for the iOS static library itself with
+# `cargo rustc --crate-type staticlib`, so no other build links one.
 [lib]
 name = "fragmentcolor"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["cdylib", "rlib"]
 
-# uniffi-bindgen CLI entry point. Built when the crate is compiled for a desktop
-# host so mobile build scripts can run `cargo run --bin uniffi-bindgen generate ...`.
+# The uniffi-bindgen CLI that `tools/build_ios` and `tools/build_android` run to write
+# the Swift and Kotlin bindings, with `--features uniffi-cli`. `cargo install` skips it.
 [[bin]]
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
+required-features = ["uniffi-cli"]
 
 [workspace]
 resolver = "3"
@@ -45,6 +55,8 @@ members = ["examples/rust"]
 # The whole library is ~86 KB of WGSL source across 233 files; the binary
 # size cost is negligible. Slim down with `default-features = false` and
 # pick specific `shaders-<category>` features below if size matters.
+# The registry is all the default features hold, so `default-features = false`
+# removes nothing else.
 #
 # `network` is intentionally NOT in defaults: a graphics library should
 # not pull a TLS stack into every consumer's dep tree. Opt in with
@@ -54,7 +66,7 @@ members = ["examples/rust"]
 # so the wasm bundle stays slim — slugs resolve via the registry over
 # the browser's `fetch` instead.
 default = ["shaders-all"]
-python = ["pyo3", "numpy", "pollster"]
+python = ["pyo3", "numpy", "pollster", "dep:objc2-app-kit"]
 winit = ["dep:winit", "pollster"]
 
 # `network` — opt-in HTTP fetch on native targets.
@@ -72,6 +84,9 @@ winit = ["dep:winit", "pollster"]
 # explicitly with `cargo add fragmentcolor --features network` or `maturin
 # build --features network`.
 network = ["dep:ureq"]
+
+# The uniffi-bindgen binary. It reads `uniffi.toml` through cargo metadata.
+uniffi-cli = ["uniffi/cli", "uniffi/cargo-metadata"]
 
 # ---------------------------------------------------------------------------
 # Embedded shader registry — opt in to bake registry shaders into the binary
@@ -148,27 +163,26 @@ shaders-all = [
 ]
 
 [dependencies]
-wgpu = { version = "30", features = ["glsl", "wgsl", "webgl", "naga-ir"] }
-naga = { version = "30", features = ["wgsl-in", "wgsl-out", "glsl-in", "glsl-out"] }
+wgpu = { version = "31", features = ["glsl", "wgsl", "webgl", "naga-ir"] }
+naga = { version = "31", features = ["wgsl-in", "wgsl-out", "glsl-in", "glsl-out"] }
 # Maps device features to the naga capabilities a shader may use. It ships with
 # wgpu and naga, so it moves with them: wgpu, naga and it share one major version.
-wgpu-naga-bridge = "30"
+wgpu-naga-bridge = "31"
 # The window traits `Renderer::create_target` takes, which wgpu and winit share.
 raw-window-handle = "0.6"
-parking_lot = "0.12"
-derive-new = "0.7"
+parking_lot = "0.13"
 thiserror = "2.0"
 bytemuck = "1.0"
 half = "2.7"
 futures = "0.3"
 lsp_doc = "0.2"
 dashmap = "6.1"
-glam = "0.33"
+glam = "0.34"
 sha2 = "0.11"
 log = "0.4"
 
 # Serialization
-csscolorparser = { version = "0.8", default-features = false, features = [
+csscolorparser = { version = "0.9", default-features = false, features = [
     "named-colors",
 ] }
 
@@ -190,23 +204,25 @@ ktx2 = "0.5"
 gltf = { version = "1", features = ["KHR_lights_punctual", "KHR_materials_unlit", "KHR_texture_transform", "extensions", "extras"] }
 
 # Python FFI (optional)
-pyo3 = { version = "0.29.3", features = ["abi3-py39"], optional = true }
-numpy = { version = "0.29", optional = true }
+pyo3 = { version = "0.30.1", features = ["abi3-py39"], optional = true }
+numpy = { version = "0.30", optional = true }
 
 # MacOS
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3" }
+# The Python wheel finds the content view of a macOS window.
+objc2-app-kit = { version = "0.3", optional = true }
 
 # Apple (MacOS + iOS)
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = { version = "0.6" }
 
-# Android & iOS FFI (uniffi lives here so it's available on every non-wasm target,
-# including desktop so that `cargo run --bin uniffi-bindgen` works locally)
+# The Swift and Kotlin FFI. It builds on every target but wasm. `macro-scaffolding`
+# turns the `uniffi::export` items into FFI functions and the metadata the bindgen reads,
+# and only the `uniffi-cli` feature adds the bindgen CLI and cargo metadata.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-uniffi = { version = "0.32", features = ["cli"] }
+uniffi = { version = "0.33", default-features = false, features = ["macro-scaffolding"] }
 winit = { version = "0.30", features = ["serde"], optional = true }
-pollster = { version = "0.4", optional = true }
+pollster = { version = "1", optional = true }
 
 # Desktop-only HTTP fetch — optional, gated on the `network` feature; off by
 # default. When `network` is enabled, ureq uses `native-tls`, routing HTTPS
@@ -217,10 +233,11 @@ pollster = { version = "0.4", optional = true }
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["native-tls"], optional = true }
 
-# Mobile (iOS + Android) always needs pollster for blocking on adapter/device
-# creation inside sync FFI entry points (uniffi can't marshal non-Send futures).
-[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
-pollster = "0.4"
+# Every native target blocks with pollster: render waits for its Material maps and
+# error scopes, and the mobile FFI waits for the adapter and device. Unlike `futures`'s
+# `block_on`, it runs inside another executor. The optional entry above keeps the `pollster` feature.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+pollster = "1"
 
 # Android Specific
 [target.'cfg(target_os = "android")'.dependencies]
@@ -233,15 +250,12 @@ ndk-sys = "0.6"
 console_error_panic_hook = "0.1"
 # The wasm-bindgen family moves in step: wasm-bindgen, js-sys, web-sys,
 # wasm-bindgen-futures and wasm-bindgen-test each pin the same wasm-bindgen.
-# Its `JsOption` takes only `undefined` as empty, so platforms/web/patch_glue.mjs
-# hands wgpu 30 `undefined` where WebGPU resolves an error scope or an adapter with `null`.
-# Drop that rewrite once a wgpu release carries gfx-rs/wgpu#10039 (see ROADMAP.md).
-wasm-bindgen-futures = "0.4.76"
-wasm-bindgen = "0.2.126"
+wasm-bindgen-futures = "0.4.80"
+wasm-bindgen = "0.2.130"
 console_log = "1"
 lsp_doc = "0.2"
-js-sys = "0.3.103"
-web-sys = { version = "0.3.103", features = [
+js-sys = "0.3.107"
+web-sys = { version = "0.3.107", features = [
     'OffscreenCanvasRenderingContext2d',
     'CanvasRenderingContext2d',
     'WebGl2RenderingContext',
@@ -262,19 +276,17 @@ web-sys = { version = "0.3.103", features = [
 ] }
 
 [build-dependencies]
-phf = { version = "0.14", features = ["macros"] }
-syn = { version = "2.0", features = ["full"] }
+syn = { version = "3", features = ["full", "extra-traits"] }
 phf_codegen = "0.14"
 cfg_aliases = "0.2.2"
 heck = "0.5"
 quote = "1"
 proc-macro2 = "1"
-uniffi = { version = "0.32", features = ["build"] }
 
 [dev-dependencies]
-wasm-bindgen-test = "0.3.76"
+wasm-bindgen-test = "0.3.80"
 image-compare = "0.5"
-pollster = "0.4"
+pollster = "1"
 fastrand = "2"
 tempfile = "3"
 proptest = "1"

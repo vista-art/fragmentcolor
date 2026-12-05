@@ -52,7 +52,7 @@ pub enum RendererError {
     TextureNotFoundError(crate::texture::TextureId),
     /// A storage binding `read_storage` finds no buffer for.
     #[error(
-        "Storage binding '{0}' not found. The shader doesn't declare it, or no render pass has uploaded it yet"
+        "Storage binding '{0}' not found. The shader doesn't declare it, no render pass has uploaded it yet, or the last render bound it at another size"
     )]
     StorageBindingNotFound(String),
     /// A depth target whose sample count differs from the color attachment's.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Inigo Quilez. 2D distance functions: https://iquilezles.org/articles/distfunctions2d/
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // sdf2d/heart — signed distance to a heart shape. Lobes sit at positive y,
 // apex (the pointy bottom) at origin. Scale by `s`. For UV space (y-down),
 // flip p.y at the call site: `heart(vec2<f32>(p.x, -p.y), s)`.

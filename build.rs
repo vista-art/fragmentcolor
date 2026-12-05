@@ -5,7 +5,7 @@ fn main() {
     let checkout = is_repo_checkout();
     set_build_env(checkout);
     embedded_shaders::generate();
-    if checkout {
+    if checkout && wants_docs() {
         generate_docs();
         // Generate language-specific READMEs from templates + Rust examples
         println!("cargo::rerun-if-changed=README.md");
@@ -36,9 +36,9 @@ fn configure_aliases() {
         apple: { any(target_os = "macos", target_os = "ios") },
         android: { target_os = "android" },
         mobile: { any(android, ios) },
+        simulator: { all(ios, target_abi = "sim") },
         desktop: { not(any(wasm, mobile)) },
         python: { all(desktop, feature="python") },
-        dev: { all(desktop, feature="uniffi/cli") },
     }
     println!("cargo::rustc-check-cfg=cfg(wasm)");
     println!("cargo::rustc-check-cfg=cfg(ios)");
@@ -46,8 +46,16 @@ fn configure_aliases() {
     println!("cargo::rustc-check-cfg=cfg(apple)");
     println!("cargo::rustc-check-cfg=cfg(android)");
     println!("cargo::rustc-check-cfg=cfg(mobile)");
+    println!("cargo::rustc-check-cfg=cfg(simulator)");
     println!("cargo::rustc-check-cfg=cfg(desktop)");
-    println!("cargo::rustc-check-cfg=cfg(dev)");
+}
+
+/// True when the build asks for the docs pipeline, as this repository's `.cargo/config.toml` does.
+/// A crate that depends on FragmentColor by git or by path builds with its own config,
+/// so its build skips the pipeline, even from a checkout whose policy checks would fail.
+fn wants_docs() -> bool {
+    println!("cargo::rerun-if-env-changed=FC_DOCS");
+    std::env::var_os("FC_DOCS").is_some_and(|value| value != "0")
 }
 
 /// Capture build metadata for runtime diagnostics (e.g., GPU error hook)
@@ -66,13 +74,6 @@ fn set_build_env(checkout: bool) {
     }
     .unwrap_or_else(|| "unknown".to_string());
     println!("cargo::rustc-env=FC_GIT_HASH={}", git_hash);
-
-    // Build timestamp (unix epoch seconds)
-    let build_time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs().to_string())
-        .unwrap_or_else(|_| "0".to_string());
-    println!("cargo::rustc-env=FC_BUILD_TIME={}", build_time);
 
     // Rerun when HEAD changes
     if checkout {
@@ -205,6 +206,10 @@ fn generate_docs() {
     python_stubs::generate(&workspace, &catalog.reflection);
     println!("✅ Python stubs written.\n");
 
+    println!("✍️ Writing the binding signatures...");
+    signatures::generate(&workspace, &catalog.reflection);
+    println!();
+
     println!("🔤 Checking binding type names and JS errors...");
     println!("cargo::rerun-if-changed=platforms/swift/Sources/FragmentColor/generated");
     binding_checks::check(&workspace, &catalog.reflection);
@@ -234,3 +239,4 @@ include!("scripts/readme.rs");
 include!("scripts/embedded_shaders.rs");
 include!("scripts/python_stubs.rs");
 include!("scripts/binding_checks.rs");
+include!("scripts/signatures.rs");

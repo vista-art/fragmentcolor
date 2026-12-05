@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sample/hammersley — 2D Hammersley sample (i / n, van der Corput base-2).
 fn hammersley(i: u32, n: u32) -> vec2<f32> {
   var bits = i;

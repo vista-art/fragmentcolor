@@ -151,10 +151,6 @@ impl MobileTextureTarget {
         Ok(Target::resize(&mut *self.inner.write(), size)?)
     }
 
-    /// Returns the current offscreen texture contents as a packed RGBA8
-    /// byte array (row-major, top-left origin). Uniffi exposes this as a
-    /// Swift / Kotlin `suspend fun`; the underlying readback runs through
-    /// `TextureTarget::get_image` async.
     #[uniffi::method(name = "getImage")]
     #[lsp_doc("docs/api/targets/texture_target/get_image.md")]
     pub async fn get_image_mobile(&self) -> Result<Vec<u8>, FragmentColorError> {

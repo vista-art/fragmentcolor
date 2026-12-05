@@ -34,7 +34,7 @@ jobs:
       release: ${{ steps.version.outputs.release }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Find an unreleased version
         id: version
@@ -54,8 +54,13 @@ jobs:
           fi
           echo "release=true" >> "$GITHUB_OUTPUT"
 
-  swift:
+  notices:
     needs: check
+    if: needs.check.outputs.release == 'true'
+    uses: ./.github/workflows/dependency_notices.yml
+
+  swift:
+    needs: [check, notices]
     if: needs.check.outputs.release == 'true'
     runs-on: macos-15
     env:
@@ -68,7 +73,7 @@ jobs:
           exit 1
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           submodules: "recursive"
 
@@ -136,6 +141,12 @@ jobs:
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
+      # build_ios copies DEPENDENCY_NOTICES.md next to the xcframework.
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v8
+        with:
+          name: dependency-notices
+
       - name: Build xcframework
         run: |
           chmod +x ./tools/build_ios
@@ -151,10 +162,20 @@ jobs:
             exit 1
           fi
 
+      # The license and notices sit beside the xcframework in the zip.
+      # SwiftPM looks only for the xcframework folder, and ignores the files.
       - name: Zip xcframework
         run: |
+          set -euo pipefail
           cd build/ios
-          zip -r -X FragmentColorFFI.xcframework.zip FragmentColorFFI.xcframework
+          NOTICES=(LICENSE.md THIRD_PARTY_NOTICES.md DEPENDENCY_NOTICES.md)
+          for NOTICE in "${NOTICES[@]}"; do
+            if [ ! -f "$NOTICE" ]; then
+              echo "::error::build/ios/$NOTICE is missing, and the zip must carry it."
+              exit 1
+            fi
+          done
+          zip -r -X FragmentColorFFI.xcframework.zip FragmentColorFFI.xcframework "${NOTICES[@]}"
 
       - name: Compute SPM checksum
         id: checksum

@@ -36,6 +36,24 @@ if [ -f "$SOURCE_DIR/platforms/web/README.md" ]; then
   cp "$SOURCE_DIR/platforms/web/README.md" "$SOURCE_DIR/platforms/web/pkg/README.md"
 fi
 
+# wasm-pack copies LICENSE.md. The package also carries the shader notices,
+# and the dependency notices once `./fc notices` or CI has written them.
+# npm packs only the files package.json lists, so each one joins `files`.
+NOTICES=(THIRD_PARTY_NOTICES.md)
+if [ -f "$SOURCE_DIR/DEPENDENCY_NOTICES.md" ]; then
+  NOTICES+=(DEPENDENCY_NOTICES.md)
+fi
+for NOTICE in "${NOTICES[@]}"; do
+  cp "$SOURCE_DIR/$NOTICE" "$SOURCE_DIR/platforms/web/pkg/$NOTICE"
+done
+node -e '
+const fs = require("fs");
+const [path, ...names] = process.argv.slice(1);
+const manifest = JSON.parse(fs.readFileSync(path, "utf8"));
+manifest.files = [...new Set([...(manifest.files ?? []), ...names])];
+fs.writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
+' "$SOURCE_DIR/platforms/web/pkg/package.json" "${NOTICES[@]}"
+
 # Distribute the pkg to web subprojects so local dev servers can import from ./pkg
 for SUB in "repl" "healthcheck"; do
   DEST="$SOURCE_DIR/platforms/web/$SUB/pkg"

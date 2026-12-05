@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // geom/quaternion_mul — Hamilton product of two quaternions (xyzw layout).
 fn quaternion_mul(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {
   return vec4<f32>(

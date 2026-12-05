@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // linear_srgb_to_oklab — linear-light sRGB → Björn Ottosson's OkLab.
 fn linear_srgb_to_oklab(c: vec3<f32>) -> vec3<f32> {
   let l = 0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b;

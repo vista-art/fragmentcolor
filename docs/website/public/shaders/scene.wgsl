@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // FragmentColor demo shader: scene
 // Produces a soft color field using UV coordinates.
 

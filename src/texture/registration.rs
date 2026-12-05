@@ -22,7 +22,7 @@ type Index = BTreeMap<u64, Weak<Registration>>;
 // Live registrations by texture id. A shader binding holds only an id,
 // so it finds the registration to keep here. Ids are unique across renderers.
 #[cfg(not(wasm))]
-static LIVE: parking_lot::Mutex<Index> = parking_lot::const_mutex(BTreeMap::new());
+static LIVE: parking_lot::Mutex<Index> = parking_lot::Mutex::new(BTreeMap::new());
 
 // A static can't hold a Registration on wasm, where wgpu objects aren't Send.
 // The page runs on one thread, and a thread-local holds the same index there.

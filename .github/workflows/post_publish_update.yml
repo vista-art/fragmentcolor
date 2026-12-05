@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: main
 
@@ -123,13 +123,13 @@ jobs:
           fi
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@v6
         with:
           version: 10
           run_install: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'pnpm'
@@ -155,11 +155,13 @@ jobs:
           pnpm --dir docs/website test
           pnpm --dir docs/website build
 
+      # A pull request this token opens starts no workflow, so its checks would
+      # show as failed with no jobs. `[skip ci]` marks them skipped instead.
       - name: Create pull request
         id: pr
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
-          commit-message: "chore: bump consumers to v${{ steps.vars.outputs.version }}"
+          commit-message: "chore: bump consumers to v${{ steps.vars.outputs.version }} [skip ci]"
           title: "chore: bump consumers to v${{ steps.vars.outputs.version }}"
           body: |
             Bump FragmentColor consumers to v${{ steps.vars.outputs.version }}.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // map/pincushion — inverse of barrel distortion (k always positive for pincushion).
 fn pincushion(uv: vec2<f32>, k: f32) -> vec2<f32> {
   let c = uv - vec2<f32>(0.5);

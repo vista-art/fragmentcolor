@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2014 David Hoskins. Hash without Sine: https://www.shadertoy.com/view/4djSRW
+// FragmentColor ported the hash in this file to WGSL. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // pattern/truchet — Truchet tiles with random rotation per cell. Returns the
 // minimum distance to a quarter-arc through two adjacent corners of each cell.
 fn _tru_hash(p: vec2<f32>) -> f32 {

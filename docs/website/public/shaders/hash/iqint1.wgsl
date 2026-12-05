@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2017 Inigo Quilez. Integer Hash - I: https://www.shadertoy.com/view/llGSzw
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // iqint1 — Inigo Quilez's simple integer hash, u32 → u32 → f32 in [0,1).
 fn iqint1(n: u32) -> f32 {
   var x = n;

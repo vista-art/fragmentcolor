@@ -10,11 +10,21 @@ permissions:
   id-token: write
 
 jobs:
+  notices:
+    uses: ./.github/workflows/dependency_notices.yml
+
   publish-npm:
+    needs: notices
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
+
+      # build_web packs DEPENDENCY_NOTICES.md into the package and lists it in package.json.
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v8
+        with:
+          name: dependency-notices
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -26,11 +36,11 @@ jobs:
         with:
           tool: wasm-pack
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
-          version: 9
+          version: 10
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: 'https://registry.npmjs.org'
@@ -58,7 +68,7 @@ jobs:
           fi
 
       - name: Upload built package as artifact (for inspection)
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: npm-pkg
           path: platforms/web/pkg

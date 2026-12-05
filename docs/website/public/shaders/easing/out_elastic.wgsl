@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // easing/out_elastic — elastic settle to 1.
 fn out_elastic(t: f32) -> f32 {
   let c4 = 6.28318530718 / 3.0;

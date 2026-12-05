@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // pattern/hexgrid — pointy-top hex grid, `scale` cells per UV unit across.
 // Returns (edge distance, hex id x, hex id y). The edge distance is in cell widths.
 // The id is integer valued: y is the row, x counts half cells, so x + y is always even.

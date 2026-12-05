@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sample/vogel_disk — k-th of `n` Vogel sunflower disk samples; even coverage w/ golden angle.
 fn vogel_disk(k: u32, n: u32) -> vec2<f32> {
   let golden = 2.39996323;

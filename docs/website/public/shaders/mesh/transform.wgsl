@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // mesh/transform — local-to-world helpers for per-mesh model matrices.
 //
 // Self-contained: declares no uniforms and no bind groups. Your main shader

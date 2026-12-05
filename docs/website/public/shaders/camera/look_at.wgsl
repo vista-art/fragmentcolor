@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // camera/look_at — right-handed look-at view matrix (world → view).
 fn look_at(eye: vec3<f32>, at: vec3<f32>, up: vec3<f32>) -> mat4x4<f32> {
   let f = normalize(at - eye);

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // tonemap_uncharted2 — Hable's Uncharted 2 operator (with white-point scale).
 fn _u2_partial(x: vec3<f32>) -> vec3<f32> {
   let A = 0.15; let B = 0.50; let C = 0.10;

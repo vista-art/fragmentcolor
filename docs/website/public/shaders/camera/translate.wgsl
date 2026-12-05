@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // camera/translate — 4x4 translation matrix.
 fn translate(t: vec3<f32>) -> mat4x4<f32> {
   return mat4x4<f32>(

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // encode/f32_to_half_bits — convert a single-precision float to IEEE 754 half (f16) bits in low 16 of u32.
 // Handles normals, denormals, zero, infinity; NaN becomes quiet NaN.
 fn f32_to_half_bits(x: f32) -> u32 {

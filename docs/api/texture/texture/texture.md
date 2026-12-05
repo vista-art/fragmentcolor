@@ -7,6 +7,28 @@ A GPU texture resource. Public API wrapper that holds a shareable reference to t
 - The texture owns its sampler; tweak filtering and wrapping via `set_sampler_options`.
 - A texture a pass draws into, such as a depth texture, takes a new size with `resize`, and every clone of the handle follows.
 
+### Downscaling
+
+A linear sampler reads the 2x2 texels around each tap and blends them. Halving a texture therefore takes one tap per output pixel, at the corner where its four source texels meet, which is the output pixel's own center in UV. A pass that shrinks further in one step skips texels, and fine detail flickers as it moves. Halve in a chain of passes, one target each, or take a grid of linear taps that covers the whole footprint. To shrink by 4, four taps read the 16 texels under each output pixel:
+
+```wgsl
+@group(0) @binding(0) var source: texture_2d<f32>;
+@group(0) @binding(1) var bilinear: sampler;
+
+fn shrink_by_four(uv: vec2<f32>) -> vec4<f32> {
+    let texel = 1.0 / vec2<f32>(textureDimensions(source));
+    var sum = vec4<f32>(0.0);
+    for (var y = -1.0; y <= 1.0; y += 2.0) {
+        for (var x = -1.0; x <= 1.0; x += 2.0) {
+            sum += textureSampleLevel(source, bilinear, uv + vec2<f32>(x, y) * texel, 0.0);
+        }
+    }
+    return sum * 0.25;
+}
+```
+
+A texture's sampler filters linearly unless `set_sampler_options` turns `smooth` off. To read a large target back at a smaller size, draw the shrink pass into a small `TextureTarget` that samples the large one's `texture()`, and call `get_image` on the small one. A [Mipmap](https://fragmentcolor.org/api/texture/mipmap) holds every halved size at once, for a texture that many draws read at many sizes.
+
 ## How to use
 
 Create a [Texture](https://fragmentcolor.org/api/texture/texture) and set it on a [Shader](https://fragmentcolor.org/api/core/shader)

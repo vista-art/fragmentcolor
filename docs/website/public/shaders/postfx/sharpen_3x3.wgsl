@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // postfx/sharpen_3x3 — apply a center-weighted sharpen kernel to a 3x3 neighborhood.
 // Pass the 9 already-sampled colors in row-major order (c00 top-left ... c22 bottom-right).
 // `amount` 0 returns center color, 1 returns strong sharpen.

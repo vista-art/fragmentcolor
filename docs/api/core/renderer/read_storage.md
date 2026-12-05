@@ -5,6 +5,11 @@ storage binding back to the CPU. Submits any pending uploads, copies the
 storage buffer into a pooled readback staging buffer, maps it, and returns
 the bytes.
 
+`binding` names a storage root, or a field or an item of one, as a
+[`Shader::set`](https://fragmentcolor.org/api/core/shader#set) key does,
+such as `"out.values[1]"`. A field or an item copies only the 4-byte words
+that hold it and returns only its own bytes.
+
 This is the only way to observe what a compute pass *wrote* into a storage
 binding. [`Shader::get`](https://fragmentcolor.org/api/core/shader) returns
 what was last set on the CPU side, so GPU writes don't show up through it.
@@ -20,21 +25,31 @@ the root at different sizes make it do. Two shaders that declare it at the
 same size share one buffer. The first render of either on a buffer the other
 created uploads each field and item it ever set.
 
-`read_storage` is `async` because the underlying `map_async` requires an
-awaited callback. It returns a Promise in JS, is `async` in Swift and
-`suspend` in Kotlin, and blocks until the bytes arrive in Python. On native
-the implementation drives the device forward (`device.poll(Wait)`) before
-awaiting, so callers don't have to spin their own poll loop. On Web the
-browser schedules the callback; the helper just awaits.
+`read_storage` returns a Promise in JS, is `async` in Swift and `suspend`
+in Kotlin, and blocks until the bytes arrive in Python. Only the web yields
+while it waits, until the browser maps the copy. On native the call blocks
+the thread that awaits it until the GPU finishes the copy, for at most 10
+seconds, and fails after that. Python holds the GIL meanwhile, so other
+Python threads wait too.
 
-The result holds exactly as many bytes as the binding spans, also for a
-root of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
+The result holds exactly as many bytes as the key spans, also for a key
+of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
 IEEE halves.
 
-Returns `RendererError::StorageBindingNotFound` when the shader does not
-declare a storage binding called `binding`, or when no render pass has yet
-materialized the GPU-side buffer (storage buffers are allocated lazily on
-first bind).
+The bytes follow the shader's layout, little-endian. Each language reads
+them as numbers its own way. Rust copies them with
+`bytemuck::pod_collect_to_vec::<u8, f32>(&bytes)`, which never fails on
+alignment, where `cast_slice` can. JavaScript views them as
+`new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4)`,
+and Python as `numpy.frombuffer(bytes, dtype=numpy.float32)`. Swift reads
+`bytes.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }`, and
+Kotlin `ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()`.
+
+Returns `RendererError::StorageBindingNotFound` when the shader declares
+no storage root of that name, when no render pass has bound the root yet
+(storage buffers are created on first bind), or when the last render bound
+it at another size. A field the root doesn't have, or an item past the
+array's end, throws the `ShaderError` that `Shader::set` throws for it.
 
 In JavaScript, `readStorage` waits for the frames rendered before it to
 report their GPU errors and throws the first one, as
@@ -72,8 +87,12 @@ pass.add_shader(&compute)?;
 renderer.render(&pass, &target)?;
 
 let bytes = renderer.read_storage(&compute, "out").await?;
-# let values: &[f32] = bytemuck::cast_slice(&bytes);
-# assert_eq!(values, &[1.0, 2.0, 3.0, 4.0]);
+let second = renderer.read_storage(&compute, "out.values[1]").await?;
+# assert_eq!(bytes.len(), 16);
+# let values: Vec<f32> = bytemuck::pod_collect_to_vec(&bytes);
+# assert_eq!(values, [1.0, 2.0, 3.0, 4.0]);
+# let second: Vec<f32> = bytemuck::pod_collect_to_vec(&second);
+# assert_eq!(second, [2.0]);
 # Ok(())
 # }
 # fn main() -> Result<(), Box<dyn std::error::Error>> { pollster::block_on(run()) }

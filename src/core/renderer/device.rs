@@ -3,6 +3,8 @@
 
 use crate::core::renderer::WgpuFailure;
 use crate::core::renderer::device_errors::uncaptured::report_error;
+#[cfg(simulator)]
+use crate::core::renderer::platform::simulator;
 use std::sync::Arc;
 
 /// Creates the wgpu instance, detecting WebGPU on the web.
@@ -33,12 +35,17 @@ pub(crate) async fn request_adapter(
         force_fallback_adapter: false,
         apply_limit_buckets: false,
     };
-    Ok(instance.request_adapter(&options).await?)
+    let adapter = instance.request_adapter(&options).await?;
+    #[cfg(simulator)]
+    simulator::patch_simulator();
+    Ok(adapter)
 }
 
 /// The features a device may open with, when the adapter offers them.
-/// `Shader::new` refuses a shader that needs any other feature.
-pub(crate) const CANDIDATES: wgpu::Features = wgpu::Features::IMMEDIATES
+/// `Shader::new` refuses a shader that needs any other feature. wgpu turns on
+/// `CORE_FEATURES_AND_LIMITS` itself wherever the adapter has it.
+pub(crate) const CANDIDATES: wgpu::Features = wgpu::Features::CORE_FEATURES_AND_LIMITS
+    .union(wgpu::Features::IMMEDIATES)
     .union(wgpu::Features::TEXTURE_COMPRESSION_BC)
     .union(wgpu::Features::TEXTURE_COMPRESSION_BC_SLICED_3D)
     .union(wgpu::Features::TEXTURE_COMPRESSION_ETC2)
@@ -73,6 +80,9 @@ pub(crate) async fn request_device(
         required_limits: requested_limits,
         trace: wgpu::Trace::Off,
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        default_queue: wgpu::QueueDescriptor {
+            label: Some("WGPU Queue"),
+        },
     };
     let (device, queue) = adapter.request_device(&descriptor).await?;
 

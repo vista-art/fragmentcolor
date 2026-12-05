@@ -240,6 +240,48 @@ fn check_storage(
     Err(ShaderError::ValidationError(wgsl.report(&error)))
 }
 
+/// An immediate root that holds `f16`.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("`{name}` holds f16, which immediate data can't hold")]
+struct ImmediateHalf {
+    name: String,
+}
+
+/// Refuses an immediate root that holds `f16` anywhere in its type, as the `Shader` page says.
+/// The report points at the declaration, as `check_storage`'s does.
+fn check_immediate(
+    module: &Module,
+    handle: naga::Handle<naga::GlobalVariable>,
+    name: &str,
+    wgsl: &Joined,
+) -> Result<(), ShaderError> {
+    if !holds_half(module, module.global_variables[handle].ty) {
+        return Ok(());
+    }
+    let refusal = ImmediateHalf {
+        name: name.to_string(),
+    };
+    let span = module.global_variables.get_span(handle);
+    let error = WithSpan::new(refusal).with_span(span, "holds f16");
+    Err(ShaderError::ValidationError(wgsl.report(&error)))
+}
+
+/// Whether the type `ty` holds an `f16`, in itself or in a member, an item or a component.
+fn holds_half(module: &Module, ty: naga::Handle<naga::Type>) -> bool {
+    let half = |scalar: naga::Scalar| scalar == naga::Scalar::F16;
+    match &module.types[ty].inner {
+        naga::TypeInner::Scalar(scalar)
+        | naga::TypeInner::Vector { scalar, .. }
+        | naga::TypeInner::Matrix { scalar, .. }
+        | naga::TypeInner::Atomic(scalar) => half(*scalar),
+        naga::TypeInner::Array { base, .. } => holds_half(module, *base),
+        naga::TypeInner::Struct { members, .. } => {
+            members.iter().any(|member| holds_half(module, member.ty))
+        }
+        _ => false,
+    }
+}
+
 /// Reflects the module's bindings, leaving out the `filled` globals, which the renderer fills.
 /// A refusal that points at a declaration reports its place in `wgsl`, the text the module came from.
 pub(super) fn parse_uniforms(
@@ -279,6 +321,7 @@ pub(super) fn parse_uniforms(
                     .name
                     .clone()
                     .ok_or(ShaderError::ParseError("Unnamed immediate variable".into()))?;
+                check_immediate(module, handle, &uniform_name, wgsl)?;
                 let ty = &module.types[variable.ty];
                 let inner = convert_type(module, ty)?;
                 let span = inner.size();

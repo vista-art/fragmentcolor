@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2014 David Hoskins. Hash without Sine: https://www.shadertoy.com/view/4djSRW
+// FragmentColor ported the hash in this file to WGSL. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // worley2 — Worley (cellular) noise. Returns (F1, F2) distances to nearest
 // and second-nearest feature points; common uses: edges = F2 - F1, cells = F1.
 fn _wn2_hash(p: vec2<f32>) -> vec2<f32> {

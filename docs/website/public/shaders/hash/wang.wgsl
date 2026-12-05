@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // wang — Wang hash u32 → u32. Old but sturdy.
 fn wang(n: u32) -> u32 {
   var x = n;

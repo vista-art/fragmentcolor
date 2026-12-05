@@ -12,9 +12,6 @@ pub(crate) use readback::MapReceiver;
 pub(crate) use readback::{MAP_LIMIT, MapError, poll_map};
 pub(crate) use readback::{PendingReadback, ReadbackBufferPool};
 
-pub(crate) mod storage;
-pub(crate) use storage::StorageBufferPool;
-
 mod texture;
 pub(crate) use texture::*;
 

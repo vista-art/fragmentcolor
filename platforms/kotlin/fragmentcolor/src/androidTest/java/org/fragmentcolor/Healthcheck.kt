@@ -1,6 +1,8 @@
 package org.fragmentcolor
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.assertContentEquals
@@ -669,7 +671,10 @@ class Healthcheck : ExampleCase() {
         assertFailsWith<FragmentColorException> { shader.set("offset", floatArrayOf(1f, 2f, 3f)) }
         assertEquals(listOf(5f, 6f), shader.get("offset"))
         assertFailsWith<FragmentColorException> { shader.set("count", -1) }
-        assertFailsWith<FragmentColorException> { shader.set("offset", ByteArray(8)) }
+        assertFailsWith<FragmentColorException> { shader.set("offset", ByteArray(6)) }
+        val offset = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putFloat(7f).putFloat(8f)
+        shader.set("offset", offset.array())
+        assertEquals(listOf(7f, 8f), shader.get("offset"))
 
         val blob = ByteArray(32) { it.toByte() }
         shader.set("particles", blob)

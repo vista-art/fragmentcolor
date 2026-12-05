@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sdf/op_bend — domain bend around the Z axis. Returns transformed point.
 fn op_bend(p: vec3<f32>, k: f32) -> vec3<f32> {
   let c = cos(k * p.x);

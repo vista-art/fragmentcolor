@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // camera/scale — 4x4 non-uniform scale matrix.
 fn scale(s: vec3<f32>) -> mat4x4<f32> {
   return mat4x4<f32>(

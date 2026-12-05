@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // rgb_to_hsl — RGB in [0, 1] → (H, S, L) in [0, 1].
 fn rgb_to_hsl(c: vec3<f32>) -> vec3<f32> {
   let mx = max(c.r, max(c.g, c.b));

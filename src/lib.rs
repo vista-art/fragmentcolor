@@ -3,8 +3,8 @@
 //! Universal GPU abstraction for Rust, JavaScript, Python, Swift, and Kotlin.
 
 // uniffi's scaffolding for Swift and Kotlin has to sit at the crate root.
-// It compiles on every target but wasm, so `cargo run --bin uniffi-bindgen`
-// works on a desktop host, though only the mobile builds use its FFI symbols.
+// It compiles on every target but wasm, so the uniffi-bindgen binary can read
+// it from a desktop host, though only the mobile builds use its FFI symbols.
 #[cfg(not(wasm))]
 uniffi::setup_scaffolding!();
 

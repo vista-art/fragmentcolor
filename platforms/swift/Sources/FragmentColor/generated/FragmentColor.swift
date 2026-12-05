@@ -46,6 +46,13 @@ fileprivate extension ForeignBytes {
             data: rawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
         )
     }
+
+    init(mutableRawBufferPointer: UnsafeMutableRawBufferPointer) {
+        self.init(
+            len: Int32(mutableRawBufferPointer.count),
+            data: mutableRawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
 }
 
 // Converter for `&[u8]` / `[ByRef] bytes` arguments.
@@ -84,6 +91,21 @@ fileprivate enum FfiConverterByRefBytes: FfiConverter {
 
     static func write(_ value: Data, into buf: inout [UInt8]) {
         fatalError("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+}
+
+// Converter for `&mut [u8]` / `[ByMutRef] bytes` arguments.
+//
+// Zero-copy and foreign -> Rust only, like `FfiConverterByRefBytes`, but the
+// buffer is writable: Rust's writes through the pointer land directly in the
+// caller's `Data`. The scope-bound `lower(_:_body:)` takes the `Data` `inout`
+// and runs the full FFI call inside `withUnsafeMutableBytes`, whose pointer is
+// only valid for the closure's duration.
+fileprivate enum FfiConverterByMutRefBytes {
+    static func lower<R>(_ value: inout Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeMutableBytes { rawBuf in
+            try body(ForeignBytes(mutableRawBufferPointer: rawBuf))
+        }
     }
 }
 
@@ -804,7 +826,7 @@ public func FfiConverterTypeCamera_lift(_ handle: UInt64) throws -> Camera {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCamera_lower(_ value: Camera) -> UInt64 {
+@Sendable public func FfiConverterTypeCamera_lower(_ value: Camera) -> UInt64 {
     return FfiConverterTypeCamera.lower(value)
 }
 
@@ -943,7 +965,7 @@ public func FfiConverterTypeInstance_lift(_ handle: UInt64) throws -> Instance {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeInstance_lower(_ value: Instance) -> UInt64 {
+@Sendable public func FfiConverterTypeInstance_lower(_ value: Instance) -> UInt64 {
     return FfiConverterTypeInstance.lower(value)
 }
 
@@ -1241,7 +1263,7 @@ public func FfiConverterTypeLight_lift(_ handle: UInt64) throws -> Light {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLight_lower(_ value: Light) -> UInt64 {
+@Sendable public func FfiConverterTypeLight_lower(_ value: Light) -> UInt64 {
     return FfiConverterTypeLight.lower(value)
 }
 
@@ -1426,7 +1448,7 @@ public func FfiConverterTypeMaterialMap_lift(_ handle: UInt64) throws -> Materia
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMaterialMap_lower(_ value: MaterialMap) -> UInt64 {
+@Sendable public func FfiConverterTypeMaterialMap_lower(_ value: MaterialMap) -> UInt64 {
     return FfiConverterTypeMaterialMap.lower(value)
 }
 
@@ -1689,7 +1711,7 @@ public func FfiConverterTypeMesh_lift(_ handle: UInt64) throws -> Mesh {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMesh_lower(_ value: Mesh) -> UInt64 {
+@Sendable public func FfiConverterTypeMesh_lower(_ value: Mesh) -> UInt64 {
     return FfiConverterTypeMesh.lower(value)
 }
 
@@ -1905,7 +1927,7 @@ public func FfiConverterTypeMipmap_lift(_ handle: UInt64) throws -> Mipmap {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMipmap_lower(_ value: Mipmap) -> UInt64 {
+@Sendable public func FfiConverterTypeMipmap_lower(_ value: Mipmap) -> UInt64 {
     return FfiConverterTypeMipmap.lower(value)
 }
 
@@ -2121,7 +2143,7 @@ public func FfiConverterTypeModel_lift(_ handle: UInt64) throws -> Model {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeModel_lower(_ value: Model) -> UInt64 {
+@Sendable public func FfiConverterTypeModel_lower(_ value: Model) -> UInt64 {
     return FfiConverterTypeModel.lower(value)
 }
 
@@ -2540,7 +2562,7 @@ public func FfiConverterTypePass_lift(_ handle: UInt64) throws -> Pass {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePass_lower(_ value: Pass) -> UInt64 {
+@Sendable public func FfiConverterTypePass_lower(_ value: Pass) -> UInt64 {
     return FfiConverterTypePass.lower(value)
 }
 
@@ -2842,7 +2864,7 @@ public func FfiConverterTypePbrMaterial_lift(_ handle: UInt64) throws -> PbrMate
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePbrMaterial_lower(_ value: PbrMaterial) -> UInt64 {
+@Sendable public func FfiConverterTypePbrMaterial_lower(_ value: PbrMaterial) -> UInt64 {
     return FfiConverterTypePbrMaterial.lower(value)
 }
 
@@ -2980,7 +3002,7 @@ public func FfiConverterTypeQuad_lift(_ handle: UInt64) throws -> Quad {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeQuad_lower(_ value: Quad) -> UInt64 {
+@Sendable public func FfiConverterTypeQuad_lower(_ value: Quad) -> UInt64 {
     return FfiConverterTypeQuad.lower(value)
 }
 
@@ -3029,13 +3051,6 @@ public protocol RendererProtocol: AnyObject, Sendable {
     
     func readStorage(shader: Shader, binding: String) async throws  -> Data
     
-    /**
-     * Read back the mip-0 contents of a registered texture as tightly-packed
-     * bytes in the texture's native format. Uniffi exposes this as a Swift
-     * `async throws` / Kotlin `suspend fun` automatically. Foreign callers
-     * await this in a coroutine or `Task`. It runs `Renderer::read_texture`,
-     * whose GPU readback goes through `texture::read::copy_pixels`.
-     */
     func readTexture(textureId: UInt64) async throws  -> Data
     
     /**
@@ -3262,13 +3277,6 @@ open func readStorage(shader: Shader, binding: String)async throws  -> Data  {
         )
 }
     
-    /**
-     * Read back the mip-0 contents of a registered texture as tightly-packed
-     * bytes in the texture's native format. Uniffi exposes this as a Swift
-     * `async throws` / Kotlin `suspend fun` automatically. Foreign callers
-     * await this in a coroutine or `Task`. It runs `Renderer::read_texture`,
-     * whose GPU readback goes through `texture::read::copy_pixels`.
-     */
 open func readTexture(textureId: UInt64)async throws  -> Data  {
     return
         try  await uniffiRustCallAsync(
@@ -3371,7 +3379,7 @@ public func FfiConverterTypeRenderer_lift(_ handle: UInt64) throws -> Renderer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRenderer_lower(_ value: Renderer) -> UInt64 {
+@Sendable public func FfiConverterTypeRenderer_lower(_ value: Renderer) -> UInt64 {
     return FfiConverterTypeRenderer.lower(value)
 }
 
@@ -3734,7 +3742,7 @@ public func FfiConverterTypeScene_lift(_ handle: UInt64) throws -> Scene {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeScene_lower(_ value: Scene) -> UInt64 {
+@Sendable public func FfiConverterTypeScene_lower(_ value: Scene) -> UInt64 {
     return FfiConverterTypeScene.lower(value)
 }
 
@@ -4166,7 +4174,7 @@ public func FfiConverterTypeShader_lift(_ handle: UInt64) throws -> Shader {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeShader_lower(_ value: Shader) -> UInt64 {
+@Sendable public func FfiConverterTypeShader_lower(_ value: Shader) -> UInt64 {
     return FfiConverterTypeShader.lower(value)
 }
 
@@ -4182,13 +4190,6 @@ public protocol TextureProtocol: AnyObject, Sendable {
      */
     func aspect()  -> Float
     
-    /**
-     * Read back the mip-0 contents of this texture as tightly-packed bytes
-     * in the texture's native format. Uniffi exposes this as a Swift
-     * `suspend fun` / Kotlin `suspend fun` automatically. Foreign callers
-     * await this in a coroutine or `Task`; the underlying GPU readback is
-     * driven by the async `texture::read::read_pixels` path.
-     */
     func getImage() async throws  -> Data
     
     /**
@@ -4294,13 +4295,6 @@ open func aspect() -> Float  {
 })
 }
     
-    /**
-     * Read back the mip-0 contents of this texture as tightly-packed bytes
-     * in the texture's native format. Uniffi exposes this as a Swift
-     * `suspend fun` / Kotlin `suspend fun` automatically. Foreign callers
-     * await this in a coroutine or `Task`; the underlying GPU readback is
-     * driven by the async `texture::read::read_pixels` path.
-     */
 open func getImage()async throws  -> Data  {
     return
         try  await uniffiRustCallAsync(
@@ -4438,7 +4432,7 @@ public func FfiConverterTypeTexture_lift(_ handle: UInt64) throws -> Texture {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTexture_lower(_ value: Texture) -> UInt64 {
+@Sendable public func FfiConverterTypeTexture_lower(_ value: Texture) -> UInt64 {
     return FfiConverterTypeTexture.lower(value)
 }
 
@@ -4456,12 +4450,6 @@ public func FfiConverterTypeTexture_lower(_ value: Texture) -> UInt64 {
  */
 public protocol TextureTargetProtocol: AnyObject, Sendable {
     
-    /**
-     * Returns the current offscreen texture contents as a packed RGBA8
-     * byte array (row-major, top-left origin). Uniffi exposes this as a
-     * Swift / Kotlin `suspend fun`; the underlying readback runs through
-     * `TextureTarget::get_image` async.
-     */
     func getImage() async throws  -> Data
     
     /**
@@ -4548,12 +4536,6 @@ open class TextureTarget: TextureTargetProtocol, @unchecked Sendable {
     
 
     
-    /**
-     * Returns the current offscreen texture contents as a packed RGBA8
-     * byte array (row-major, top-left origin). Uniffi exposes this as a
-     * Swift / Kotlin `suspend fun`; the underlying readback runs through
-     * `TextureTarget::get_image` async.
-     */
 open func getImage()async throws  -> Data  {
     return
         try  await uniffiRustCallAsync(
@@ -4655,7 +4637,7 @@ public func FfiConverterTypeTextureTarget_lift(_ handle: UInt64) throws -> Textu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTextureTarget_lower(_ value: TextureTarget) -> UInt64 {
+@Sendable public func FfiConverterTypeTextureTarget_lower(_ value: TextureTarget) -> UInt64 {
     return FfiConverterTypeTextureTarget.lower(value)
 }
 
@@ -4910,7 +4892,7 @@ public func FfiConverterTypeToonMaterial_lift(_ handle: UInt64) throws -> ToonMa
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeToonMaterial_lower(_ value: ToonMaterial) -> UInt64 {
+@Sendable public func FfiConverterTypeToonMaterial_lower(_ value: ToonMaterial) -> UInt64 {
     return FfiConverterTypeToonMaterial.lower(value)
 }
 
@@ -5094,7 +5076,7 @@ public func FfiConverterTypeUnlitMaterial_lift(_ handle: UInt64) throws -> Unlit
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeUnlitMaterial_lower(_ value: UnlitMaterial) -> UInt64 {
+@Sendable public func FfiConverterTypeUnlitMaterial_lower(_ value: UnlitMaterial) -> UInt64 {
     return FfiConverterTypeUnlitMaterial.lower(value)
 }
 
@@ -5267,7 +5249,7 @@ public func FfiConverterTypeVertex_lift(_ handle: UInt64) throws -> Vertex {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeVertex_lower(_ value: Vertex) -> UInt64 {
+@Sendable public func FfiConverterTypeVertex_lower(_ value: Vertex) -> UInt64 {
     return FfiConverterTypeVertex.lower(value)
 }
 
@@ -5447,7 +5429,7 @@ public func FfiConverterTypeWindowTarget_lift(_ handle: UInt64) throws -> Window
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeWindowTarget_lower(_ value: WindowTarget) -> UInt64 {
+@Sendable public func FfiConverterTypeWindowTarget_lower(_ value: WindowTarget) -> UInt64 {
     return FfiConverterTypeWindowTarget.lower(value)
 }
 
@@ -5508,7 +5490,7 @@ public func FfiConverterTypeSamplerInfo_lift(_ buf: RustBuffer) throws -> Sample
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSamplerInfo_lower(_ value: SamplerInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeSamplerInfo_lower(_ value: SamplerInfo) -> RustBuffer {
     return FfiConverterTypeSamplerInfo.lower(value)
 }
 
@@ -5570,7 +5552,7 @@ public func FfiConverterTypeSamplerOptions_lift(_ buf: RustBuffer) throws -> Sam
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSamplerOptions_lower(_ value: SamplerOptions) -> RustBuffer {
+@Sendable public func FfiConverterTypeSamplerOptions_lower(_ value: SamplerOptions) -> RustBuffer {
     return FfiConverterTypeSamplerOptions.lower(value)
 }
 
@@ -5639,7 +5621,7 @@ public func FfiConverterTypeScreenRegion_lift(_ buf: RustBuffer) throws -> Scree
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeScreenRegion_lower(_ value: ScreenRegion) -> RustBuffer {
+@Sendable public func FfiConverterTypeScreenRegion_lower(_ value: ScreenRegion) -> RustBuffer {
     return FfiConverterTypeScreenRegion.lower(value)
 }
 
@@ -5697,7 +5679,7 @@ public func FfiConverterTypeSize_lift(_ buf: RustBuffer) throws -> Size {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSize_lower(_ value: Size) -> RustBuffer {
+@Sendable public func FfiConverterTypeSize_lower(_ value: Size) -> RustBuffer {
     return FfiConverterTypeSize.lower(value)
 }
 
@@ -5755,7 +5737,7 @@ public func FfiConverterTypeTextureId_lift(_ buf: RustBuffer) throws -> TextureI
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTextureId_lower(_ value: TextureId) -> RustBuffer {
+@Sendable public func FfiConverterTypeTextureId_lower(_ value: TextureId) -> RustBuffer {
     return FfiConverterTypeTextureId.lower(value)
 }
 
@@ -5857,7 +5839,7 @@ public func FfiConverterTypeTextureOptions_lift(_ buf: RustBuffer) throws -> Tex
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTextureOptions_lower(_ value: TextureOptions) -> RustBuffer {
+@Sendable public func FfiConverterTypeTextureOptions_lower(_ value: TextureOptions) -> RustBuffer {
     return FfiConverterTypeTextureOptions.lower(value)
 }
 
@@ -5962,7 +5944,7 @@ public func FfiConverterTypeTextureRegion_lift(_ buf: RustBuffer) throws -> Text
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTextureRegion_lower(_ value: TextureRegion) -> RustBuffer {
+@Sendable public func FfiConverterTypeTextureRegion_lower(_ value: TextureRegion) -> RustBuffer {
     return FfiConverterTypeTextureRegion.lower(value)
 }
 
@@ -6012,7 +5994,7 @@ public func FfiConverterTypeTextureUsage_lift(_ buf: RustBuffer) throws -> Textu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTextureUsage_lower(_ value: TextureUsage) -> RustBuffer {
+@Sendable public func FfiConverterTypeTextureUsage_lower(_ value: TextureUsage) -> RustBuffer {
     return FfiConverterTypeTextureUsage.lower(value)
 }
 
@@ -6112,7 +6094,7 @@ public func FfiConverterTypeAlphaMode_lift(_ buf: RustBuffer) throws -> AlphaMod
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAlphaMode_lower(_ value: AlphaMode) -> RustBuffer {
+@Sendable public func FfiConverterTypeAlphaMode_lower(_ value: AlphaMode) -> RustBuffer {
     return FfiConverterTypeAlphaMode.lower(value)
 }
 
@@ -6248,7 +6230,7 @@ public func FfiConverterTypeCompareFunction_lift(_ buf: RustBuffer) throws -> Co
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCompareFunction_lower(_ value: CompareFunction) -> RustBuffer {
+@Sendable public func FfiConverterTypeCompareFunction_lower(_ value: CompareFunction) -> RustBuffer {
     return FfiConverterTypeCompareFunction.lower(value)
 }
 
@@ -6330,7 +6312,7 @@ public func FfiConverterTypeErrorKind_lift(_ buf: RustBuffer) throws -> ErrorKin
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeErrorKind_lower(_ value: ErrorKind) -> RustBuffer {
+@Sendable public func FfiConverterTypeErrorKind_lower(_ value: ErrorKind) -> RustBuffer {
     return FfiConverterTypeErrorKind.lower(value)
 }
 
@@ -6626,7 +6608,7 @@ public func FfiConverterTypeFragmentColorError_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeFragmentColorError_lower(_ value: FragmentColorError) -> RustBuffer {
+@Sendable public func FfiConverterTypeFragmentColorError_lower(_ value: FragmentColorError) -> RustBuffer {
     return FfiConverterTypeFragmentColorError.lower(value)
 }
 
@@ -6702,7 +6684,7 @@ public func FfiConverterTypeLightKind_lift(_ buf: RustBuffer) throws -> LightKin
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLightKind_lower(_ value: LightKind) -> RustBuffer {
+@Sendable public func FfiConverterTypeLightKind_lower(_ value: LightKind) -> RustBuffer {
     return FfiConverterTypeLightKind.lower(value)
 }
 
@@ -6817,7 +6799,7 @@ public func FfiConverterTypeLogLevel_lift(_ buf: RustBuffer) throws -> LogLevel 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLogLevel_lower(_ value: LogLevel) -> RustBuffer {
+@Sendable public func FfiConverterTypeLogLevel_lower(_ value: LogLevel) -> RustBuffer {
     return FfiConverterTypeLogLevel.lower(value)
 }
 
@@ -6917,7 +6899,7 @@ public func FfiConverterTypeMaterialHandle_lift(_ buf: RustBuffer) throws -> Mat
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMaterialHandle_lower(_ value: MaterialHandle) -> RustBuffer {
+@Sendable public func FfiConverterTypeMaterialHandle_lower(_ value: MaterialHandle) -> RustBuffer {
     return FfiConverterTypeMaterialHandle.lower(value)
 }
 
@@ -7000,7 +6982,7 @@ public func FfiConverterTypePassTarget_lift(_ buf: RustBuffer) throws -> PassTar
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePassTarget_lower(_ value: PassTarget) -> RustBuffer {
+@Sendable public func FfiConverterTypePassTarget_lower(_ value: PassTarget) -> RustBuffer {
     return FfiConverterTypePassTarget.lower(value)
 }
 
@@ -7119,7 +7101,7 @@ public func FfiConverterTypeRenderableHandle_lift(_ buf: RustBuffer) throws -> R
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRenderableHandle_lower(_ value: RenderableHandle) -> RustBuffer {
+@Sendable public func FfiConverterTypeRenderableHandle_lower(_ value: RenderableHandle) -> RustBuffer {
     return FfiConverterTypeRenderableHandle.lower(value)
 }
 
@@ -7210,7 +7192,7 @@ public func FfiConverterTypeSceneObjectHandle_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSceneObjectHandle_lower(_ value: SceneObjectHandle) -> RustBuffer {
+@Sendable public func FfiConverterTypeSceneObjectHandle_lower(_ value: SceneObjectHandle) -> RustBuffer {
     return FfiConverterTypeSceneObjectHandle.lower(value)
 }
 
@@ -7293,7 +7275,7 @@ public func FfiConverterTypeTargetHandle_lift(_ buf: RustBuffer) throws -> Targe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTargetHandle_lower(_ value: TargetHandle) -> RustBuffer {
+@Sendable public func FfiConverterTypeTargetHandle_lower(_ value: TargetHandle) -> RustBuffer {
     return FfiConverterTypeTargetHandle.lower(value)
 }
 
@@ -7436,7 +7418,7 @@ public func FfiConverterTypeTextureData_lift(_ buf: RustBuffer) throws -> Textur
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTextureData_lower(_ value: TextureData) -> RustBuffer {
+@Sendable public func FfiConverterTypeTextureData_lower(_ value: TextureData) -> RustBuffer {
     return FfiConverterTypeTextureData.lower(value)
 }
 
@@ -7628,7 +7610,7 @@ public func FfiConverterTypeTextureFormat_lift(_ buf: RustBuffer) throws -> Text
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTextureFormat_lower(_ value: TextureFormat) -> RustBuffer {
+@Sendable public func FfiConverterTypeTextureFormat_lower(_ value: TextureFormat) -> RustBuffer {
     return FfiConverterTypeTextureFormat.lower(value)
 }
 
@@ -7790,7 +7772,7 @@ public func FfiConverterTypeUniformData_lift(_ buf: RustBuffer) throws -> Unifor
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeUniformData_lower(_ value: UniformData) -> RustBuffer {
+@Sendable public func FfiConverterTypeUniformData_lower(_ value: UniformData) -> RustBuffer {
     return FfiConverterTypeUniformData.lower(value)
 }
 
@@ -7911,7 +7893,7 @@ public func FfiConverterTypeUniformValue_lift(_ buf: RustBuffer) throws -> Unifo
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeUniformValue_lower(_ value: UniformValue) -> RustBuffer {
+@Sendable public func FfiConverterTypeUniformValue_lower(_ value: UniformValue) -> RustBuffer {
     return FfiConverterTypeUniformValue.lower(value)
 }
 
@@ -8540,559 +8522,559 @@ private enum InitializationResult {
 // the code inside is only computed once.
 private let initializationResult: InitializationResult = {
     // Get the bindings contract version from our ComponentInterface
-    let bindings_contract_version = 30
+    let bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     let scaffolding_contract_version = ffi_fragmentcolor_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_add() != 22732) {
+    if (uniffi_fragmentcolor_checksum_method_pass_add() != 29489) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_addmesh() != 56155) {
+    if (uniffi_fragmentcolor_checksum_method_pass_addmesh() != 63144) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_addshader() != 23647) {
+    if (uniffi_fragmentcolor_checksum_method_pass_addshader() != 12797) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_iscompute() != 41172) {
+    if (uniffi_fragmentcolor_checksum_method_pass_iscompute() != 40380) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_loadprevious() != 11954) {
+    if (uniffi_fragmentcolor_checksum_method_pass_loadprevious() != 49361) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_name() != 3669) {
+    if (uniffi_fragmentcolor_checksum_method_pass_name() != 48171) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_require() != 40070) {
+    if (uniffi_fragmentcolor_checksum_method_pass_require() != 34913) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_setclearcolor() != 38239) {
+    if (uniffi_fragmentcolor_checksum_method_pass_setclearcolor() != 19454) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_setcomputedispatch() != 22888) {
+    if (uniffi_fragmentcolor_checksum_method_pass_setcomputedispatch() != 3020) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_setdepthtarget() != 5359) {
+    if (uniffi_fragmentcolor_checksum_method_pass_setdepthtarget() != 981) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_setdepthtexture() != 7770) {
+    if (uniffi_fragmentcolor_checksum_method_pass_setdepthtexture() != 52657) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_settarget() != 51230) {
+    if (uniffi_fragmentcolor_checksum_method_pass_settarget() != 20561) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_settargettexture() != 32498) {
+    if (uniffi_fragmentcolor_checksum_method_pass_settargettexture() != 31142) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pass_setviewport() != 23385) {
+    if (uniffi_fragmentcolor_checksum_method_pass_setviewport() != 29629) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_createdepthtexture() != 59097) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_createdepthtexture() != 31126) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_createstoragetexture() != 28418) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_createstoragetexture() != 19502) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_createtexture() != 47893) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_createtexture() != 43491) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_createtexturetarget() != 21423) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_createtexturetarget() != 17632) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_load() != 42972) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_load() != 44407) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_readstorage() != 56984) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_readstorage() != 34385) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_readtexture() != 22506) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_readtexture() != 10350) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_render() != 15961) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_render() != 56511) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_unregistertexture() != 6049) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_unregistertexture() != 35494) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_createtarget() != 54843) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_createtarget() != 20251) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_addmesh() != 1493) {
+    if (uniffi_fragmentcolor_checksum_method_shader_addmesh() != 42919) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_alphamode() != 42436) {
+    if (uniffi_fragmentcolor_checksum_method_shader_alphamode() != 32247) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_clearmeshes() != 55933) {
+    if (uniffi_fragmentcolor_checksum_method_shader_clearmeshes() != 38976) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_doublesided() != 12321) {
+    if (uniffi_fragmentcolor_checksum_method_shader_doublesided() != 4761) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_fetch() != 20169) {
+    if (uniffi_fragmentcolor_checksum_method_shader_fetch() != 35423) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_fetchcompose() != 16273) {
+    if (uniffi_fragmentcolor_checksum_method_shader_fetchcompose() != 49629) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_getdata() != 3034) {
+    if (uniffi_fragmentcolor_checksum_method_shader_getdata() != 23065) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_iscompute() != 665) {
+    if (uniffi_fragmentcolor_checksum_method_shader_iscompute() != 37040) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_listkeys() != 1329) {
+    if (uniffi_fragmentcolor_checksum_method_shader_listkeys() != 46169) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_listuniforms() != 43706) {
+    if (uniffi_fragmentcolor_checksum_method_shader_listuniforms() != 2329) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_removemesh() != 30403) {
+    if (uniffi_fragmentcolor_checksum_method_shader_removemesh() != 18117) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_removemeshes() != 60481) {
+    if (uniffi_fragmentcolor_checksum_method_shader_removemeshes() != 48191) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_set() != 10555) {
+    if (uniffi_fragmentcolor_checksum_method_shader_set() != 23247) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_shader_validatemesh() != 34498) {
+    if (uniffi_fragmentcolor_checksum_method_shader_validatemesh() != 2286) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_instance_set() != 42022) {
+    if (uniffi_fragmentcolor_checksum_method_instance_set() != 23743) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mesh_addinstance() != 44675) {
+    if (uniffi_fragmentcolor_checksum_method_mesh_addinstance() != 51792) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mesh_addinstances() != 8110) {
+    if (uniffi_fragmentcolor_checksum_method_mesh_addinstances() != 29204) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mesh_addvertex() != 58142) {
+    if (uniffi_fragmentcolor_checksum_method_mesh_addvertex() != 7630) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mesh_addvertices() != 65406) {
+    if (uniffi_fragmentcolor_checksum_method_mesh_addvertices() != 23004) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mesh_clearindices() != 34430) {
+    if (uniffi_fragmentcolor_checksum_method_mesh_clearindices() != 50169) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mesh_clearinstances() != 57472) {
+    if (uniffi_fragmentcolor_checksum_method_mesh_clearinstances() != 30735) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mesh_setindices() != 51794) {
+    if (uniffi_fragmentcolor_checksum_method_mesh_setindices() != 47392) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mesh_setinstancecount() != 6275) {
+    if (uniffi_fragmentcolor_checksum_method_mesh_setinstancecount() != 58252) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_quad_getmesh() != 32581) {
+    if (uniffi_fragmentcolor_checksum_method_quad_getmesh() != 33493) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_vertex_createinstance() != 61338) {
+    if (uniffi_fragmentcolor_checksum_method_vertex_createinstance() != 24618) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_vertex_set() != 59411) {
+    if (uniffi_fragmentcolor_checksum_method_vertex_set() != 42832) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_camera_lookat() != 25853) {
+    if (uniffi_fragmentcolor_checksum_method_camera_lookat() != 38902) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_camera_position() != 27841) {
+    if (uniffi_fragmentcolor_checksum_method_camera_position() != 29173) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_camera_setaspect() != 9781) {
+    if (uniffi_fragmentcolor_checksum_method_camera_setaspect() != 27236) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_camera_viewproj() != 60984) {
+    if (uniffi_fragmentcolor_checksum_method_camera_viewproj() != 27218) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_color() != 14620) {
+    if (uniffi_fragmentcolor_checksum_method_light_color() != 21319) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_direction() != 57279) {
+    if (uniffi_fragmentcolor_checksum_method_light_direction() != 15269) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_innerconeangle() != 7923) {
+    if (uniffi_fragmentcolor_checksum_method_light_innerconeangle() != 41568) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_intensity() != 59247) {
+    if (uniffi_fragmentcolor_checksum_method_light_intensity() != 191) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_kind() != 23864) {
+    if (uniffi_fragmentcolor_checksum_method_light_kind() != 44854) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_outerconeangle() != 43372) {
+    if (uniffi_fragmentcolor_checksum_method_light_outerconeangle() != 20135) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_position() != 10205) {
+    if (uniffi_fragmentcolor_checksum_method_light_position() != 51964) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_range() != 15787) {
+    if (uniffi_fragmentcolor_checksum_method_light_range() != 20215) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_setcolor() != 56689) {
+    if (uniffi_fragmentcolor_checksum_method_light_setcolor() != 32462) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_setconeangles() != 15293) {
+    if (uniffi_fragmentcolor_checksum_method_light_setconeangles() != 32869) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_setdirection() != 31454) {
+    if (uniffi_fragmentcolor_checksum_method_light_setdirection() != 61257) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_setintensity() != 44321) {
+    if (uniffi_fragmentcolor_checksum_method_light_setintensity() != 63235) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_setposition() != 46497) {
+    if (uniffi_fragmentcolor_checksum_method_light_setposition() != 62931) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_light_setrange() != 31032) {
+    if (uniffi_fragmentcolor_checksum_method_light_setrange() != 7811) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_materialmap_share() != 42702) {
+    if (uniffi_fragmentcolor_checksum_method_materialmap_share() != 8488) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_materialmap_source() != 25991) {
+    if (uniffi_fragmentcolor_checksum_method_materialmap_source() != 11215) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_materialmap_texture() != 1737) {
+    if (uniffi_fragmentcolor_checksum_method_materialmap_texture() != 53332) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_materialmap_transform() != 46618) {
+    if (uniffi_fragmentcolor_checksum_method_materialmap_transform() != 47697) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_materialmap_uv() != 38390) {
+    if (uniffi_fragmentcolor_checksum_method_materialmap_uv() != 46103) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_materialhandle() != 63467) {
+    if (uniffi_fragmentcolor_checksum_method_model_materialhandle() != 34313) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_mesh() != 40171) {
+    if (uniffi_fragmentcolor_checksum_method_model_mesh() != 43633) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_rotate() != 54972) {
+    if (uniffi_fragmentcolor_checksum_method_model_rotate() != 6912) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_scale() != 26964) {
+    if (uniffi_fragmentcolor_checksum_method_model_scale() != 4188) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_settransform() != 21754) {
+    if (uniffi_fragmentcolor_checksum_method_model_settransform() != 52876) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_setvisible() != 57873) {
+    if (uniffi_fragmentcolor_checksum_method_model_setvisible() != 25986) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_transform() != 51764) {
+    if (uniffi_fragmentcolor_checksum_method_model_transform() != 9606) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_translate() != 64684) {
+    if (uniffi_fragmentcolor_checksum_method_model_translate() != 57968) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_model_visible() != 27855) {
+    if (uniffi_fragmentcolor_checksum_method_model_visible() != 60445) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_alphacutoff() != 58159) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_alphacutoff() != 56832) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_alphamode() != 8476) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_alphamode() != 11338) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_basecolor() != 28634) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_basecolor() != 42683) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_basecolormap() != 2135) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_basecolormap() != 32386) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_doublesided() != 27480) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_doublesided() != 52204) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_emissive() != 38591) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_emissive() != 63721) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_emissivemap() != 5447) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_emissivemap() != 13507) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_metallic() != 45883) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_metallic() != 106) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_metallicroughnessmap() != 22995) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_metallicroughnessmap() != 19363) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_normalmap() != 43973) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_normalmap() != 62704) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_normalscale() != 47985) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_normalscale() != 52044) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_occlusionmap() != 5931) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_occlusionmap() != 47890) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_occlusionstrength() != 53955) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_occlusionstrength() != 497) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_roughness() != 59754) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_roughness() != 18084) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_shader() != 5975) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_shader() != 1390) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_uvtransform() != 62355) {
+    if (uniffi_fragmentcolor_checksum_method_pbrmaterial_uvtransform() != 29942) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_add() != 29801) {
+    if (uniffi_fragmentcolor_checksum_method_scene_add() != 42536) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_addpass() != 18750) {
+    if (uniffi_fragmentcolor_checksum_method_scene_addpass() != 30951) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_addto() != 2050) {
+    if (uniffi_fragmentcolor_checksum_method_scene_addto() != 49564) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_ambient() != 34497) {
+    if (uniffi_fragmentcolor_checksum_method_scene_ambient() != 10481) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_cameras() != 10018) {
+    if (uniffi_fragmentcolor_checksum_method_scene_cameras() != 35033) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_findpass() != 48227) {
+    if (uniffi_fragmentcolor_checksum_method_scene_findpass() != 64069) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_getpass() != 21319) {
+    if (uniffi_fragmentcolor_checksum_method_scene_getpass() != 11392) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_lights() != 47895) {
+    if (uniffi_fragmentcolor_checksum_method_scene_lights() != 58501) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_listpasses() != 45273) {
+    if (uniffi_fragmentcolor_checksum_method_scene_listpasses() != 59615) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_models() != 62587) {
+    if (uniffi_fragmentcolor_checksum_method_scene_models() != 17634) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_nodefaultcamera() != 58108) {
+    if (uniffi_fragmentcolor_checksum_method_scene_nodefaultcamera() != 46898) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_nodefaultlight() != 42232) {
+    if (uniffi_fragmentcolor_checksum_method_scene_nodefaultlight() != 53842) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_nodefaults() != 63857) {
+    if (uniffi_fragmentcolor_checksum_method_scene_nodefaults() != 51707) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_removepass() != 17406) {
+    if (uniffi_fragmentcolor_checksum_method_scene_removepass() != 29531) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_setdefaultcamera() != 26204) {
+    if (uniffi_fragmentcolor_checksum_method_scene_setdefaultcamera() != 45402) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_setdefaultlight() != 47600) {
+    if (uniffi_fragmentcolor_checksum_method_scene_setdefaultlight() != 44347) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_scene_setpasses() != 7841) {
+    if (uniffi_fragmentcolor_checksum_method_scene_setpasses() != 20743) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_alphacutoff() != 55458) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_alphacutoff() != 21541) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_alphamode() != 40975) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_alphamode() != 42103) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_bands() != 11831) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_bands() != 45216) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_basecolor() != 10497) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_basecolor() != 39714) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_basecolormap() != 25075) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_basecolormap() != 7025) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_doublesided() != 11161) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_doublesided() != 32308) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_highlight() != 45219) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_highlight() != 15595) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_highlightsize() != 11536) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_highlightsize() != 62681) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_rampmap() != 6638) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_rampmap() != 29708) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_rim() != 52979) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_rim() != 37447) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_rimwidth() != 64396) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_rimwidth() != 17096) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_toonmaterial_shader() != 60023) {
+    if (uniffi_fragmentcolor_checksum_method_toonmaterial_shader() != 32526) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_alphacutoff() != 10912) {
+    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_alphacutoff() != 52221) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_alphamode() != 21330) {
+    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_alphamode() != 9753) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_basecolor() != 23863) {
+    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_basecolor() != 2460) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_basecolormap() != 15976) {
+    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_basecolormap() != 40626) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_doublesided() != 34744) {
+    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_doublesided() != 49723) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_shader() != 40243) {
+    if (uniffi_fragmentcolor_checksum_method_unlitmaterial_shader() != 4405) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texturetarget_getimage() != 13515) {
+    if (uniffi_fragmentcolor_checksum_method_texturetarget_getimage() != 37855) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texturetarget_resize() != 63666) {
+    if (uniffi_fragmentcolor_checksum_method_texturetarget_resize() != 11199) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texturetarget_size() != 38170) {
+    if (uniffi_fragmentcolor_checksum_method_texturetarget_size() != 47128) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texturetarget_texture() != 60188) {
+    if (uniffi_fragmentcolor_checksum_method_texturetarget_texture() != 30317) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_windowtarget_getimage() != 417) {
+    if (uniffi_fragmentcolor_checksum_method_windowtarget_getimage() != 515) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_windowtarget_resize() != 51668) {
+    if (uniffi_fragmentcolor_checksum_method_windowtarget_resize() != 27563) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_windowtarget_size() != 30921) {
+    if (uniffi_fragmentcolor_checksum_method_windowtarget_size() != 50033) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_aspect() != 39032) {
+    if (uniffi_fragmentcolor_checksum_method_texture_aspect() != 45642) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_getimage() != 58022) {
+    if (uniffi_fragmentcolor_checksum_method_texture_getimage() != 32538) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_id() != 15416) {
+    if (uniffi_fragmentcolor_checksum_method_texture_id() != 15080) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_resize() != 19371) {
+    if (uniffi_fragmentcolor_checksum_method_texture_resize() != 54807) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_setsampleroptions() != 5358) {
+    if (uniffi_fragmentcolor_checksum_method_texture_setsampleroptions() != 6526) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_size() != 33001) {
+    if (uniffi_fragmentcolor_checksum_method_texture_size() != 8206) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_write() != 22674) {
+    if (uniffi_fragmentcolor_checksum_method_texture_write() != 7203) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_writeregion() != 39203) {
+    if (uniffi_fragmentcolor_checksum_method_texture_writeregion() != 13805) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mipmap_count() != 17756) {
+    if (uniffi_fragmentcolor_checksum_method_mipmap_count() != 16515) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mipmap_format() != 21775) {
+    if (uniffi_fragmentcolor_checksum_method_mipmap_format() != 35857) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mipmap_level() != 21922) {
+    if (uniffi_fragmentcolor_checksum_method_mipmap_level() != 26907) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mipmap_levels() != 15349) {
+    if (uniffi_fragmentcolor_checksum_method_mipmap_levels() != 43869) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_mipmap_size() != 31406) {
+    if (uniffi_fragmentcolor_checksum_method_mipmap_size() != 59205) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_pass_compute() != 40769) {
+    if (uniffi_fragmentcolor_checksum_constructor_pass_compute() != 25442) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_pass_fromshader() != 42242) {
+    if (uniffi_fragmentcolor_checksum_constructor_pass_fromshader() != 58170) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_pass_new() != 27376) {
+    if (uniffi_fragmentcolor_checksum_constructor_pass_new() != 25045) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_renderer_new() != 31433) {
+    if (uniffi_fragmentcolor_checksum_constructor_renderer_new() != 38651) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_renderer_useloglevel() != 60184) {
+    if (uniffi_fragmentcolor_checksum_constructor_renderer_useloglevel() != 15393) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_shader_compose() != 51373) {
+    if (uniffi_fragmentcolor_checksum_constructor_shader_compose() != 46564) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_shader_default() != 62478) {
+    if (uniffi_fragmentcolor_checksum_constructor_shader_default() != 56793) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_shader_frommesh() != 48389) {
+    if (uniffi_fragmentcolor_checksum_constructor_shader_frommesh() != 51524) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_shader_fromvertex() != 46159) {
+    if (uniffi_fragmentcolor_checksum_constructor_shader_fromvertex() != 51637) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_shader_new() != 65257) {
+    if (uniffi_fragmentcolor_checksum_constructor_shader_new() != 44708) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_shader_useregistry() != 31433) {
+    if (uniffi_fragmentcolor_checksum_constructor_shader_useregistry() != 2516) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_instance_new() != 3338) {
+    if (uniffi_fragmentcolor_checksum_constructor_instance_new() != 12980) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_mesh_fromvertices() != 43124) {
+    if (uniffi_fragmentcolor_checksum_constructor_mesh_fromvertices() != 6322) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_mesh_new() != 62494) {
+    if (uniffi_fragmentcolor_checksum_constructor_mesh_new() != 41560) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_quad_new() != 27537) {
+    if (uniffi_fragmentcolor_checksum_constructor_quad_new() != 11241) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_vertex_new() != 39025) {
+    if (uniffi_fragmentcolor_checksum_constructor_vertex_new() != 20314) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_vertex_pbr() != 21436) {
+    if (uniffi_fragmentcolor_checksum_constructor_vertex_pbr() != 45821) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_camera_orthographic() != 8341) {
+    if (uniffi_fragmentcolor_checksum_constructor_camera_orthographic() != 24029) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_camera_perspective() != 28333) {
+    if (uniffi_fragmentcolor_checksum_constructor_camera_perspective() != 17727) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_light_directional() != 50146) {
+    if (uniffi_fragmentcolor_checksum_constructor_light_directional() != 32519) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_light_point() != 49431) {
+    if (uniffi_fragmentcolor_checksum_constructor_light_point() != 60081) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_light_spot() != 42725) {
+    if (uniffi_fragmentcolor_checksum_constructor_light_spot() != 22624) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_model_new() != 45183) {
+    if (uniffi_fragmentcolor_checksum_constructor_model_new() != 45670) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_pbrmaterial_new() != 63415) {
+    if (uniffi_fragmentcolor_checksum_constructor_pbrmaterial_new() != 37934) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_scene_load() != 50350) {
+    if (uniffi_fragmentcolor_checksum_constructor_scene_load() != 31010) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_scene_loadbytes() != 42201) {
+    if (uniffi_fragmentcolor_checksum_constructor_scene_loadbytes() != 33686) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_scene_new() != 58352) {
+    if (uniffi_fragmentcolor_checksum_constructor_scene_new() != 11582) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_toonmaterial_new() != 52054) {
+    if (uniffi_fragmentcolor_checksum_constructor_toonmaterial_new() != 57129) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_unlitmaterial_new() != 13372) {
+    if (uniffi_fragmentcolor_checksum_constructor_unlitmaterial_new() != 39165) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_constructor_mipmap_build() != 59480) {
+    if (uniffi_fragmentcolor_checksum_constructor_mipmap_build() != 3371) {
         return InitializationResult.apiChecksumMismatch
     }
 

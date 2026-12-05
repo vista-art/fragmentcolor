@@ -468,14 +468,9 @@ impl ShaderObject {
         Ok(slot.decode(bytes))
     }
 
-    /// True iff the shader declares a top-level storage binding named
-    /// `root`. Used by [`crate::Renderer::read_storage`] as a precondition
-    /// before issuing the GPU readback. Not part of the user-facing API:
-    /// the outer `Shader` doesn't re-export this; callers reach for
-    /// `Renderer::read_storage` which surfaces `StorageBindingNotFound` on
-    /// the same condition.
-    pub(crate) fn has_storage(&self, root: &str) -> bool {
-        self.storage.read().has_storage(root)
+    /// The storage root `key` names, or the root of its field or item, with the bytes it covers.
+    pub(crate) fn locate_storage(&self, key: &str) -> Result<Option<StorageSlice>, ShaderError> {
+        self.storage.read().locate_storage(key)
     }
 
     /// The entry point a pipeline runs for `stage`: the first one declared.

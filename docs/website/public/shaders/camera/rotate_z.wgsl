@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // camera/rotate_z — 4x4 rotation around the Z axis by `a` radians.
 fn rotate_z(a: f32) -> mat4x4<f32> {
   let s = sin(a); let c = cos(a);

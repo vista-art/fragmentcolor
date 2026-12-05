@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // intersect/ray_sphere — ray vs sphere. Returns (t_near, t_far) or (-1, -1) on miss.
 // Ray: ro + rd * t, rd assumed unit length.
 fn ray_sphere(ro: vec3<f32>, rd: vec3<f32>, center: vec3<f32>, radius: f32) -> vec2<f32> {

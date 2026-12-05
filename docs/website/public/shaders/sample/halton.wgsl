@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sample/halton — 1D low-discrepancy Halton sample for index `i` and prime `base`.
 fn halton(i: u32, base: u32) -> f32 {
   var f = 1.0; var r = 0.0; var n = i;

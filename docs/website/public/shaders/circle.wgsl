@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 struct VertexOutput {
     @builtin(position) coords: vec4<f32>,
 }

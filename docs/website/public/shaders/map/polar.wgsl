@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // map/polar — (uv-center) → (angle/TAU, radius). Handy for radial patterns.
 fn polar(uv: vec2<f32>, center: vec2<f32>) -> vec2<f32> {
   let c = uv - center;

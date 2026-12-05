@@ -1,26 +1,24 @@
 //! `RenderContext`: the device, queue, caches and pools one `Renderer` opens,
 //! and the calls that open it once for every target and texture of that renderer.
 
+use crate::ErrorKind;
 use crate::core::lower_cap;
-#[cfg(wasm)]
 use crate::core::renderer::device_errors;
+use crate::core::renderer::frame::FrameQueue;
 use crate::core::renderer::frame::bind_groups::PbrDefaults;
 use crate::core::renderer::lights::{self, LightPath};
 use crate::core::renderer::pipelines::{ComputePipeline, ComputePipelineKey};
 use crate::core::renderer::pipelines::{RenderPipeline, RenderPipelineKey};
-use crate::core::renderer::{InitializationError, Renderer, checks, device, pools};
-use crate::core::renderer::{
-    ReadbackBufferPool, StorageBufferPool, TexturePool, UniformBufferPool,
-};
+use crate::core::renderer::{InitializationError, Renderer, RendererError, checks, device, pools};
+use crate::core::renderer::{ReadbackBufferPool, TexturePool, UniformBufferPool};
 use crate::texture::{TextureId, TextureObject};
 use crate::{ShaderHash, ShaderObject};
-use dashmap::DashMap;
-use parking_lot::{RwLock, RwLockUpgradableReadGuard};
-use std::borrow::Cow;
+use dashmap::{DashMap, DashSet};
+use parking_lot::{Mutex, RwLock, RwLockUpgradableReadGuard};
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 #[derive(Debug)]
 /// Draws things on the screen or a texture.
@@ -43,8 +41,6 @@ pub(crate) struct RenderContext {
     pub(super) compute_pipelines: Arc<DashMap<ComputePipelineKey, ComputePipeline>>,
 
     pub(super) buffer_pool: RwLock<UniformBufferPool>,
-    // Storage buffer pool (STORAGE | COPY_DST), separate from uniform pool
-    pub(super) storage_pool: RwLock<StorageBufferPool>,
 
     pub(crate) readback_pool: RwLock<ReadbackBufferPool>,
     pub(crate) texture_pool: RwLock<TexturePool>,
@@ -62,6 +58,8 @@ pub(crate) struct RenderContext {
 
     // Persistent storage buffer registry: root name -> the buffer behind it
     pub(super) storage_registry: DashMap<String, RootBuffer>,
+    /// The storage roots and sizes already warned about, so each pair warns once.
+    span_warnings: DashSet<(String, u64)>,
     /// What `check_shader` decided for each shader source on this device,
     /// so a source is checked once, whether it passed or not.
     pub(super) checked: DashMap<ShaderHash, checks::shader::Verdict>,
@@ -86,6 +84,12 @@ pub(crate) struct RenderContext {
     // `Vec` allocations the previous shape paid.
     pub(super) scratch: RwLock<RenderScratch>,
 
+    /// The GPU submissions of the last renders, oldest first.
+    /// A render holds this lock from the pool rewind to its last submit, since every render
+    /// shares the pools, the light sets and the scratch, and a native render waits here
+    /// for the oldest submission while `FRAMES_IN_FLIGHT` of them are on the GPU.
+    pub(super) frames: Mutex<FrameQueue>,
+
     /// How shaders take their lights on this device: storage roots binned by
     /// a compute pass, or a uniform block. Picked once, when the context opens.
     pub(super) light_path: RwLock<LightPath>,
@@ -99,6 +103,10 @@ pub(crate) struct RenderContext {
     pub(super) binning: Arc<RwLock<Option<Arc<lights::BinningPipeline>>>>,
     #[cfg(test)]
     pub(super) light_probe: lights::tests::LightProbe,
+
+    /// Why the device was lost, once it is. The device-lost callback writes it,
+    /// and every render, read and create after that refuses with it.
+    pub(crate) lost: Arc<OnceLock<String>>,
 
     /// The first GPU error a wasm error scope caught after its call returned.
     /// The next render, load or readback returns it.
@@ -135,13 +143,18 @@ impl RenderContext {
     pub(crate) fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         static NEXT_ID: AtomicU64 = AtomicU64::new(1);
         let buffer_pool = UniformBufferPool::new("Uniform Buffer Pool", &device);
-        let storage_pool = StorageBufferPool::new("Storage Buffer Pool", &device);
         let readback_pool = ReadbackBufferPool::new("Readback Buffer Pool", 8);
         let limits = device.limits();
         let features = device.features();
         let storage_limit = limits
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size);
+        // The callback holds the flag alone: holding the context would keep the device alive.
+        let lost: Arc<OnceLock<String>> = Arc::default();
+        let flag = lost.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            device_errors::uncaptured::report_lost(&flag, reason, &message)
+        });
 
         RenderContext {
             device,
@@ -153,7 +166,6 @@ impl RenderContext {
             compute_pipelines: Arc::default(),
 
             buffer_pool: RwLock::new(buffer_pool),
-            storage_pool: RwLock::new(storage_pool),
             readback_pool: RwLock::new(readback_pool),
             texture_pool: RwLock::new(TexturePool::new(16)),
 
@@ -161,6 +173,7 @@ impl RenderContext {
             aligned_uniform_bindings: AtomicBool::new(false),
             writes_wgsl: AtomicBool::new(false),
             storage_registry: DashMap::new(),
+            span_warnings: DashSet::new(),
             checked: DashMap::new(),
             features,
             limits: limits.clone(),
@@ -169,6 +182,7 @@ impl RenderContext {
             sample_count: AtomicU32::new(1),
             pbr_defaults: RwLock::new(None),
             scratch: RwLock::new(RenderScratch::default()),
+            frames: Mutex::default(),
             // `Renderer::context` picks the path from the adapter once it has one.
             light_path: RwLock::new(LightPath::Clustered {
                 limit: storage_limit,
@@ -176,6 +190,7 @@ impl RenderContext {
             light_sets: RwLock::new(HashMap::new()),
             lights_failed: Arc::default(),
             binning: Arc::default(),
+            lost,
             #[cfg(test)]
             light_probe: lights::tests::LightProbe::default(),
             #[cfg(wasm)]
@@ -195,33 +210,49 @@ impl RenderContext {
         name: &str,
         span: u64,
     ) -> wgpu::Buffer {
-        let existing = self
-            .storage_registry
-            .get(name)
-            .filter(|entry| entry.span == span)
-            .map(|entry| (entry.buffer.clone(), entry.id, entry.token.clone()));
+        let held = self.storage_registry.get(name).map(|entry| {
+            (
+                entry.span,
+                entry.buffer.clone(),
+                entry.id,
+                entry.token.clone(),
+            )
+        });
+        let existing = match held {
+            Some((held, buffer, id, token)) if held == span => Some((buffer, id, token)),
+            Some((held, ..)) => {
+                self.warn_span(name, held, span);
+                None
+            }
+            None => None,
+        };
         let created = existing.is_none();
         let (buffer, id, token) = existing.unwrap_or_else(|| self.create_root_buffer(name, span));
         // An upgradable read blocks a `set` until the upload is recorded, so no change is lost.
         let storage = shader.storage.upgradable_read();
-        let bytes = storage.get_bytes(name);
-        if created {
-            let whole = match bytes {
-                Some(bytes) => pools::pad_bytes(bytes),
-                None => Cow::Owned(vec![0u8; pools::align_size(span) as usize]),
-            };
-            self.queue.write_buffer(&buffer, 0, &whole);
-        } else {
-            let ranges = storage.list_changes(name, id);
-            if ranges.is_empty() {
-                return buffer;
-            }
-            if let Some(bytes) = bytes {
-                self.write_ranges(&buffer, &pools::pad_bytes(bytes), &ranges);
-            }
+        // A new buffer starts zeroed and takes every range the shader changed, which equals its whole root.
+        let ranges = storage.list_changes(name, id);
+        if ranges.is_empty() && !created {
+            return buffer;
+        }
+        if let Some(bytes) = storage.get_bytes(name)
+            && !ranges.is_empty()
+        {
+            self.write_ranges(&buffer, &pools::pad_bytes(bytes), &ranges);
         }
         RwLockUpgradableReadGuard::upgrade(storage).record_upload(name, id, &token);
         buffer
+    }
+
+    /// Warns once per root and size that shaders declare the storage root `name` at two sizes.
+    fn warn_span(&self, name: &str, held: u64, span: u64) {
+        if self.span_warnings.insert((name.to_string(), span)) {
+            log::warn!(
+                "Storage root `{name}` is declared at {span} bytes here and at {held} bytes in another shader. \
+                 A Renderer keeps one buffer per root name, so it makes a new buffer at each size, \
+                 and what a compute pass wrote there is lost. Give each root a name of its own, or declare it at one size."
+            );
+        }
     }
 
     /// Creates the buffer behind the storage root `name` at `span`, in place of any other,
@@ -306,6 +337,18 @@ impl RenderContext {
         self.queue.submit([encoder.finish()]);
     }
 
+    /// Refuses the step `label` with a `DeviceError` once the device is lost.
+    pub(crate) fn check_lost(&self, label: &str) -> Result<(), RendererError> {
+        match self.lost.get() {
+            Some(detail) => Err(RendererError::DeviceError {
+                kind: ErrorKind::Internal,
+                label: label.to_string(),
+                detail: detail.clone(),
+            }),
+            None => Ok(()),
+        }
+    }
+
     pub(crate) fn set_sample_count(&self, count: u32) {
         self.sample_count.store(count.max(1), Ordering::Relaxed);
     }
@@ -337,7 +380,10 @@ impl Renderer {
         surface: Option<&wgpu::Surface<'_>>,
     ) -> Result<Arc<RenderContext>, InitializationError> {
         if let Some(context) = self.context.read().as_ref() {
-            return Ok(context.clone());
+            return match context.lost.get() {
+                Some(detail) => Err(InitializationError::DeviceError(detail.clone())),
+                None => Ok(context.clone()),
+            };
         }
         let _creating = self.context_lock.lock().await;
         let context = if let Some(context) = self.context.read().as_ref() {

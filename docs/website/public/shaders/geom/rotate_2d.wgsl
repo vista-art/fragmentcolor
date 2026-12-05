@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // geom/rotate_2d — 2x2 rotation matrix.
 fn rotate_2d(a: f32) -> mat2x2<f32> {
   let s = sin(a); let c = cos(a);

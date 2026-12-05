@@ -836,6 +836,7 @@ fn create_test_frame(
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
+        texture_binding_view_dimension: None,
         format,
         view_formats: &[],
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
@@ -2396,6 +2397,152 @@ fn main() -> @location(0) vec4<f32> { return vec4<f32>(0.8, 0.2, 0.1, 1.0); }
             res.is_ok(),
             "render with per-pass color target ok: {:?}",
             res.err()
+        );
+    });
+}
+
+// Story: a render runs inside another executor, whether `futures`'s `block_on`
+// or a `LocalPool`, since its own waits never start a `futures` executor.
+#[test]
+fn render_runs_inside_another_executor() {
+    // Arrange
+    let draw = || async {
+        let renderer = Renderer::new();
+        let target = renderer
+            .create_texture_target([8u32, 8u32])
+            .await
+            .expect("offscreen target");
+        let shader = Shader::default();
+
+        // Act
+        renderer.render(&shader, &target)
+    };
+
+    // Assert
+    let inside_block_on = futures::executor::block_on(draw());
+    assert!(inside_block_on.is_ok(), "got {inside_block_on:?}");
+    let inside_pool = futures::executor::LocalPool::new().run_until(draw());
+    assert!(inside_pool.is_ok(), "got {inside_pool:?}");
+}
+
+/// A fullscreen shader that fills its target with the uniform `color`.
+fn color_shader() -> Shader {
+    let wgsl = r#"
+struct VOut { @builtin(position) pos: vec4<f32> };
+@group(0) @binding(0) var<uniform> color: vec4<f32>;
+@vertex
+fn vs_main(@builtin(vertex_index) i: u32) -> VOut {
+    var p = array<vec2<f32>, 3>(vec2<f32>(-1.,-1.), vec2<f32>(3.,-1.), vec2<f32>(-1.,3.));
+    var out: VOut;
+    out.pos = vec4<f32>(p[i], 0., 1.);
+    return out;
+}
+@fragment
+fn main() -> @location(0) vec4<f32> { return color; }
+"#;
+    Shader::new(wgsl).expect("color shader")
+}
+
+// Story: two threads render on one Renderer at once, and each target shows its own color,
+// since renders take turns from the uniform pool's rewind to their submit.
+#[test]
+fn renders_on_two_threads_keep_their_uniforms() {
+    // Arrange
+    let renderer = Renderer::new();
+    let draw = |color: [f32; 4], expected: [u8; 4]| {
+        pollster::block_on(async {
+            let target = renderer
+                .create_texture_target([4u32, 4u32])
+                .await
+                .expect("offscreen target");
+            let shader = color_shader();
+            shader.set("color", color).expect("set color");
+            for _ in 0..40 {
+                // Act
+                renderer.render(&shader, &target).expect("render");
+
+                // Assert
+                let image = target.get_image().await.expect("read back");
+                assert_eq!(image[..4], expected);
+            }
+        })
+    };
+
+    thread::scope(|scope| {
+        scope.spawn(|| draw([1.0, 0.0, 0.0, 1.0], [255, 0, 0, 255]));
+        scope.spawn(|| draw([0.0, 0.0, 1.0, 1.0], [0, 0, 255, 255]));
+    });
+}
+
+// Story: a context keeps at most two renders on the GPU,
+// so a headless loop can't queue frames without limit.
+#[test]
+fn renders_keep_two_frames_in_flight() {
+    pollster::block_on(async {
+        // Arrange
+        let renderer = Renderer::new();
+        let target = renderer
+            .create_texture_target([4u32, 4u32])
+            .await
+            .expect("offscreen target");
+        let shader = color_shader();
+        shader
+            .set("color", [0.0, 1.0, 0.0, 1.0])
+            .expect("set color");
+
+        // Act
+        for _ in 0..5 {
+            renderer.render(&shader, &target).expect("render");
+        }
+
+        // Assert
+        let context = renderer.context.read().clone().expect("context");
+        assert_eq!(context.frames.lock().len(), 2);
+    });
+}
+
+// Story: once the GPU device is lost, a render, a readback and a new target all refuse
+// with the cause, so a lost device never draws nothing in silence.
+#[test]
+fn lost_device_refuses_every_call() {
+    pollster::block_on(async {
+        // Arrange
+        let renderer = Renderer::new();
+        let target = renderer
+            .create_texture_target([4u32, 4u32])
+            .await
+            .expect("offscreen target");
+        let shader = color_shader();
+        shader
+            .set("color", [1.0, 0.0, 0.0, 1.0])
+            .expect("set color");
+        renderer.render(&shader, &target).expect("first render");
+        let context = renderer.context.read().clone().expect("context");
+
+        // Act
+        context.device.destroy();
+        let _ = context.device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        });
+        let render = renderer.render(&shader, &target);
+        let image = target.get_image().await;
+        let created = renderer.create_texture_target([4u32, 4u32]).await;
+
+        // Assert
+        assert!(
+            matches!(&render, Err(RendererError::DeviceError { label, detail, .. })
+                if label == "frame" && detail.contains("destroyed")),
+            "got {render:?}"
+        );
+        assert!(
+            matches!(&image, Err(crate::texture::TextureError::Readback(detail)) if detail.contains("destroyed")),
+            "got {image:?}"
+        );
+        assert!(
+            matches!(&created, Err(InitializationError::DeviceError(detail)) if detail.contains("destroyed")),
+            "got {:?}",
+            created.as_ref().err()
         );
     });
 }

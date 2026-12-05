@@ -7,6 +7,7 @@ use parking_lot::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod checks;
+mod compute_flush;
 mod error_scopes;
 mod render;
 
@@ -89,6 +90,7 @@ impl SpyTarget {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
+            texture_binding_view_dimension: None,
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage,
             view_formats: &[],

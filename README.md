@@ -12,7 +12,7 @@
   <a href="https://www.npmjs.com/package/fragmentcolor"><img alt="npm" src="https://img.shields.io/npm/v/fragmentcolor"></a>
   <a href="https://pypi.org/project/fragmentcolor/"><img alt="PyPI" src="https://img.shields.io/pypi/v/fragmentcolor"></a>
   <a href="https://docs.rs/fragmentcolor"><img alt="docs.rs" src="https://img.shields.io/docsrs/fragmentcolor"></a>
-  <a href="LICENSE.md"><img alt="MIT license" src="https://img.shields.io/crates/l/fragmentcolor"></a>
+  <a href="LICENSE.md"><img alt="License" src="https://img.shields.io/crates/l/fragmentcolor"></a>
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ Add the crate to `Cargo.toml`:
 
 ```toml
 [dependencies]
-fragmentcolor = "0.12.8"
+fragmentcolor = "0.12.9"
 ```
 
 Then render a shader. Its one uniform, `color`, is ready to set as soon as the shader builds:
@@ -240,4 +240,4 @@ Platform support follows upstream [wgpu](https://github.com/gfx-rs/wgpu):
 
 ## License
 
-FragmentColor is released under the [MIT License](./LICENSE.md).
+FragmentColor is released under the [MIT License](./LICENSE.md). Registry shaders that port outside code keep their authors' terms, which [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) lists. The `turbo` and `spectral` colormaps carry Apache-2.0 work, Google's Turbo fit and ColorBrewer's Spectral colors, so the crate's license is `MIT AND Apache-2.0`.

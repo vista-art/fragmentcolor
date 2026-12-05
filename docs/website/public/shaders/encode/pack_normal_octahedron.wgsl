@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // encode/pack_normal_octahedron — unit vec3 → vec2 in [-1, 1]^2 via octahedron mapping.
 // Pairs with unpack_normal_octahedron. Good for 2x16f normal storage.
 fn pack_normal_octahedron(n: vec3<f32>) -> vec2<f32> {

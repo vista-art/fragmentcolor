@@ -383,6 +383,7 @@ final class GeneratedExamples: ExampleCase {
             try renderer.render(pass, target)
 
             let bytes = try await renderer.readStorage(compute, "out")
+            let second = try await renderer.readStorage(compute, "out.values[1]")
         }
     }
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Inigo Quilez. 2D distance functions: https://iquilezles.org/articles/distfunctions2d/
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // sdf2d/rhombus — rhombus with axis half-lengths `b` (x = horizontal, y = vertical).
 fn _rh_ndot(a: vec2<f32>, b: vec2<f32>) -> f32 { return a.x * b.x - a.y * b.y; }
 

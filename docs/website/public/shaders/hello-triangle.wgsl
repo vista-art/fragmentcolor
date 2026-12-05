@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // FragmentColor demo shader: hello-triangle
 // Renders a fullscreen triangle tinted by a uniform color.
 

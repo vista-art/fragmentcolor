@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2019 Google LLC. Turbo colormap polynomial approximation: https://gist.github.com/mikhailov-work/0d177465a8151eb6ede1768d51d476c7
+// Colormap design by Anton Mikhailov, GLSL approximation by Ruofei Du.
+// Changed by FragmentColor: ported to WGSL in Horner form, with the output clamped to [0, 1].
+// Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // gradient/turbo — polynomial fit to Google Turbo colormap (clamped).
 fn turbo(t: f32) -> vec3<f32> {
   let x = clamp(t, 0.0, 1.0);

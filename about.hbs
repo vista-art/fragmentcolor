@@ -1,0 +1,28 @@
+# Dependency notices
+
+FragmentColor's binary packages link the Rust crates below: the Python wheels, the Android AAR, the npm package and the iOS xcframework. This one list covers every platform, and a package for one platform links only some of these crates. Each license text follows the crates it covers.
+
+FragmentColor's own license is in `LICENSE.md`. `THIRD_PARTY_NOTICES.md` holds the notices for the outside code that some of its registry shaders port.
+
+cargo-about writes this file from `about.toml` and `about.hbs` in the FragmentColor repository.
+
+## Licenses
+
+{{#each overview}}
+- {{name}}: {{count}}
+{{/each}}
+
+{{#each licenses}}
+## {{name}}
+
+Used by:
+
+{{#each used_by}}
+- [{{crate.name}} {{crate.version}}]({{#if crate.repository}}{{{crate.repository}}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}})
+{{/each}}
+
+````text
+{{{text}}}
+````
+
+{{/each}}

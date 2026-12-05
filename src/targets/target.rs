@@ -85,9 +85,8 @@ pub trait Target: FrameSource {
     fn resize(&mut self, size: impl Into<Size>) -> Result<(), TextureError>;
 
     /// Read back the target's current contents as packed RGBA8 bytes
-    /// (row-major, top-left origin). Async because GPU readback is
-    /// asynchronous on every backend (browser `mapAsync` / native
-    /// `device.poll(Wait)`).
+    /// (row-major, top-left origin). It is async for the web, where the browser maps
+    /// the copy. On native it blocks its thread until the copy lands, for at most 10 seconds.
     ///
     /// A `TextureTarget` returns its pixels, or `TextureError::Readback`
     /// when the readback fails. A `WindowTarget` always returns that error,

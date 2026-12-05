@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Inigo Quilez. 2D distance functions: https://iquilezles.org/articles/distfunctions2d/
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // sdf2d/star — `n`-pointed star; `r` is outer radius, `m` in (2, n) sets sharpness.
 fn star(p: vec2<f32>, r: f32, n: u32, m: f32) -> f32 {
   let an = 3.141593 / f32(n);

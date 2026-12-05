@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2014 David Hoskins. Hash without Sine: https://www.shadertoy.com/view/4djSRW
+// FragmentColor ported the hash in this file to WGSL. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // postfx/film_grain — additive grain scalar. Multiply by strength and add to color.
 // `uv` is the normalized fragment coordinate; the hash scales it internally so
 // neighboring pixels decorrelate. `seed` decorrelates across frames (use time).

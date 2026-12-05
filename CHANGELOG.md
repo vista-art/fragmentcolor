@@ -1,5 +1,82 @@
 # Changelog
 
+## 0.12.9: Headless compute
+
+A patch release for apps that compute and render without a window. Renders on one `Renderer` take turns, a native render waits once two frames are on the GPU, a lost device returns an error from every call that needs it, and readbacks return as soon as their bytes land. Raw bytes fill any key with a fixed size, `read_storage` reads one field or item, six registry colormaps draw the right colors, and every binary package carries the licenses of the code it holds. From this release on a patch never changes a public signature, and CI fails one that does.
+
+### Highlights
+
+- Two threads that render on one `Renderer` take turns, where they could draw one frame with the other's uniforms.
+- A native render waits for the oldest frame once two are on the GPU, so a loop that renders headless no longer queues frames without limit.
+- A lost device returns an error with its cause from `render`, the readbacks and the creates, where they returned `Ok` or an error that hid it.
+- `shader.set` takes raw bytes on a field, an item or a uniform root, as it did on a storage root, and `renderer.read_storage(&shader, "out.values[1]")` reads one field or item back.
+- `viridis`, `plasma`, `magma`, `inferno`, `cividis` and `spectral` draw matplotlib's colors.
+- Every registry shader states its license, and every binary package ships the notices of the shaders it ports and of the Rust crates it links.
+- Guides for headless Linux, the app lifecycle and Rust on iOS.
+
+### Upgrading from 0.12.8
+
+0.12.9 keeps every public signature. These changes in behavior can show:
+
+- A native `render` blocks while two earlier renders are on the GPU, until the oldest finishes, and returns an error after 10 seconds of that wait. A `render` that a second thread starts on the same `Renderer` blocks until the first one submits. The web has no cap.
+- Once the device is lost, `render` and `read_storage` return `DeviceError` with the cause in `detail`, a texture readback returns `TextureError::Readback`, and the creates return `InitializationError::DeviceError`, which `create_texture` and `create_storage_texture` wrap in `RendererError::InitializationError` and the other languages raise as the base `FragmentColorError`. A headless render or create returned `Ok`, a window render returned `SurfaceError::Validation`, and a read returned a generic map error. A new `Renderer` opens a new device.
+- The six colormaps above draw different colors, so every picture that uses them changes. `plasma` ends in yellow, where its blue channel reached 3.6 at the end.
+- `read_storage` refuses a root whose buffer the last render bound at another size, with `StorageBindingNotFound`, where it returned the bytes of the other shader's buffer. A shader that declares a storage root at a size another shader gave it a different one logs a warning, once for each root and size, since the new buffer drops what earlier passes wrote.
+- On macOS and iOS `render` records every pass before it submits any, where it submitted between two compute passes. It still waits for the GPU after a compute pass that binds a storage texture with atomic access.
+- The crate's license is `MIT AND Apache-2.0`, since the `turbo` colormap ports Google's Apache-2.0 code and `spectral` blends ColorBrewer's Apache-2.0 colors. A license audit that allows only MIT needs Apache-2.0 too.
+- Rust 1.95 is the oldest Rust that builds the crate, as `parking_lot` 0.13 needs, and `rust-version` in `Cargo.toml` says so.
+- `Shader::new` refuses an array in `var<immediate>`, as a root or inside a struct root, since naga 31 follows WGSL's rules for immediate data.
+- A Swift package depends on `.upToNextMinor(from: "0.12.9")`. A minor release may change signatures, and a patch never does.
+- `cargo install fragmentcolor` no longer installs a `uniffi-bindgen` binary. The binary builds with `--features uniffi-cli`, which `./fc build_ios` and `./fc build_android` pass.
+
+### Renderer
+
+- A render holds the `Renderer` from before it plans to its last submit, since renders share its uniform pool, texture pool, light sets and scratch state. On native the same lock keeps at most two renders on the GPU, and the next one waits for the oldest before it plans, since planning already queues mesh writes.
+- A device-lost callback keeps the cause and logs it, also to the file `FC_GPU_ERROR_LOG` names. `render` checks it before it plans and after it submits, the readbacks before and after the copy, and every create before it opens anything.
+- A readback returns as soon as its copy is mapped, where it slept once more after the bytes arrived, and it sleeps only while the queue is empty. Each readback buffer serves one read at a time, so two reads on two threads no longer map one buffer and fail.
+- A render inside another executor, such as futures' `block_on` or a `LocalPool`, no longer panics, since every native target blocks on Material map uploads and error scopes with pollster.
+- Each device no longer allocates a storage buffer that nothing wrote to.
+
+### Shaders and storage
+
+- Raw bytes on a field or an item behave as bytes on a root do: they must be exactly the key's size, land where the GPU reads the key, and keep its declared type, so a typed `set` or `get` works after them. A uniform root takes bytes too, and a texture, a sampler or a bool takes none.
+- `read_storage` takes any storage key a `set` takes. It copies the 4-byte words that hold the key and returns only its bytes, two for one `f16`. A field the root lacks, or an item past the array's end, returns the `ShaderError` a `set` returns for it.
+- `viridis`, `plasma`, `magma`, `inferno` and `cividis` held corrupted polynomial coefficients: `inferno` ended green-cyan and `cividis` went teal at its middle. They are new fits to matplotlib's data, and `spectral` blends ColorBrewer's 11 colors as matplotlib does. A test checks all six against matplotlib's tables, and the website's previews show the new colors.
+
+### Licenses
+
+- Line 1 of every registry shader is an SPDX line. A shader that ports outside code names its source and its holder's copyright and license, and `THIRD_PARTY_NOTICES.md` holds each holder's notice. The crate ships the file.
+- `DEPENDENCY_NOTICES.md` lists the license of every Rust crate the binary packages link. The wheels, the sdist, the AAR, the npm package and the xcframework zip carry it beside `LICENSE.md` and `THIRD_PARTY_NOTICES.md`. The AAR carried no license file before.
+
+### Build
+
+- The `uniffi-bindgen` binary needs the `uniffi-cli` feature, so a dependent no longer compiles uniffi's CLI, `clap` or `cargo_metadata`. The unused `phf` and `uniffi` build dependencies and the unused `derive-new` dependency are gone, and `objc2-app-kit` builds only for the Python wheel.
+- The crate declares a `cdylib` and an `rlib`. `./fc build_ios` asks for the static library itself, so a dependent no longer links one it never uses.
+- `build.rs` runs the docs pipeline in a git checkout only when `FC_DOCS` is set, as this repository's `.cargo/config.toml` sets it. A crate that depends on FragmentColor by git or by path no longer runs the pipeline, or fails on its checks.
+- The build no longer stamps its time into the library, and the GPU error report reads the build profile when it compiles.
+- wgpu and naga move to 31, uniffi to 0.33, pyo3 and numpy to 0.30, syn to 3, glam to 0.34, csscolorparser to 0.9, parking_lot to 0.13 and pollster to 1. The web glue no longer rewrites the `null` that `popErrorScope` and `requestAdapter` resolve with, since wgpu 31 reads it as empty.
+
+### Docs
+
+- `read_storage`, `read_texture` and both `get_image` pages say that only the web yields while a readback waits. On native the call blocks the thread that awaits it, for at most 10 seconds, and Python holds the GIL meanwhile. `read_storage` shows how each language reads the bytes as numbers.
+- The `render` page says which calls open the device, how a program that only computes gets a target, that renders on one `Renderer` take turns, what each call returns once the device is lost, and where macOS and iOS wait for the GPU.
+- The `Shader` page says how a `Renderer` shares storage roots by name, so two simulations need roots of different names.
+- `set_compute_dispatch` applies its counts to every shader in the pass, and shows how a list longer than one dimension spreads its workgroups over two. The `Texture` page shows how to shrink a texture without skipping texels, and how to read a large target back at a smaller size.
+- The guides in `fragmentcolor::guides` add headless rendering on Linux, the app lifecycle and Rust on iOS, each run as a doctest.
+- The Swift snippets depend on `.upToNextMinor(from:)`, and the welcome page runs `swift package add-dependency`, where it ran `swift package add`, which SwiftPM doesn't have.
+
+### Packaging and CI
+
+- A patch adds API and never removes or changes a signature in any language. `api_compatibility.yml` runs `cargo-semver-checks` on the Rust API, and `./fc signatures` compares `generated/signatures.txt`, one line per public type and member of the web, Python, Swift and Kotlin bindings, with the last release tag's copy.
+- The library and integration tests also run on a macOS runner, whose virtual GPU runs the Metal paths.
+- `./fc playground_demos` builds the Rust tab of every playground demo and renders it headless, and CI runs it on lavapipe. A GPU error in any frame fails the demo.
+- A job resolves a lock for Rust 1.95 and checks the library with it.
+- A pull request writes the dependency notices, so a crate whose license `cargo-about` can't read fails there.
+- The commit that bumps the consumers after a release skips CI, whose checks failed with no jobs.
+- The Android AAR builds with Gradle 9.9.3, the Android Gradle plugin 9.5.3 and Kotlin 2.5.0 against SDK 37, and depends on JNA 5.19.1 and kotlinx-coroutines 1.11.0. An app may still compile against SDK 28.
+- Every workflow runs the newest major of each action. The docs site moves to Astro 7.4, Starlight 0.43 and starlight-blog 0.31, and the JavaScript example and the REPL to Vite 8.
+- The free-threaded Python 3.14 wheels skip 32-bit Linux, musllinux and Windows, since rust-numpy 0.30 supports a free-threaded Python on a 32-bit target only from 3.15.
+
 ## 0.12.8: Materials
 
 A patch release that gives each shading model a type of its own: `PbrMaterial`, `UnlitMaterial` and `ToonMaterial`, each with a `MaterialMap` for every texture it samples. A `Shader` is the custom material, a storage `set` uploads only the bytes it changes, and one Errors page lists every error class. Signatures change in every language, as in 0.12.7, and the names kept for old ones go.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // kelvin_to_rgb — approximate blackbody color temperature → linear RGB (1000..40000 K).
 // Tanner Helland's piecewise approximation, adapted.
 fn kelvin_to_rgb(k: f32) -> vec3<f32> {

@@ -29,3 +29,12 @@ pub mod storage_buffers_1m_particles {}
 
 #[doc = include_str!("../docs/guides/compute-driven-sim.md")]
 pub mod compute_driven_sim {}
+
+#[doc = include_str!("../docs/guides/headless-linux.md")]
+pub mod headless_linux {}
+
+#[doc = include_str!("../docs/guides/app-lifecycle.md")]
+pub mod app_lifecycle {}
+
+#[doc = include_str!("../docs/guides/rust-on-ios.md")]
+pub mod rust_on_ios {}

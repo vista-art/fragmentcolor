@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // intersect/ray_box — ray vs AABB with half-extents `b` centered at `center`.
 // Returns (t_near, t_far) or (-1, -1) on miss. Slab method.
 fn ray_box(ro: vec3<f32>, rd: vec3<f32>, center: vec3<f32>, b: vec3<f32>) -> vec2<f32> {

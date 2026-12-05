@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // postfx/crt_curvature — CRT-style screen curvature. Returns warped UV plus an
 // out-of-bounds flag (negative if outside screen) packed into .z of a vec3.
 fn crt_curvature(uv: vec2<f32>, amount: f32) -> vec3<f32> {

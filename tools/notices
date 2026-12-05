@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# fc: Write DEPENDENCY_NOTICES.md, the license of every Rust crate the binary packages link
+#
+# Runs cargo-about with about.toml and about.hbs at the repository root. The
+# Python wheels, the Android AAR, the npm package and the iOS xcframework zip
+# each carry the file. The build tools pack it when it exists, and CI writes it
+# before it builds a package.
+#
+# Requires cargo-about on PATH. CI installs it with taiki-e/install-action.
+#
+# Usage:
+#   ./fc notices
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+if ! command -v cargo-about >/dev/null 2>&1; then
+  echo "notices: cargo-about not on PATH; CI installs it with taiki-e/install-action" >&2
+  exit 1
+fi
+
+# The `python` feature adds pyo3 and numpy to the default build, so the one
+# file also covers the wheels. about.toml lists every package's targets.
+cargo about generate \
+  --locked \
+  --fail \
+  --features python \
+  --config about.toml \
+  --output-file DEPENDENCY_NOTICES.md \
+  about.hbs
+
+echo "notices: wrote $ROOT_DIR/DEPENDENCY_NOTICES.md"

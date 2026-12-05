@@ -2,7 +2,7 @@
 
 Read back the mip-0 contents of a registered texture as tightly-packed bytes in the texture's native format.
 
-- Works on native and on the web; the call awaits the GPU readback mapping.
+- On the web the call yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that, also where the call is async, in Rust, Swift and Kotlin. Python holds the GIL while it waits, so other Python threads wait too.
 - Equivalent to calling [`Texture::get_image`] on the texture handle. Use this entry point when you only kept the `TextureId` around.
 - The texture must have `COPY_SRC` usage. Creation helpers like `create_storage_texture` enable it by default.
 - GLES and WebGL2 can't copy a depth texture to a buffer, so reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // intersect/ray_cylinder — ray vs infinite cylinder with axis along +Y, centered at origin,
 // radius `r`. Returns (t_near, t_far) or (-1, -1) on miss.
 fn ray_cylinder(ro: vec3<f32>, rd: vec3<f32>, r: f32) -> vec2<f32> {

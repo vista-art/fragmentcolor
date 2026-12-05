@@ -356,6 +356,11 @@ class Renderer:
         storage buffer into a pooled readback staging buffer, maps it, and returns
         the bytes.
 
+        `binding` names a storage root, or a field or an item of one, as a
+        [`Shader::set`](https://fragmentcolor.org/api/core/shader#set) key does,
+        such as `"out.values[1]"`. A field or an item copies only the 4-byte words
+        that hold it and returns only its own bytes.
+
         This is the only way to observe what a compute pass *wrote* into a storage
         binding. [`Shader::get`](https://fragmentcolor.org/api/core/shader) returns
         what was last set on the CPU side, so GPU writes don't show up through it.
@@ -371,21 +376,31 @@ class Renderer:
         same size share one buffer. The first render of either on a buffer the other
         created uploads each field and item it ever set.
 
-        `read_storage` is `async` because the underlying `map_async` requires an
-        awaited callback. It returns a Promise in JS, is `async` in Swift and
-        `suspend` in Kotlin, and blocks until the bytes arrive in Python. On native
-        the implementation drives the device forward (`device.poll(Wait)`) before
-        awaiting, so callers don't have to spin their own poll loop. On Web the
-        browser schedules the callback; the helper just awaits.
+        `read_storage` returns a Promise in JS, is `async` in Swift and `suspend`
+        in Kotlin, and blocks until the bytes arrive in Python. Only the web yields
+        while it waits, until the browser maps the copy. On native the call blocks
+        the thread that awaits it until the GPU finishes the copy, for at most 10
+        seconds, and fails after that. Python holds the GIL meanwhile, so other
+        Python threads wait too.
 
-        The result holds exactly as many bytes as the binding spans, also for a
-        root of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
+        The result holds exactly as many bytes as the key spans, also for a key
+        of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
         IEEE halves.
 
-        Returns `RendererError::StorageBindingNotFound` when the shader does not
-        declare a storage binding called `binding`, or when no render pass has yet
-        materialized the GPU-side buffer (storage buffers are allocated lazily on
-        first bind).
+        The bytes follow the shader's layout, little-endian. Each language reads
+        them as numbers its own way. Rust copies them with
+        `bytemuck::pod_collect_to_vec::<u8, f32>(&bytes)`, which never fails on
+        alignment, where `cast_slice` can. JavaScript views them as
+        `new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4)`,
+        and Python as `numpy.frombuffer(bytes, dtype=numpy.float32)`. Swift reads
+        `bytes.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }`, and
+        Kotlin `ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()`.
+
+        Returns `RendererError::StorageBindingNotFound` when the shader declares
+        no storage root of that name, when no render pass has bound the root yet
+        (storage buffers are created on first bind), or when the last render bound
+        it at another size. A field the root doesn't have, or an item past the
+        array's end, throws the `ShaderError` that `Shader::set` throws for it.
 
         In JavaScript, `readStorage` waits for the frames rendered before it to
         report their GPU errors and throws the first one, as
@@ -420,6 +435,7 @@ class Renderer:
         renderer.render(rpass, target)
 
         bytes = renderer.read_storage(compute, "out")
+        second = renderer.read_storage(compute, "out.values[1]")
         ```
         """
     def render(self, renderable: _Renderable, target: TextureTarget | WindowTarget) -> None:
@@ -438,11 +454,17 @@ class Renderer:
 
         Before it takes a frame, `render` checks each shader against the device and each texture uniform against its slot, so every language returns these errors from the call that caused them, the web included. A group, binding, binding count, buffer size or workgroup past the device's limits, or a vertex input at a location past `max_vertex_attributes`, returns `RendererError::LimitError`, a feature the device lacks `RendererError::FeatureError`, a texture uniform that was never set or whose texture its slot can't take `RendererError::BindingError`, and a render shader without its vertex or fragment entry point `RendererError::EntryError`, each with its fields. An unset PBR map slot binds its 1x1 default instead, when the slot takes a 2D float texture. A texture `unregister_texture` removed, or one from another `Renderer`, returns `RendererError::TextureNotFoundError`, in a PBR map slot too. The [Shader](https://fragmentcolor.org/api/core/shader) page lists the checks and each language's form of these errors.
 
-        A `Renderer` draws only into the targets it created. A target from another `Renderer` returns `RendererError::ForeignTarget`, unless every pass is a compute pass, which draws into no target, and a pass target or texture uniform from another `Renderer` returns `RendererError::TextureNotFoundError`. A `Material` map set from bytes, a path, a URL or a `Mipmap` belongs to no `Renderer`: each one draws it from a copy of its own. These checks come before `render` uploads a map or opens a device, so a refused render changes nothing. A `Renderer` that has opened no device yet returns `RendererError::NoContext` for a target without an owner. Each pass is checked against what it draws into before it records: a [depth target](https://fragmentcolor.org/api/core/pass#set_depth_target) of the color attachment's size and sample count, shader outputs and blending the [target](https://fragmentcolor.org/api/core/pass#set_target)'s format takes, a [viewport](https://fragmentcolor.org/api/core/pass#set_viewport) and a [compute dispatch](https://fragmentcolor.org/api/core/pass#set_compute_dispatch) the device takes, and textures that one pass doesn't both write and read. A render pass can't bind a texture it draws into, and no pass can read a texture one of its bindings writes, so a compute dispatch that samples a texture and stores into it returns `PassError::TextureConflict` too.
+        A `Renderer` draws only into the targets it created. A target from another `Renderer` returns `RendererError::ForeignTarget`, unless every pass is a compute pass, which draws into no target, and a pass target or texture uniform from another `Renderer` returns `RendererError::TextureNotFoundError`. A `Material` map set from bytes, a path, a URL or a `Mipmap` belongs to no `Renderer`: each one draws it from a copy of its own. These checks come before `render` uploads a map, so a refused render changes nothing. A `Renderer` that has opened no device yet returns `RendererError::NoContext` for a target without an owner. Each pass is checked against what it draws into before it records: a [depth target](https://fragmentcolor.org/api/core/pass#set_depth_target) of the color attachment's size and sample count, shader outputs and blending the [target](https://fragmentcolor.org/api/core/pass#set_target)'s format takes, a [viewport](https://fragmentcolor.org/api/core/pass#set_viewport) and a [compute dispatch](https://fragmentcolor.org/api/core/pass#set_compute_dispatch) the device takes, and textures that one pass doesn't both write and read. A render pass can't bind a texture it draws into, and no pass can read a texture one of its bindings writes, so a compute dispatch that samples a texture and stores into it returns `PassError::TextureConflict` too.
 
         `render` also returns what the GPU rejects. When a pipeline fails to build or a frame's commands fail, it returns a [DeviceError](https://fragmentcolor.org/api/errors#deviceerror), `RendererError::DeviceError` in Rust. Its `kind` tells validation errors, internal errors such as a shader the backend compiler refuses, and running out of memory apart, and its `label` names the step that failed: the render pipeline, the compute pipeline, the light binning pipeline, the frame, or a bind group or texture view inside the frame. When one error causes another, `render` returns the first. In Rust, Python, Swift and Kotlin, a pipeline that failed is never kept, and the next frame builds it again and returns the same error.
 
-        A frame that fails is still presented. wgpu clears an image that no valid command drew into, so after a GPU error the window usually shows a cleared frame. On Apple GPUs the renderer submits the commands recorded so far before each compute pass that follows another compute pass. When a pass after that point fails, what the earlier passes drew stays on the image. On Apple GPUs, after a compute pass whose shader binds a storage texture with atomic access, `render` also submits the commands recorded so far and waits for the GPU to finish them before it records the next pass, so a readback, a later pass and the next `render` all see the pass's counts. A shader without its mesh, an instance count past the mesh's instances, a mesh the device's limits or its own checks refuse, a shader or texture the device checks refuse, a target from another `Renderer`, a pass target that is missing, a viewport past the device's 2D limit, and a pass whose own target or compute dispatch fails its checks fail before `render` takes a frame, and the window keeps its last image.
+        A frame that fails is still presented. wgpu clears an image that no valid command drew into, so after a GPU error the window usually shows a cleared frame. `render` records every pass before it submits any. On macOS and iOS the commands end after a compute pass whose shader binds a storage texture with atomic access, and `render` waits for the GPU to finish them before the rest go, so a readback, a later pass and the next `render` all see the pass's counts. A GPU error in a pass after that point leaves what the earlier passes drew on the image. A shader without its mesh, an instance count past the mesh's instances, a mesh the device's limits or its own checks refuse, a shader or texture the device checks refuse, a target from another `Renderer`, a pass target that is missing, a viewport past the device's 2D limit, and a pass whose own target or compute dispatch fails its checks fail before `render` takes a frame, and the window keeps its last image.
+
+        A `Renderer` opens its device when it creates its first target or texture, when it reads storage, or when `load` uploads a `Material` map. `render` never opens it. On a `Renderer` with no device it returns `RendererError::NoContext`, or `RendererError::ForeignTarget` when a pass draws into a target another `Renderer` made. A program that only computes creates a small target first, such as `create_texture_target([1, 1])`, and passes it to each `render`. A render whose passes are all compute passes draws into no target and takes no frame from it.
+
+        Renders on one `Renderer` take turns, since they share its uniform and texture pools: a render that another thread starts waits for the one before it to submit. On native a `Renderer` keeps at most two renders on the GPU, and the third waits for the oldest to finish before it plans. After 10 seconds of that wait it returns an error.
+
+        A device can be lost, when the driver resets or the GPU goes away. From then on `render` and `read_storage` return a `DeviceError` whose `detail` says why, a texture readback returns `TextureError::Readback` with the same cause, and a call that creates a target or texture returns `InitializationError::DeviceError`, which `create_texture` and `create_storage_texture` wrap in `RendererError::InitializationError`. The other languages raise that one as the base `FragmentColorError`, `Other` in Swift and Kotlin. The `Renderer` and what it made stay lost. A new `Renderer` opens a new device, and shaders and passes render on it into the targets and textures it creates.
 
         JavaScript gets the GPU's errors late, because WebGPU reports them after `render` has returned. Each error logs a `console.error` when it lands, and the next `render` still throws the first one, as an `Error` named `DeviceError`, with `kind`, `label` and `detail` properties, before doing any work. `load`, `readTexture`, `readStorage`, and `getImage` on a `Texture` or `TextureTarget` wait for the frames before them to report, so they throw a frame's error even when called right after it. A call that waits throws only the error of a frame rendered before it began: the error of a frame rendered while it waits, even one rendered in the same task right after the call, stays for the next call. Only the first error to land throws, and only once; the ones that land after it, before a call takes it, only log. The label names the render pipeline, the compute pipeline, the light binning pipeline or the frame. A pipeline that failed stays in the cache until its error lands, and a frame that draws with it before then reports a frame error. Once the error lands, the pipeline leaves the cache. In a loop that renders each frame, the next `render` throws the error before doing any work, and the one after it builds the pipeline again and reports the same error.
 
@@ -557,7 +579,7 @@ class Renderer:
         """
         Read back the mip-0 contents of a registered texture as tightly-packed bytes in the texture's native format.
 
-        - Works on native and on the web; the call awaits the GPU readback mapping.
+        - On the web the call yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that, also where the call is async, in Rust, Swift and Kotlin. Python holds the GIL while it waits, so other Python threads wait too.
         - Equivalent to calling [`Texture::get_image`] on the texture handle. Use this entry point when you only kept the `TextureId` around.
         - The texture must have `COPY_SRC` usage. Creation helpers like `create_storage_texture` enable it by default.
         - GLES and WebGL2 can't copy a depth texture to a buffer, so reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
@@ -799,9 +821,9 @@ class Shader:
         - A number fits an `f32`, `f16`, `i32`, or `u32` uniform. Integer uniforms take whole numbers in range. A float uniform rounds the number to its type, so an `f16` one keeps the nearest `f16`, and NaN, infinities and numbers past the type's range throw.
         - A vector takes exactly as many numbers as it has components. A `mat2x2`, `mat3x3`, or `mat4x4` takes 4, 9, or 16.
         - A `Texture` created by a `Renderer` binds to a texture uniform, a `texture_external` one included.
-        - Raw bytes replace a whole storage-buffer or push-constant root: a byte slice in Rust, a `Uint8Array` in JavaScript, `bytes` (or a `bytearray` or `memoryview`) in Python, `Data` in Swift, or a `ByteArray` in Kotlin. The byte count must equal the root's size, and any other length throws.
+        - Raw bytes fill any key with a fixed size, in the layout the GPU reads: a whole uniform, storage-buffer or push-constant root, or a field or an item of one. Pass a byte slice in Rust, a `Uint8Array` in JavaScript, `bytes` (or a `bytearray` or `memoryview`) in Python, `Data` in Swift, or a `ByteArray` in Kotlin. The byte count must equal the key's size, and any other length throws. The key keeps its declared type, so a later `set` or `get` with numbers works as before.
 
-        Setting a field or an item of a storage root uploads only its bytes at the next render that binds the root, so the rest of the root keeps what a compute pass wrote there. Several Renderers can draw one shader: each uploads only the sets it hasn't taken yet and keeps what its own passes wrote. Uploads cover whole 4-byte words, so setting one `f16` also writes the `f16` that shares its word, from the shader's copy. Raw bytes on the root upload all of it, and so does a render that creates the root's buffer.
+        Setting a field or an item of a storage root uploads only its bytes at the next render that binds the root, so the rest of the root keeps what a compute pass wrote there. Several Renderers can draw one shader: each uploads only the sets it hasn't taken yet and keeps what its own passes wrote. Uploads cover whole 4-byte words, so setting one `f16` also writes the `f16` that shares its word, from the shader's copy. Raw bytes on a field upload only that field, raw bytes on the root upload all of it, and so does a render that creates the root's buffer.
 
         Example:
 
@@ -1656,10 +1678,33 @@ class Pass:
         attribute. A 0 in any dimension dispatches nothing, and the pass's storage keeps
         what it holds. Has no effect on render passes.
 
+        The counts apply to every shader in the pass. Each shader dispatches them
+        in the order the pass holds it, and sees what the shaders before it wrote.
+        Shaders that need different counts go in passes of their own.
+
         Each count must fit the device, which takes at most 65535 workgroups per
         dimension on most GPUs. A larger one makes `render` return
         `PassError::DispatchLimit`, which names the counts and the limit, before
         anything runs.
+
+        A list longer than one dimension holds spreads its workgroups over two. For
+        `n` items and a workgroup of 64, dispatch `x = min(groups, 65535)` and
+        `y = ceil(groups / x)`, where `groups = ceil(n / 64)`. The shader rebuilds
+        one index from both and skips the invocations past the end:
+
+        ```wgsl
+        @group(0) @binding(0) var<storage, read_write> items: array<f32>;
+
+        @compute @workgroup_size(64)
+        fn main(
+            @builtin(global_invocation_id) id: vec3<u32>,
+            @builtin(num_workgroups) groups: vec3<u32>,
+        ) {
+            let index = id.y * groups.x * 64u + id.x;
+            if (index >= arrayLength(&items)) { return; }
+            items[index] = items[index] * 2.0;
+        }
+        ```
 
         One shader can't read a texture it writes in the same dispatch. A shader that
         samples a texture and stores into it through a storage binding returns
@@ -6290,6 +6335,28 @@ class Texture:
     - The texture owns its sampler; tweak filtering and wrapping via `set_sampler_options`.
     - A texture a pass draws into, such as a depth texture, takes a new size with `resize`, and every clone of the handle follows.
 
+    ### Downscaling
+
+    A linear sampler reads the 2x2 texels around each tap and blends them. Halving a texture therefore takes one tap per output pixel, at the corner where its four source texels meet, which is the output pixel's own center in UV. A pass that shrinks further in one step skips texels, and fine detail flickers as it moves. Halve in a chain of passes, one target each, or take a grid of linear taps that covers the whole footprint. To shrink by 4, four taps read the 16 texels under each output pixel:
+
+    ```wgsl
+    @group(0) @binding(0) var source: texture_2d<f32>;
+    @group(0) @binding(1) var bilinear: sampler;
+
+    fn shrink_by_four(uv: vec2<f32>) -> vec4<f32> {
+        let texel = 1.0 / vec2<f32>(textureDimensions(source));
+        var sum = vec4<f32>(0.0);
+        for (var y = -1.0; y <= 1.0; y += 2.0) {
+            for (var x = -1.0; x <= 1.0; x += 2.0) {
+                sum += textureSampleLevel(source, bilinear, uv + vec2<f32>(x, y) * texel, 0.0);
+            }
+        }
+        return sum * 0.25;
+    }
+    ```
+
+    A texture's sampler filters linearly unless `set_sampler_options` turns `smooth` off. To read a large target back at a smaller size, draw the shrink pass into a small `TextureTarget` that samples the large one's `texture()`, and call `get_image` on the small one. A [Mipmap](https://fragmentcolor.org/api/texture/mipmap) holds every halved size at once, for a texture that many draws read at many sizes.
+
     ## How to use
 
     Create a [Texture](https://fragmentcolor.org/api/texture/texture) and set it on a [Shader](https://fragmentcolor.org/api/core/shader)
@@ -6498,7 +6565,7 @@ class Texture:
         """
         Read back the mip-0 contents of this texture as tightly-packed bytes in the texture's native format.
 
-        - Works on native and on the web; the call awaits the GPU readback mapping.
+        - On the web the call yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that, also where the call is async, in Rust, Swift and Kotlin. Python holds the GIL while it waits, so other Python threads wait too.
         - For multi-layer textures, layers come first in the byte layout (layer-major).
         - The texture must have `COPY_SRC` usage. Creation helpers like `create_storage_texture` enable it by default.
         - GLES and WebGL2 can't copy a depth texture to a buffer, so reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
@@ -6803,6 +6870,8 @@ class TextureTarget:
         Rows run from top to bottom with no padding, so the pixel at `(x, y)` starts at byte `(y * width + x) * 4`.
 
         Python returns a NumPy array of shape `(height, width, 4)`, indexed `image[y, x]`. That is the layout `Renderer.create_texture` reads, so `renderer.create_texture(target.get_image())` uploads the same image.
+
+        On the web `get_image` yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that. Python holds the GIL while it waits, so other Python threads wait too.
 
         A readback that fails or times out, or that needs a buffer past the device's largest, returns an error: a thrown `Error` named `FragmentColorError` in JavaScript, a `FragmentColorError` in Python and Swift, and a `FragmentColorException` in Kotlin.
 

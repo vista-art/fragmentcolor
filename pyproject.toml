@@ -1,5 +1,6 @@
 [build-system]
-requires = ["maturin>=1.8,<2.0"]
+# maturin 1.9.3 reads `license-files` and packs the files into the sdist.
+requires = ["maturin>=1.9.3,<2.0"]
 build-backend = "maturin"
 
 [tool.maturin]
@@ -9,11 +10,15 @@ features = ["python", "pyo3/extension-module"]
 
 [project]
 name = "fragmentcolor"
-version = "0.12.8"
+version = "0.12.9"
 description = "Universal GPU abstraction for Rust, JavaScript, Python, Swift, and Kotlin."
 readme = "platforms/python/README.md"
 requires-python = ">=3.9"
-license = "MIT"
+license = "MIT AND Apache-2.0"
+# An explicit list turns off maturin's license file discovery, so LICENSE.md
+# is named here too. CI writes DEPENDENCY_NOTICES.md before it builds the wheels,
+# and maturin skips a listed file that a build lacks.
+license-files = ["LICENSE.md", "THIRD_PARTY_NOTICES.md", "DEPENDENCY_NOTICES.md"]
 keywords = ["graphics", "rendering", "wgpu", "cross-platform", "art"]
 authors = [{ name = "Rafael Beckel" }]
 maintainers = [{ name = "Rafael Beckel" }]
@@ -22,7 +27,6 @@ classifiers = [
     "Programming Language :: Rust",
     "Environment :: GPU",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Topic :: Multimedia :: Graphics",
     "Topic :: Multimedia :: Graphics :: 3D Rendering",
@@ -31,7 +35,7 @@ classifiers = [
 dependencies = ["rendercanvas", "gltf", "numpy>=1.16"]
 
 [project.optional-dependencies]
-test = ["pytest < 5.0.0", "pytest-cov[all]"]
+test = ["pytest>=9.2", "pytest-cov>=7.1"]
 
 [project.urls]
 homepage = "https://fragmentcolor.org"
