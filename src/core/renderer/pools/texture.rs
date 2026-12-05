@@ -101,6 +101,7 @@ impl TexturePool {
             mip_level_count: 1,
             sample_count: key.sample_count,
             dimension: wgpu::TextureDimension::D2,
+            texture_binding_view_dimension: None,
             format: key.format,
             view_formats: &[],
             usage: key.usage(),

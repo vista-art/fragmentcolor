@@ -54,7 +54,7 @@ impl FrameQueue {
     fn wait_for_slot(&mut self, device: &wgpu::Device) -> Result<(), RendererError> {
         while self.submitted.len() >= FRAMES_IN_FLIGHT {
             if let Some(oldest) = self.submitted.pop_front() {
-                wait_done(device, oldest)?;
+                wait_done(device, Some(oldest))?;
             }
         }
         Ok(())
@@ -67,7 +67,11 @@ impl FrameQueue {
     }
 
     /// Records a render's last submission, keeping the newest `FRAMES_IN_FLIGHT`.
-    fn push(&mut self, index: wgpu::SubmissionIndex) {
+    /// A submission that never reached the driver, and every one on the web, has no index.
+    fn push(&mut self, index: Option<wgpu::SubmissionIndex>) {
+        let Some(index) = index else {
+            return;
+        };
         if self.submitted.len() >= FRAMES_IN_FLIGHT {
             self.submitted.pop_front();
         }
@@ -76,10 +80,14 @@ impl FrameQueue {
 }
 
 /// Waits until the GPU finishes the submission `index`, for at most `MAP_LIMIT`.
+/// With no index, from a submission that never reached the driver, it waits for every one.
 #[cfg(not(wasm))]
-fn wait_done(device: &wgpu::Device, index: wgpu::SubmissionIndex) -> Result<(), RendererError> {
+fn wait_done(
+    device: &wgpu::Device,
+    index: Option<wgpu::SubmissionIndex>,
+) -> Result<(), RendererError> {
     let wait = wgpu::PollType::Wait {
-        submission_index: Some(index),
+        submission_index: index,
         timeout: Some(MAP_LIMIT),
     };
     match device.poll(wait) {

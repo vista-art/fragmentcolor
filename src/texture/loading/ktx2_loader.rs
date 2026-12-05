@@ -214,6 +214,7 @@ pub(crate) fn from_ktx2_bytes(
         mip_level_count: stored_levels,
         sample_count: 1,
         dimension,
+        texture_binding_view_dimension: None,
         format: wgpu_format,
         view_formats: &[],
         usage,

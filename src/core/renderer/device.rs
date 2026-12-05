@@ -73,6 +73,9 @@ pub(crate) async fn request_device(
         required_limits: requested_limits,
         trace: wgpu::Trace::Off,
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        default_queue: wgpu::QueueDescriptor {
+            label: Some("WGPU Queue"),
+        },
     };
     let (device, queue) = adapter.request_device(&descriptor).await?;
 
