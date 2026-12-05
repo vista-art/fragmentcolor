@@ -53,6 +53,7 @@ A patch release for apps that compute and render without a window. Renders on on
 - The crate declares a `cdylib` and an `rlib`. `./fc build_ios` asks for the static library itself, so a dependent no longer links one it never uses.
 - `build.rs` runs the docs pipeline in a git checkout only when `FC_DOCS` is set, as this repository's `.cargo/config.toml` sets it. A crate that depends on FragmentColor by git or by path no longer runs the pipeline, or fails on its checks.
 - The build no longer stamps its time into the library, and the GPU error report reads the build profile when it compiles.
+- wgpu and naga move to 31, uniffi to 0.33, pyo3 and numpy to 0.30, syn to 3, glam to 0.34, csscolorparser to 0.9, parking_lot to 0.13 and pollster to 1. The web glue no longer rewrites the `null` that `popErrorScope` and `requestAdapter` resolve with, since wgpu 31 reads it as empty.
 
 ### Docs
 
@@ -71,6 +72,8 @@ A patch release for apps that compute and render without a window. Renders on on
 - A job resolves a lock for Rust 1.95 and checks the library with it.
 - A pull request writes the dependency notices, so a crate whose license `cargo-about` can't read fails there.
 - The commit that bumps the consumers after a release skips CI, whose checks failed with no jobs.
+- The Android AAR builds with Gradle 9.9.3, the Android Gradle plugin 9.5.3 and Kotlin 2.5.0 against SDK 37, and depends on JNA 5.19.1 and kotlinx-coroutines 1.11.0. An app may still compile against SDK 28.
+- Every workflow runs the newest major of each action. The docs site moves to Astro 7.4, Starlight 0.43 and starlight-blog 0.31, and the JavaScript example and the REPL to Vite 8.
 
 ## 0.12.8: Materials
 
