@@ -1,10 +1,9 @@
 //! Logs each GPU error that no error scope caught,
 //! and appends it to the file that `FC_GPU_ERROR_LOG` names.
 
-use std::fmt::Display;
 use std::sync::OnceLock;
 #[cfg(not(wasm))]
-use std::{fs::OpenOptions, io::Write, path::Path};
+use std::{fmt::Display, fs::OpenOptions, io::Write, path::Path};
 
 /// The variable that names the file collecting uncaptured GPU errors.
 #[cfg(not(wasm))]
