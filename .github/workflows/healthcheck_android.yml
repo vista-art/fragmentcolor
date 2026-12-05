@@ -34,18 +34,18 @@ jobs:
       API_LEVEL: "33"
       TARGET: "google_apis"
       ARCH: "x86_64"
-      NDK_VERSION: "27.2.12479018"
+      NDK_VERSION: "30.0.16248370"
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
           submodules: "recursive"
 
-      - name: Setup JDK 17
+      - name: Setup JDK 27
         uses: actions/setup-java@v5
         with:
           distribution: "temurin"
-          java-version: "17"
+          java-version: "27"
 
       # `android-actions/setup-android` installs cmdline-tools and sets
       # ANDROID_HOME / PATH so sdkmanager is available for the packages
@@ -77,14 +77,11 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      # Pin Gradle 8.x: Android Gradle Plugin 8.2.x (used in
-      # platforms/kotlin/build.gradle) is incompatible with Gradle 9.x —
-      # `setup-gradle@v3` defaults to the newest stable, which is 9.4.1
-      # at the moment and breaks `:debugAndroidTestRuntimeClasspath`.
+      # The same Gradle version that platforms/kotlin's wrapper pins.
       - name: Gradle cache
         uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: "8.10"
+          gradle-version: "9.9.3"
 
       - name: Enable KVM
         run: |
