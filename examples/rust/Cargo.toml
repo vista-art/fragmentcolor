@@ -11,7 +11,7 @@ fragmentcolor = { path = "../..", features = ["winit"] }
 
 # Window examples
 winit = { version = "0.30" }
-pollster = "0.4"
+pollster = "1"
 fastrand = "2"
 bytemuck = "1"
 parking_lot = "0.13"

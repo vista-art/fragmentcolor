@@ -177,12 +177,12 @@ half = "2.7"
 futures = "0.3"
 lsp_doc = "0.2"
 dashmap = "6.1"
-glam = "0.33"
+glam = "0.34"
 sha2 = "0.11"
 log = "0.4"
 
 # Serialization
-csscolorparser = { version = "0.8", default-features = false, features = [
+csscolorparser = { version = "0.9", default-features = false, features = [
     "named-colors",
 ] }
 
@@ -221,7 +221,7 @@ objc2 = { version = "0.6" }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 uniffi = { version = "0.32", default-features = false }
 winit = { version = "0.30", features = ["serde"], optional = true }
-pollster = { version = "0.4", optional = true }
+pollster = { version = "1", optional = true }
 
 # Desktop-only HTTP fetch — optional, gated on the `network` feature; off by
 # default. When `network` is enabled, ureq uses `native-tls`, routing HTTPS
@@ -236,7 +236,7 @@ ureq = { version = "3", default-features = false, features = ["native-tls"], opt
 # error scopes, and the mobile FFI waits for the adapter and device. Unlike `futures`'s
 # `block_on`, it runs inside another executor. The optional entry above keeps the `pollster` feature.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-pollster = "0.4"
+pollster = "1"
 
 # Android Specific
 [target.'cfg(target_os = "android")'.dependencies]
@@ -288,7 +288,7 @@ proc-macro2 = "1"
 [dev-dependencies]
 wasm-bindgen-test = "0.3.80"
 image-compare = "0.5"
-pollster = "0.4"
+pollster = "1"
 fastrand = "2"
 tempfile = "3"
 proptest = "1"
