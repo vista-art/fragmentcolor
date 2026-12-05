@@ -17,7 +17,7 @@ A directional light carries no position. Calling
 on a directional light returns `LightError::FieldNotApplicable`.
 
 An item of `direction` or `color` that is NaN or an infinity returns
-`LightError::NotFinite`, which names the call, the vector and the item:
+`LightError::NotFinite`, which names the call, vector and item:
 `Light::directional: direction: item 1 must be finite, got NaN`. The other
 languages also refuse an item past the 32-bit float range, such as `1e39`,
 with a message like `Light.directional: direction: item 1 must be a finite

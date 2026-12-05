@@ -78,11 +78,15 @@ itself with
 
 A render shader takes the [Lights](https://fragmentcolor.org/api/scene/light)
 that reach it by declaring a root named `lights`, and optionally one named
-`light_grid`, at any group and binding. The member names, types and offsets
-must match the ones below, and so must the struct's size, so no `@align` may
-raise its alignment. The struct names are free. The renderer fills
-both roots in render passes, so they don't appear in `list_uniforms` or
-`list_keys`, and `set` and `get` reach only `lights.ambient`.
+`light_grid`, at any group and binding. The renderer fills both roots in
+render passes, so they don't appear in `list_uniforms` or `list_keys`, and
+`set` and `get` reach only `lights.ambient`.
+
+### The storage layout
+
+The member names, types and offsets must match the ones below, and so must
+the struct's size, so no `@align` may raise its alignment. The struct names
+are free.
 
 ```wgsl
 struct Light {                   // 64 bytes
@@ -119,6 +123,8 @@ struct Lights {
 A storage `lights` with another layout, or a `light_grid` of another type,
 fails `Shader::new` with `ShaderError::TypeMismatch`, which spells out the
 layout above.
+
+### Reading the light grid
 
 `lights.lights` holds `lights.count` lights: first the `global_count` lights
 without a range, then the lights with one. A shader without `light_grid`
@@ -196,6 +202,8 @@ outside its outer cone, so `shade_light` must honor both for the grid to
 stay exact. The `PbrMaterial` shader's `shade_light` uses the
 `KHR_lights_punctual` falloff, `(1 - (d / range)^4)` scaled by the inverse
 square distance.
+
+### Devices without storage lights
 
 On every OpenGL backend, WebGL2 included, and on a device without compute
 shaders or storage buffers in fragment shaders, the same source runs with

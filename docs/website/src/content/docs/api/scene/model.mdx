@@ -1,6 +1,6 @@
 ---
 title: Model
-description: "A `Model` pairs a [Mesh](/api/geometry/mesh) with a [Material](/api/scene/material) and adds a per-Model 4×4 transform. It's the unit you actually add to a `Pass` when rendering 3D content; the Material handles shading, the Mesh handles geometry, the Model handles \"where in the world\"."
+description: "A `Model` pairs a [Mesh](/api/geometry/mesh) with a [Material](/api/scene/material) and adds a per-Model 4×4 transform. It's the unit you actually add to a `Pass` when rendering 3D content. The Mesh holds the geometry and the Material the shading, while the Model places them in the world."
 category: scene
 categoryLabel: Scene
 sidebar:
@@ -14,8 +14,8 @@ import { Code, Tabs, TabItem, Aside } from "@astrojs/starlight/components";
 A `Model` pairs a [Mesh](/api/geometry/mesh) with a
 [Material](/api/scene/material) and adds a per-Model
 4×4 transform. It's the unit you actually add to a `Pass` when rendering 3D
-content; the Material handles shading, the Mesh handles geometry, the Model
-handles "where in the world".
+content. The Mesh holds the geometry and the Material the shading, while the
+Model places them in the world.
 
 Each `Model::new` takes ownership of the material it's given. Cloning the
 material before passing it in is cheap: a clone shares the handle and copies
@@ -40,8 +40,8 @@ for each item:
   pass.add(&model)
 ```
 
-The pipeline is cached once per shader, the bind groups are set once per
-pass, and the pass issues one draw per Mesh. Give every Model the same
+Each step runs as rarely as it can: one pipeline per shader, one set of
+bind groups per pass and one draw per Mesh. Give every Model the same
 `mesh.clone()` to draw them all in one call: `Mesh::clone` shares the
 handle, so the Models share one Mesh. A transform changed after
 `pass.add(&model)` shows up on the next render, without adding the Model
@@ -703,7 +703,7 @@ current transform, see
 [Model::transform](/api/scene/model#transform).
 
 A number that is NaN or an infinity returns `ModelError::NotFinite`, which
-names the call, the column and the item: `Model::set_transform: column 3:
+names the call, column and item: `Model::set_transform: column 3:
 item 0 must be finite, got inf`. The Model keeps the transform it had. The
 other languages also refuse a number past the 32-bit float range, such as
 `1e39`, with a message like `Model.setTransform: column 3: item 0 must be a

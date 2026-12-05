@@ -1,7 +1,7 @@
 # MaterialMap
 
-One texture map of a material: the texture it samples, the vertex UV set it
-reads, and the UV transform it applies, the way glTF's `textureInfo` and
+One texture map of a material, which samples a texture through a vertex UV
+set and a UV transform, the way glTF's `textureInfo` and
 [`KHR_texture_transform`](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform)
 describe a map.
 

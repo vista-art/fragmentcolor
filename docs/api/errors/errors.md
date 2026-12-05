@@ -2,6 +2,8 @@
 
 A call that fails returns an error in Rust and throws one in JavaScript, Python, Swift and Kotlin. Every error has a class, which says what went wrong, a message, and the fields of its class, under the same names in every language.
 
+## In each language
+
 Rust returns the error type of the call, such as `RendererError` from [`Renderer::render`](https://fragmentcolor.org/api/core/renderer#render), and each class below names the variants it covers. A variant with fields holds them by name, as `RendererError::DeviceError { kind, label, detail }` does. The other languages raise the class itself:
 
 - JavaScript throws an `Error` whose `name` is the class, such as `DeviceError`, with each field as a property.
@@ -9,7 +11,11 @@ Rust returns the error type of the call, such as `RendererError` from [`Renderer
 - Swift throws `FragmentColorError`, an enum with a case for each class. A case takes the class name without its `Error` suffix, such as `.Device`, and `.Other` stands for the base class. Each case holds the `message` and the fields, and `name` returns the class name.
 - Kotlin throws `FragmentColorException`, with a subclass for each class under Swift's case names, such as `FragmentColorException.Device`. Each one holds the `message` and the fields, and `name` returns the class name.
 
+## Messages and fields
+
 The message is the same text everywhere: `Error.message` in JavaScript, `str(error)` in Python, `message`, `localizedDescription` and `description` in Swift, and `message` and `toString()` in Kotlin. Each field holds the same value in every language. In JavaScript `ErrorKind` is a numeric enum, and a `kind` is the number to compare with `ErrorKind.Memory` and the other values.
+
+## Arguments of the wrong type
 
 An argument of the wrong type, such as a string where a number goes, is a `TypeError` in JavaScript and Python. Swift refuses it when the code compiles, and so does Kotlin, except `Model(mesh, material)`, which throws `IllegalArgumentException` for an object that is no material.
 
@@ -58,15 +64,27 @@ On the web the GPU reports an error after `render` has returned, so the next cal
 
 ### LimitError
 
-Something in a shader or mesh past one of the device's limits, such as a bind group index past `max_bind_groups` or a vertex stride past `max_vertex_buffer_array_stride`. `Renderer::render` checks for it before it takes a frame. In Rust it is `RendererError::LimitError`, with four fields: `item`, what passes the limit, `limit`, the limit's name, `value`, what the item needs, and `max`, the device's maximum. The [Shader](https://fragmentcolor.org/api/core/shader#device-limits) page lists the checks.
+Something in a shader or mesh past one of the device's limits, such as a bind group index past `max_bind_groups` or a vertex stride past `max_vertex_buffer_array_stride`. `Renderer::render` checks for it before it takes a frame. The [Shader](https://fragmentcolor.org/api/core/shader#device-limits) page lists the checks. In Rust it is `RendererError::LimitError`, with four fields:
+
+- `item`, what passes the limit
+- `limit`, the limit's name
+- `value`, what the item needs
+- `max`, the device's maximum
 
 ### FeatureError
 
-Something in a shader that needs a feature the device lacks, such as texture atomics or `f16`. In Rust it is `RendererError::FeatureError`, with two fields: `item`, what needs the feature, and `feature`, the wgpu flag the device lacks, such as `SHADER_F16`.
+Something in a shader that needs a feature the device lacks, such as texture atomics or `f16`. In Rust it is `RendererError::FeatureError`, with two fields:
+
+- `item`, what needs the feature
+- `feature`, the wgpu flag the device lacks, such as `SHADER_F16`
 
 ### BindingError
 
-A texture uniform that was never set, or whose texture its slot can't take by format, usage, dimension, sample count or mip levels. In Rust it is `RendererError::BindingError`, with three fields: `uniform`, the uniform's name, `expected`, what the slot takes, and `found`, what it got.
+A texture uniform that was never set, or whose texture its slot can't take by format, usage, dimension, sample count or mip levels. In Rust it is `RendererError::BindingError`, with three fields:
+
+- `uniform`, the uniform's name
+- `expected`, what the slot takes
+- `found`, what it got
 
 ### EntryError
 

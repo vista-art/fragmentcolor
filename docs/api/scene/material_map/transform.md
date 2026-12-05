@@ -29,7 +29,7 @@ texture clamps a tiled normal map too.
 A number that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the part, such as `PbrMaterial::normal_map().transform:
 rotation must be finite, got NaN`, and leaves the map as it was: the setter
-checks the offset, the scale and the rotation before it writes any of them.
+checks the offset, scale and rotation before it writes any of them.
 The other languages also refuse a number past the 32-bit float range, such
 as `1e39`, with a message like `MaterialMap.transform: rotation must be a
 finite number that fits a 32-bit float, got 1e39`. JavaScript throws an

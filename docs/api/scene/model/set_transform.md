@@ -11,7 +11,7 @@ current transform, see
 [Model::transform](https://fragmentcolor.org/api/scene/model#transform).
 
 A number that is NaN or an infinity returns `ModelError::NotFinite`, which
-names the call, the column and the item: `Model::set_transform: column 3:
+names the call, column and item: `Model::set_transform: column 3:
 item 0 must be finite, got inf`. The Model keeps the transform it had. The
 other languages also refuse a number past the 32-bit float range, such as
 `1e39`, with a message like `Model.setTransform: column 3: item 0 must be a

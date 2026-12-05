@@ -9,7 +9,7 @@ shader declares an integer type at that location: with
 `@location(1) id: u32`, `set("id", 7)` uploads the `u32` 7. An integer
 input takes whole numbers that fit its type. A value that doesn't fit,
 such as `-1` for a `u32` or `2.5` for an `i32`, fails the attach with an
-error that names the attribute, the declared type and the value. A
+error that names the attribute, declared type and value. A
 property no shader reads uploads as floats.
 
 In Rust, an `f32` or a `u32` value keeps its type and must match the

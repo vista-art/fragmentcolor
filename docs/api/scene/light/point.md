@@ -20,7 +20,7 @@ or [`set_cone_angles`](https://fragmentcolor.org/api/scene/light#set_cone_angles
 on a point light returns `LightError::FieldNotApplicable`.
 
 An item of `position` or `color` that is NaN or an infinity returns
-`LightError::NotFinite`, which names the call, the vector and the item,
+`LightError::NotFinite`, which names the call, vector and item,
 such as `Light::point: position: item 0 must be finite, got inf`. The other
 languages also refuse an item past the 32-bit float range, such as `1e39`,
 with the error a color item gets: an `InvalidInputError` in JavaScript and

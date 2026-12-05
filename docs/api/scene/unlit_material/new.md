@@ -7,8 +7,8 @@ the material draws `base_color` alone until you set a map through
 `UnlitMaterial::new` can't fail: the shader parts it composes are compiled
 into the library.
 
-The shader multiplies the base color, the map's sample and the vertex color,
-and encodes the result as sRGB on the `Rgba8Unorm` and `Bgra8Unorm` targets
+The shader multiplies the base color by the map's sample and the vertex
+color, and encodes the result as sRGB on the `Rgba8Unorm` and `Bgra8Unorm` targets
 FragmentColor creates, as `PbrMaterial` does. It reads these vertex inputs
 from the mesh:
 
