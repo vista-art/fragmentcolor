@@ -11,12 +11,16 @@ plugins {
 
 android {
     namespace = 'org.fragmentcolor'
-    compileSdk = 34
+    compileSdk = 37
     defaultConfig {
         minSdk = 28
-        targetSdk = 34
+        targetSdk = 37
         consumerProguardFiles "proguard-rules.pro"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // An app may compile against any SDK from this minSdk on.
+        aarMetadata {
+            minCompileSdk = 28
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
