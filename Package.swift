@@ -4,8 +4,11 @@
 // Manager. Users add FragmentColor to their app via:
 //
 //     dependencies: [
-//       .package(url: "https://github.com/vista-art/fragmentcolor", from: "0.11.0"),
+//       .package(url: "https://github.com/vista-art/fragmentcolor", .upToNextMinor(from: "0.12.9")),
 //     ]
+//
+// A minor release may change signatures and a patch never does, so a dependency
+// takes the patches of one minor version.
 //
 // The xcframework is downloaded from the matching GitHub Release asset.
 // `prepare_release.yml` builds it, attaches it to the draft release, and

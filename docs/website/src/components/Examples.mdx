@@ -1,4 +1,5 @@
 import { Code, Tabs, TabItem } from "@astrojs/starlight/components";
+import site from "../../package.json";
 
 <Tabs>
 
@@ -259,7 +260,7 @@ meta="collapse={14-41}"
 
 <TabItem label="Swift">
 
-<Code code="swift package add https://github.com/vista-art/fragmentcolor" lang="bash" />
+<Code code={`swift package add-dependency https://github.com/vista-art/fragmentcolor --up-to-next-minor-from ${site.version}`} lang="bash" />
 
 <Code code={`
 import FragmentColor

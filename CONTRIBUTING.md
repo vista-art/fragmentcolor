@@ -55,7 +55,7 @@ Contributions are welcome! This document outlines the current workflow for devel
    - Creates a draft GitHub Release `vMAJOR.MINOR.PATCH` that targets the pinned commit, with `FragmentColorFFI.xcframework.zip` attached. The notes are the opening of the version's `CHANGELOG.md` entry, its `### Highlights` list and its upgrade section, then a link to the whole entry and GitHub's list of the pull requests merged since the latest published release.
 
    Running it again replaces the binary, the pin commit, and the draft's target, and keeps the draft's notes.
-6. Review the draft and publish it. Publishing creates the `vMAJOR.MINOR.PATCH` tag on the pinned commit, one commit ahead of the merge commit on `main`. Swift Package Manager resolves `from: "X.Y.Z"` to that tag. Consumers get the xcframework built from the tag's own sources. Don't create the release by hand: a tag without the pin ships the previous release's binary next to the new Swift wrapper.
+6. Review the draft and publish it. Publishing creates the `vMAJOR.MINOR.PATCH` tag on the pinned commit, one commit ahead of the merge commit on `main`. Swift Package Manager resolves `.upToNextMinor(from: "X.Y.Z")` to that tag. Consumers get the xcframework built from the tag's own sources. Don't create the release by hand: a tag without the pin ships the previous release's binary next to the new Swift wrapper.
 7. On release published, CI will (in parallel):
    - Build & publish the Web package to npm (skip if already published).
    - Build & publish Python wheels to PyPI (skip existing). This workflow runs on the tag push.
@@ -69,7 +69,7 @@ Contributions are welcome! This document outlines the current workflow for devel
    - Deletes the `release/vMAJOR.MINOR.PATCH` branch. The tag keeps the pinned commit.
    - Opens a pull request with those consumer updates, and merges it once the website builds with the release. When the build fails, the pull request stays open and the run fails.
 9. Vercel auto-deploys `docs/website` (subfolder). Its Ignored Build Step skips build when neither `docs/website` nor `docs/api` changed.
-10. Swift consumers add `.package(url: "https://github.com/vista-art/fragmentcolor", from: "X.Y.Z")` to their dependencies. SPM resolves the matching tag and downloads the xcframework that the tag's `Package.swift` pins.
+10. Swift consumers add `.package(url: "https://github.com/vista-art/fragmentcolor", .upToNextMinor(from: "X.Y.Z"))` to their dependencies, since a minor release may change signatures. SPM resolves the matching tag and downloads the xcframework that the tag's `Package.swift` pins.
 11. Kotlin / Android consumers: for 0.11.x, download `fragmentcolor-<version>.aar` from the GitHub Release and drop it into `libs/`; Maven Central publishing is tracked as follow-up work (CHANGELOG "Unfinished work").
 
 ### CHANGELOG entries

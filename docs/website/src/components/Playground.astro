@@ -40,7 +40,7 @@ const installs = [
   {
     lang: "swift",
     label: "Swift",
-    command: `.package(url: "https://github.com/vista-art/fragmentcolor", from: "${site.version}")`,
+    command: `.package(url: "https://github.com/vista-art/fragmentcolor", .upToNextMinor(from: "${site.version}"))`,
   },
   {
     lang: "kotlin",
