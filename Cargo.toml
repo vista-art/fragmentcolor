@@ -55,6 +55,8 @@ members = ["examples/rust"]
 # The whole library is ~86 KB of WGSL source across 233 files; the binary
 # size cost is negligible. Slim down with `default-features = false` and
 # pick specific `shaders-<category>` features below if size matters.
+# The registry is all the default features hold, so `default-features = false`
+# removes nothing else.
 #
 # `network` is intentionally NOT in defaults: a graphics library should
 # not pull a TLS stack into every consumer's dep tree. Opt in with
