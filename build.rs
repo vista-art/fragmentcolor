@@ -5,7 +5,7 @@ fn main() {
     let checkout = is_repo_checkout();
     set_build_env(checkout);
     embedded_shaders::generate();
-    if checkout {
+    if checkout && wants_docs() {
         generate_docs();
         // Generate language-specific READMEs from templates + Rust examples
         println!("cargo::rerun-if-changed=README.md");
@@ -46,6 +46,14 @@ fn configure_aliases() {
     println!("cargo::rustc-check-cfg=cfg(android)");
     println!("cargo::rustc-check-cfg=cfg(mobile)");
     println!("cargo::rustc-check-cfg=cfg(desktop)");
+}
+
+/// True when the build asks for the docs pipeline, as this repository's `.cargo/config.toml` does.
+/// A crate that depends on FragmentColor by git or by path builds with its own config,
+/// so its build skips the pipeline, even from a checkout whose policy checks would fail.
+fn wants_docs() -> bool {
+    println!("cargo::rerun-if-env-changed=FC_DOCS");
+    std::env::var_os("FC_DOCS").is_some_and(|value| value != "0")
 }
 
 /// Capture build metadata for runtime diagnostics (e.g., GPU error hook)
