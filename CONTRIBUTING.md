@@ -47,6 +47,7 @@ Contributions are welcome! This document outlines the current workflow for devel
 2. Run `./fc bump_version.py` to bump versions in `Cargo.toml`, `pyproject.toml`, and the top-level version in `docs/website/package.json`.
    It should also refresh launch-facing version references such as the root README, Python example requirements, and the website version badge.
 3. Open a PR and iterate until all checks are green (lint, fmt, tests, healthchecks, docs site build). Keep `main` protected and green.
+   A patch release changes no public signature in any language. The **API compatibility** workflow fails when a version that keeps the last tag's major and minor removes or changes one: `cargo-semver-checks` checks the Rust API, and `./fc signatures` checks the bindings against the tag's `generated/signatures.txt`. A release that breaks the API bumps the minor version.
 4. Merge the PR to `main`.
 5. Merging runs the **Prepare release** workflow (`prepare_release.yml`) on its own, because the merge changes the version in `Cargo.toml` and that version has no tag yet. Run it by hand from the Actions tab or with `gh workflow run prepare_release.yml --ref main` to rebuild the draft. It:
    - Builds the iOS **xcframework** from `main`, and fails if the committed Swift wrapper differs from what `./fc build_ios` generates.

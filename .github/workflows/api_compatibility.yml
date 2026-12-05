@@ -1,0 +1,89 @@
+name: API compatibility
+
+# A patch release changes no public signature in any language, and a minor release may.
+# cargo-semver-checks holds the Rust API to that rule, and `./fc signatures` holds the
+# web, Python, Swift and Kotlin bindings to it through generated/signatures.txt.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: "always"
+
+jobs:
+  rust:
+    name: Rust API
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache: false
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-semver-checks
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
+
+      # The baseline is the newest release on crates.io that isn't newer than Cargo.toml's
+      # version, and the step between the two decides what may break: from 0.Y.Z to 0.Y.(Z+1),
+      # only additions. The features are the ones the published crate offers: its defaults,
+      # `winit` and `network`. Only the wheel builds `python`. DOCS_RS builds the checkout
+      # the way docs.rs builds the package, without the docs pipeline of a checkout's build.rs.
+      - name: Check the Rust API
+        env:
+          DOCS_RS: "1"
+        run: cargo semver-checks --package fragmentcolor --default-features --features winit,network
+
+  bindings:
+    name: Binding signatures
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # The full history brings every tag, so the check finds the last release.
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache: false
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      # In a checkout, build.rs writes generated/signatures.txt, and `cargo check` runs build.rs.
+      - name: Write the signatures
+        run: cargo check --lib
+
+      - name: Check the committed signatures
+        run: |
+          if [ -n "$(git status --porcelain -- generated/signatures.txt)" ]; then
+            git diff -- generated/signatures.txt
+            echo "::error file=generated/signatures.txt::The build writes a different generated/signatures.txt. Run cargo build and commit the file."
+            exit 1
+          fi
+
+      - name: Compare with the last release
+        run: ./fc signatures

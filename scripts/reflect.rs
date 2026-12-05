@@ -342,6 +342,8 @@ mod reflect {
         pub ident: Option<String>,
         pub ty: Type,
         pub attrs: Vec<Attribute>,
+        /// Whether the field is `pub`, which wasm-bindgen reads as a JS property.
+        pub is_pub: bool,
     }
 
     pub struct VariantDef {
@@ -1398,6 +1400,7 @@ mod reflect {
             ident: field.ident.as_ref().map(|i| i.to_string()),
             ty: field.ty.clone(),
             attrs: field.attrs.clone(),
+            is_pub: matches!(field.vis, syn::Visibility::Public(_)),
         }
     }
 
@@ -1428,10 +1431,16 @@ mod reflect {
         pub throws: bool,
         /// Parameter types, receiver excluded.
         pub params: Vec<Type>,
+        /// Parameter names as Rust spells them, receiver excluded.
+        pub names: Vec<String>,
         /// How many trailing parameters a `default(...)` argument covers.
         pub defaults: usize,
+        /// The value a `default(...)` argument gives each parameter it names, by Rust name.
+        pub values: BTreeMap<String, String>,
         /// The exported type a call returns, when it returns one.
         pub returns: Option<String>,
+        /// The return type as the signature writes it.
+        pub output: Option<Type>,
     }
 
     /// A uniffi enum whose variants carry no data.
@@ -1559,8 +1568,11 @@ mod reflect {
                         is_async: f.sig.asyncness.is_some(),
                         throws: returns_result(&f.sig),
                         params: typed_params(&f.sig),
+                        names: param_names(&f.sig),
                         defaults: uniffi_defaults(f, build),
+                        values: uniffi_values(f, build),
                         returns: self.returned_type(&f.sig, owner, build),
+                        output: return_type(&f.sig).cloned(),
                     }
                 })
                 .collect()
@@ -1684,7 +1696,17 @@ mod reflect {
 
     /// How many trailing parameters of `f` the `default(...)` argument of its uniffi attribute names.
     fn uniffi_defaults(f: &FnDef, build: Build) -> usize {
-        let named: BTreeSet<String> = metas(&f.attrs, build)
+        let named = uniffi_values(f, build);
+        param_names(&f.sig)
+            .iter()
+            .rev()
+            .take_while(|name| named.contains_key(*name))
+            .count()
+    }
+
+    /// The value the `default(...)` argument of `f`'s uniffi attribute gives each parameter it names.
+    fn uniffi_values(f: &FnDef, build: Build) -> BTreeMap<String, String> {
+        metas(&f.attrs, build)
             .iter()
             .filter(|m| matches!(meta_ident(m).as_str(), "method" | "constructor"))
             .flat_map(|m| split_top_level(&meta_args(m)))
@@ -1693,13 +1715,11 @@ mod reflect {
                 Some(inner.strip_prefix('(')?.strip_suffix(')')?.to_string())
             })
             .flat_map(|inner| split_top_level(&inner))
-            .filter_map(|pair| Some(pair.split_once('=')?.0.trim().to_string()))
-            .collect();
-        param_names(&f.sig)
-            .iter()
-            .rev()
-            .take_while(|name| named.contains(*name))
-            .count()
+            .filter_map(|pair| {
+                let (name, value) = pair.split_once('=')?;
+                Some((name.trim().to_string(), value.trim().to_string()))
+            })
+            .collect()
     }
 
     /// The name uniffi gives a function: its `name` argument or Rust name, in lowerCamelCase.
@@ -1708,7 +1728,7 @@ mod reflect {
     }
 
     /// Whether `attrs` derive `uniffi::{name}` in `build`.
-    fn derives_uniffi(attrs: &[Attribute], build: Build, name: &str) -> bool {
+    pub fn derives_uniffi(attrs: &[Attribute], build: Build, name: &str) -> bool {
         metas(attrs, build).iter().any(|m| {
             let Meta::List(list) = m else {
                 return false;

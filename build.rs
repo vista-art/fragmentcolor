@@ -204,6 +204,10 @@ fn generate_docs() {
     python_stubs::generate(&workspace, &catalog.reflection);
     println!("✅ Python stubs written.\n");
 
+    println!("✍️ Writing the binding signatures...");
+    signatures::generate(&workspace, &catalog.reflection);
+    println!();
+
     println!("🔤 Checking binding type names and JS errors...");
     println!("cargo::rerun-if-changed=platforms/swift/Sources/FragmentColor/generated");
     binding_checks::check(&workspace, &catalog.reflection);
@@ -233,3 +237,4 @@ include!("scripts/readme.rs");
 include!("scripts/embedded_shaders.rs");
 include!("scripts/python_stubs.rs");
 include!("scripts/binding_checks.rs");
+include!("scripts/signatures.rs");
