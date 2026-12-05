@@ -25,11 +25,13 @@ dispatcher at the root, which lists everything when called without arguments:
 | `run_py` | Builds the wheel into a venv and runs a Python example |
 | `run_docs` | Serves the documentation website (`preview` for the built site) |
 | `capture` | Captures tutorial figures and playground thumbnails as WebP, and records the README's playground animations |
+| `playground_demos` | Builds the Rust program of each playground demo and runs it headless into a `TextureTarget` |
 | `example` | Interactive picker for the Rust examples |
 | `bump_version` | Bumps the crate version across every manifest and badge |
+| `signatures` | Compares `generated/signatures.txt` with the last release tag's copy, and fails a patch release that removes or changes a line |
 | `notices` | Writes `DEPENDENCY_NOTICES.md` with cargo-about, the license of every Rust crate the binary packages link |
 
-`js/` holds the Node helpers behind `sync_js` and the docs dependency gate.
+`js/` holds the Node helpers behind `sync_js`, `capture`, `playground_demos` and the docs dependency gate.
 `shell/` holds the bash functions the tools source, such as `stop_tree`.
 The Rust modules that `build.rs` includes stay in `scripts/`.
 

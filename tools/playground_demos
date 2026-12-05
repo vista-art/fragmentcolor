@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# fc: Build each playground demo's Rust program and run it headless for a few frames
+set -euo pipefail
+
+# Run `./fc playground_demos help` for the options. The tool needs Node.js and no
+# JavaScript dependencies: it imports the demo modules straight from the website.
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec node "$ROOT_DIR/tools/js/playground_demos.mjs" "$@"
