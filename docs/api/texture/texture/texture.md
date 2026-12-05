@@ -27,7 +27,7 @@ fn shrink_by_four(uv: vec2<f32>) -> vec4<f32> {
 }
 ```
 
-A texture's sampler filters linearly unless `set_sampler_options` turns `smooth` off. A [Mipmap](https://fragmentcolor.org/api/texture/mipmap) holds every halved size at once, for a texture that many draws read at many sizes.
+A texture's sampler filters linearly unless `set_sampler_options` turns `smooth` off. To read a large target back at a smaller size, draw the shrink pass into a small `TextureTarget` that samples the large one's `texture()`, and call `get_image` on the small one. A [Mipmap](https://fragmentcolor.org/api/texture/mipmap) holds every halved size at once, for a texture that many draws read at many sizes.
 
 ## How to use
 
