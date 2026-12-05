@@ -32,11 +32,12 @@ include = [
 name = "fragmentcolor"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
-# uniffi-bindgen CLI entry point. Built when the crate is compiled for a desktop
-# host so mobile build scripts can run `cargo run --bin uniffi-bindgen generate ...`.
+# The uniffi-bindgen CLI that `tools/build_ios` and `tools/build_android` run to write
+# the Swift and Kotlin bindings, with `--features uniffi-cli`. `cargo install` skips it.
 [[bin]]
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
+required-features = ["uniffi-cli"]
 
 [workspace]
 resolver = "3"
@@ -75,6 +76,9 @@ winit = ["dep:winit", "pollster"]
 # explicitly with `cargo add fragmentcolor --features network` or `maturin
 # build --features network`.
 network = ["dep:ureq"]
+
+# The uniffi-bindgen binary. It reads `uniffi.toml` through cargo metadata.
+uniffi-cli = ["uniffi/cli", "uniffi/cargo-metadata"]
 
 # ---------------------------------------------------------------------------
 # Embedded shader registry — opt in to bake registry shaders into the binary
@@ -204,10 +208,10 @@ objc2-app-kit = { version = "0.3" }
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = { version = "0.6" }
 
-# Android & iOS FFI (uniffi lives here so it's available on every non-wasm target,
-# including desktop so that `cargo run --bin uniffi-bindgen` works locally)
+# The Swift and Kotlin FFI. It builds on every target but wasm, and only the
+# `uniffi-cli` feature adds the bindgen CLI and cargo metadata.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-uniffi = { version = "0.32", features = ["cli"] }
+uniffi = { version = "0.32", default-features = false }
 winit = { version = "0.30", features = ["serde"], optional = true }
 pollster = { version = "0.4", optional = true }
 
@@ -266,14 +270,12 @@ web-sys = { version = "0.3.103", features = [
 ] }
 
 [build-dependencies]
-phf = { version = "0.14", features = ["macros"] }
 syn = { version = "2.0", features = ["full"] }
 phf_codegen = "0.14"
 cfg_aliases = "0.2.2"
 heck = "0.5"
 quote = "1"
 proc-macro2 = "1"
-uniffi = { version = "0.32", features = ["build"] }
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3.76"

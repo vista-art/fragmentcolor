@@ -8,12 +8,10 @@ fn main() {
         mobile: { any(android, ios) },
         desktop: { not(any(wasm, mobile)) },
         python: { all(desktop, feature="python") },
-        dev: { all(desktop, feature="uniffi/cli") },
     }
     println!("cargo::rustc-check-cfg=cfg(wasm)");
     println!("cargo::rustc-check-cfg=cfg(ios)");
     println!("cargo::rustc-check-cfg=cfg(android)");
     println!("cargo::rustc-check-cfg=cfg(mobile)");
     println!("cargo::rustc-check-cfg=cfg(desktop)");
-    println!("cargo::rustc-check-cfg=cfg(dev)");
 }

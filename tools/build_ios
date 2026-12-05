@@ -59,7 +59,7 @@ build_target() {
 generate_swift_bindings() {
   local target="$1"
   local lib_path="$BUILD_DIR/$target/release/lib$RUST_NAME.a"
-  cargo run "${CARGO_FLAGS[@]}" \
+  cargo run "${CARGO_FLAGS[@]}" --features uniffi-cli \
     --bin uniffi-bindgen generate \
     --library "$lib_path" \
     --language swift \
