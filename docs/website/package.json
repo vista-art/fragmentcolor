@@ -45,7 +45,8 @@
       "@codemirror/language": "6.13.1",
       "@codemirror/view": "6.44.2",
       "@lezer/common": "1.5.7",
-      "@lezer/highlight": "1.2.5"
+      "@lezer/highlight": "1.2.5",
+      "tar": "^8"
     }
   }
 }
