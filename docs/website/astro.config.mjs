@@ -18,6 +18,9 @@ import headingIds from "./integrations/heading-ids";
 // https://astro.build/config
 export default defineConfig({
   site: "https://fragmentcolor.org",
+  // Component styles scope with `:where()`, which adds no specificity and
+  // carries a parent's scope onto the class it passes to a child component.
+  scopedStyleStrategy: "where",
   integrations: [
     locks(),
     headingIds(),

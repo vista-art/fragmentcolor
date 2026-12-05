@@ -109,17 +109,17 @@ html[data-has-hero] main {
 
 /* A blog preview shows only the excerpt. It says so, and the whole card opens
    the post, while its tags and any link inside the excerpt keep their own targets. */
-article.preview {
+article.sl-blog-preview {
   position: relative;
 }
 
-article.preview h2 a::after {
+article.sl-blog-preview .sl-blog-preview-link::after {
   content: "";
   position: absolute;
   inset: 0;
 }
 
-article.preview .sl-markdown-content::after {
+article.sl-blog-preview .sl-blog-preview-excerpt::after {
   content: "Read the post →";
   display: block;
   margin-top: 1rem;
@@ -127,12 +127,12 @@ article.preview .sl-markdown-content::after {
   font-weight: 600;
 }
 
-article.preview:hover .sl-markdown-content::after {
+article.sl-blog-preview:hover .sl-blog-preview-excerpt::after {
   text-decoration: underline;
 }
 
-article.preview .sl-markdown-content a,
-article.preview footer {
+article.sl-blog-preview .sl-blog-preview-excerpt a,
+article.sl-blog-preview footer {
   position: relative;
   z-index: 1;
 }

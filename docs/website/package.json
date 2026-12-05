@@ -17,23 +17,23 @@
   },
   "dependencies": {
     "@astrojs/check": ">=0.9.12 <1.0.0",
-    "@astrojs/starlight": ">=0.41.3 <1.0.0",
-    "@astrojs/vercel": ">=11.0.16 <12.0.0",
+    "@astrojs/starlight": ">=0.43.2 <1.0.0",
+    "@astrojs/vercel": ">=12.0.0 <13.0.0",
     "@codemirror/lang-javascript": ">=6.2.5 <7.0.0",
-    "@codemirror/lang-markdown": ">=6.5.2 <7.0.0",
-    "@codemirror/language": ">=6.12.3 <7.0.0",
-    "@codemirror/state": ">=6.5.2 <7.0.0",
-    "@codemirror/view": ">=6.38.5 <7.0.0",
-    "@expressive-code/plugin-collapsible-sections": ">=0.41.3 <1.0.0",
+    "@codemirror/lang-markdown": ">=6.5.3 <7.0.0",
+    "@codemirror/language": ">=6.13.1 <7.0.0",
+    "@codemirror/state": ">=6.7.6 <7.0.0",
+    "@codemirror/view": ">=6.44.2 <7.0.0",
+    "@expressive-code/plugin-collapsible-sections": ">=0.44.4 <1.0.0",
     "@observablehq/inspector": ">=5.0.1 <6.0.0",
-    "astro": ">=7.0.6 <8.0.0",
+    "astro": ">=7.4.14 <8.0.0",
     "codemirror": ">=6.0.2 <7.0.0",
     "fragmentcolor": ">=0.12.8 <1.0.0",
     "katex": ">=0.19.1 <1.0.0",
-    "sharp": ">=0.34.4 <1.0.0",
-    "starlight-blog": ">=0.27.0 <1.0.0",
+    "sharp": ">=0.35.6 <1.0.0",
+    "starlight-blog": ">=0.31.0 <1.0.0",
     "thememirror": ">=2.0.1 <3.0.0",
-    "typescript": ">=6.0.2 <7.0.0"
+    "typescript": ">=6.0.3 <7.0.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -41,11 +41,11 @@
       "sharp"
     ],
     "overrides": {
-      "@codemirror/state": "6.6.0",
-      "@codemirror/language": "6.12.3",
-      "@codemirror/view": "6.38.5",
-      "@lezer/common": "1.2.3",
-      "@lezer/highlight": "1.2.1"
+      "@codemirror/state": "6.7.6",
+      "@codemirror/language": "6.13.1",
+      "@codemirror/view": "6.44.2",
+      "@lezer/common": "1.5.7",
+      "@lezer/highlight": "1.2.5"
     }
   }
 }
