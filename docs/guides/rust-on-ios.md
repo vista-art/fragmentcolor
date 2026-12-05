@@ -60,14 +60,15 @@ let bytes = renderer.read_storage(&shader, "values").await?;
 
 ## Draw into a view
 
-`Renderer::create_target` takes a window that implements raw-window-handle's `HasWindowHandle` and `HasDisplayHandle`, plus FragmentColor's `HasDisplaySize`. With the `winit` feature, a winit `Window` implements all three on iOS. Call `create_target` on the main thread, since wgpu reads the view's layer through UIKit, and wait for it there with `pollster::block_on`. The Swift binding's `createTarget(metalLayerPtr:)` wraps a `CAMetalLayer` for Swift, and a Rust app doesn't need it.
+`Renderer::create_target` takes a window that implements raw-window-handle's `HasWindowHandle` and `HasDisplayHandle`, plus FragmentColor's `HasDisplaySize`. FragmentColor implements `HasDisplaySize` for a winit `Window` only on the desktop, so on iOS wrap the window, or the `UIView` you draw into, in a type of your own that forwards the two handle traits and returns the view's size in pixels from `size()`. Call `create_target` on the main thread, since wgpu reads the view's layer through UIKit, and wait for it there with `pollster::block_on`. The Swift binding's `createTarget(metalLayerPtr:)` wraps a `CAMetalLayer` for Swift, and a Rust app doesn't need it.
 
 ## Calls that block
 
-Three calls can hold their thread on native, iOS included:
+These calls can hold their thread on native, iOS included:
 
 - `render` uploads the `Material` maps the `Renderer` lacks before the first frame that draws them. Await `Renderer::load` on the renderable beforehand to keep that out of a frame.
 - `read_storage`, `read_texture` and `get_image` wait until the GPU finishes the copy, for at most 10 seconds.
 - `render` waits for the oldest frame to finish once two are already on the GPU.
+- On iOS and macOS, `render` waits for each compute pass that writes texture atomics to finish on the GPU, for at most 10 seconds, before it submits the passes after it.
 
 Keep the readbacks off the main thread, or read every few frames, so the view keeps drawing while the GPU catches up.

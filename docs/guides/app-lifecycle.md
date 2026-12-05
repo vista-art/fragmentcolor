@@ -1,18 +1,18 @@
 # Guide: The app lifecycle
 
-FragmentColor runs GPU work only inside the calls your app makes. It keeps no thread, timer or loop of its own, so your app's lifecycle handler decides when the GPU works and when it rests.
+FragmentColor runs GPU work only for the calls your app makes. On native one worker thread decodes and uploads textures for the calls that create or load them, and each call waits for it. FragmentColor keeps no timer or loop, so your app's lifecycle handler decides when the GPU works and when it rests.
 
 ## Leaving the foreground
 
-iOS refuses GPU work from an app in the background, and Android destroys the surface a window target draws on. When the app leaves the foreground, stop calling `render`, the `create_*` calls and the readbacks. Work the GPU already took keeps running, so wait for it before the app goes: a readback, such as `get_image` on a target or `read_storage` on one small key, returns once the GPU has finished every frame submitted before it.
+iOS refuses GPU work from an app in the background, and Android destroys the surface a window target draws on. When the app leaves the foreground, stop calling `render`, the `create_*` calls and the readbacks. Work the GPU already took keeps running, so wait for it before the app goes: a readback, such as `get_image` on a `TextureTarget` or `read_storage` on one small key, returns once the GPU has finished every frame submitted before it. A window target can't be read back: its `get_image` returns `TextureError::Readback` at once and waits for nothing, so an app that draws only into a window reads a small key or texture instead.
 
 ## A hidden window
 
-A window that is hidden or minimized has no frame to draw on. `render` then returns `RendererError::SurfaceError(SurfaceError::Occluded)`. Skip that frame and draw the next one.
+A window that is hidden or minimized has no frame to draw on. On macOS `render` then returns `RendererError::SurfaceError(SurfaceError::Occluded)`. On iOS the frame fails with `SurfaceError::Timeout`, and on Vulkan, Android included, with `Timeout`, or with `Outdated` or `Lost` once the one retry FragmentColor makes has failed too. Skip the frame on `Occluded` or `Timeout` and draw the next one. A surface that stays `Outdated` or `Lost` needs a new target.
 
 ## Coming back
 
-On Android, create a new target for the new surface. A device can be lost while the app is away, when the system reclaims the GPU or the driver resets. A lost device makes every later call fail, and a create call returns `InitializationError::DeviceError`, so one small `create_texture_target` tells a lost device from a frame that failed. Drop that `Renderer` with everything it made, and build them again on a new one.
+On Android, create a new target for the new surface. A device can be lost while the app is away, when the system reclaims the GPU or the driver resets. The first render or readback that runs into the loss fails, and from then on every call fails, a create call with `InitializationError::DeviceError`. So when a render fails, one small `create_texture_target` tells a lost device from a frame that failed. Until a render or readback runs into the loss, a create call succeeds. Drop the lost `Renderer` with everything it made, and build them again on a new one.
 
 ```rust
 # async fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -24,17 +24,18 @@ let shader = Shader::default();
 
 // A frame in the foreground.
 match renderer.render(&shader, &target) {
-    Err(RendererError::SurfaceError(SurfaceError::Occluded)) => {}
-    frame => frame?,
+    Ok(()) => {}
+    // A hidden window: skip this frame and draw the next one.
+    Err(RendererError::SurfaceError(SurfaceError::Occluded | SurfaceError::Timeout)) => {}
+    // A lost device refuses even a 1x1 target. Build everything again on a new Renderer.
+    Err(error) => match renderer.create_texture_target([1, 1]).await {
+        Err(InitializationError::DeviceError(_)) => renderer = Renderer::new(),
+        _ => return Err(error.into()),
+    },
 }
 
 // Leaving the foreground: this returns once the GPU has finished the frame above.
 target.get_image().await?;
-
-// Back in the foreground: a lost device refuses even a 1x1 target.
-if let Err(InitializationError::DeviceError(_)) = renderer.create_texture_target([1, 1]).await {
-    renderer = Renderer::new();
-}
 # let _ = renderer;
 # Ok(())
 # }

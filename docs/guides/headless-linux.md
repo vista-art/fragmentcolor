@@ -35,7 +35,7 @@ assert_eq!(pixels.len(), 256 * 256 * 4);
 wgpu reads its backend from the environment, and the Vulkan loader reads its driver list:
 
 - `WGPU_BACKEND=vulkan` keeps wgpu on Vulkan when the host also offers OpenGL.
-- `VK_DRIVER_FILES` names the Vulkan drivers to load. On a host with a GPU, point it at lavapipe's manifest, such as `/usr/share/vulkan/icd.d/lvp_icd.x86_64.json`, to render on the CPU anyway, for tests whose output must not depend on the GPU.
+- `VK_DRIVER_FILES` names the Vulkan drivers to load. On a host with a GPU, point it at lavapipe's manifest, such as `/usr/share/vulkan/icd.d/lvp_icd.x86_64.json`, and set `WGPU_BACKEND=vulkan` too, to render on the CPU anyway, for tests whose output must not depend on the GPU. The variable limits only the Vulkan loader, so without `WGPU_BACKEND` wgpu still finds the GPU through OpenGL and prefers it.
 
 ## Many devices at once
 
