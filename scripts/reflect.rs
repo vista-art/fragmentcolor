@@ -173,7 +173,7 @@ mod reflect {
                 "python" => Some(build == Python),
                 "default" => Some(build != Wasm),
                 v if v.starts_with("shaders") => Some(build != Wasm),
-                "winit" | "network" | "uniffi/cli" => Some(false),
+                "winit" | "network" | "uniffi-cli" => Some(false),
                 _ => None,
             },
             "target_arch" => match build {
