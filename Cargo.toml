@@ -216,10 +216,11 @@ objc2-app-kit = { version = "0.3", optional = true }
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = { version = "0.6" }
 
-# The Swift and Kotlin FFI. It builds on every target but wasm, and only the
-# `uniffi-cli` feature adds the bindgen CLI and cargo metadata.
+# The Swift and Kotlin FFI. It builds on every target but wasm. `macro-scaffolding`
+# turns the `uniffi::export` items into FFI functions and the metadata the bindgen reads,
+# and only the `uniffi-cli` feature adds the bindgen CLI and cargo metadata.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-uniffi = { version = "0.32", default-features = false }
+uniffi = { version = "0.33", default-features = false, features = ["macro-scaffolding"] }
 winit = { version = "0.30", features = ["serde"], optional = true }
 pollster = { version = "1", optional = true }
 
