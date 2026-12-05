@@ -2,7 +2,7 @@
 
 Returns the current contents of the target as a byte array in RGBA8 format.
 
-A [TextureTarget](https://fragmentcolor.org/api/targets/texturetarget) returns its pixels, or an error when the readback fails. A [WindowTarget](https://fragmentcolor.org/api/targets/windowtarget) always returns an error, because a frame on screen can't be read back.
+A [TextureTarget](https://fragmentcolor.org/api/targets/texturetarget) returns its pixels, or an error when the readback fails. On native the call blocks its thread until the GPU finishes the copy, for at most 10 seconds, as the TextureTarget page describes. A [WindowTarget](https://fragmentcolor.org/api/targets/windowtarget) always returns an error, because a frame on screen can't be read back.
 
 ## Example
 

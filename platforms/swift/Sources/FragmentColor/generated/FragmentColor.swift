@@ -3029,13 +3029,6 @@ public protocol RendererProtocol: AnyObject, Sendable {
     
     func readStorage(shader: Shader, binding: String) async throws  -> Data
     
-    /**
-     * Read back the mip-0 contents of a registered texture as tightly-packed
-     * bytes in the texture's native format. Uniffi exposes this as a Swift
-     * `async throws` / Kotlin `suspend fun` automatically. Foreign callers
-     * await this in a coroutine or `Task`. It runs `Renderer::read_texture`,
-     * whose GPU readback goes through `texture::read::copy_pixels`.
-     */
     func readTexture(textureId: UInt64) async throws  -> Data
     
     /**
@@ -3262,13 +3255,6 @@ open func readStorage(shader: Shader, binding: String)async throws  -> Data  {
         )
 }
     
-    /**
-     * Read back the mip-0 contents of a registered texture as tightly-packed
-     * bytes in the texture's native format. Uniffi exposes this as a Swift
-     * `async throws` / Kotlin `suspend fun` automatically. Foreign callers
-     * await this in a coroutine or `Task`. It runs `Renderer::read_texture`,
-     * whose GPU readback goes through `texture::read::copy_pixels`.
-     */
 open func readTexture(textureId: UInt64)async throws  -> Data  {
     return
         try  await uniffiRustCallAsync(
@@ -4182,13 +4168,6 @@ public protocol TextureProtocol: AnyObject, Sendable {
      */
     func aspect()  -> Float
     
-    /**
-     * Read back the mip-0 contents of this texture as tightly-packed bytes
-     * in the texture's native format. Uniffi exposes this as a Swift
-     * `suspend fun` / Kotlin `suspend fun` automatically. Foreign callers
-     * await this in a coroutine or `Task`; the underlying GPU readback is
-     * driven by the async `texture::read::read_pixels` path.
-     */
     func getImage() async throws  -> Data
     
     /**
@@ -4294,13 +4273,6 @@ open func aspect() -> Float  {
 })
 }
     
-    /**
-     * Read back the mip-0 contents of this texture as tightly-packed bytes
-     * in the texture's native format. Uniffi exposes this as a Swift
-     * `suspend fun` / Kotlin `suspend fun` automatically. Foreign callers
-     * await this in a coroutine or `Task`; the underlying GPU readback is
-     * driven by the async `texture::read::read_pixels` path.
-     */
 open func getImage()async throws  -> Data  {
     return
         try  await uniffiRustCallAsync(
@@ -4456,12 +4428,6 @@ public func FfiConverterTypeTexture_lower(_ value: Texture) -> UInt64 {
  */
 public protocol TextureTargetProtocol: AnyObject, Sendable {
     
-    /**
-     * Returns the current offscreen texture contents as a packed RGBA8
-     * byte array (row-major, top-left origin). Uniffi exposes this as a
-     * Swift / Kotlin `suspend fun`; the underlying readback runs through
-     * `TextureTarget::get_image` async.
-     */
     func getImage() async throws  -> Data
     
     /**
@@ -4548,12 +4514,6 @@ open class TextureTarget: TextureTargetProtocol, @unchecked Sendable {
     
 
     
-    /**
-     * Returns the current offscreen texture contents as a packed RGBA8
-     * byte array (row-major, top-left origin). Uniffi exposes this as a
-     * Swift / Kotlin `suspend fun`; the underlying readback runs through
-     * `TextureTarget::get_image` async.
-     */
 open func getImage()async throws  -> Data  {
     return
         try  await uniffiRustCallAsync(
@@ -8606,7 +8566,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_fragmentcolor_checksum_method_renderer_readstorage() != 56984) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_renderer_readtexture() != 22506) {
+    if (uniffi_fragmentcolor_checksum_method_renderer_readtexture() != 4086) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_fragmentcolor_checksum_method_renderer_render() != 15961) {
@@ -8945,7 +8905,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_fragmentcolor_checksum_method_unlitmaterial_shader() != 40243) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texturetarget_getimage() != 13515) {
+    if (uniffi_fragmentcolor_checksum_method_texturetarget_getimage() != 11204) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_fragmentcolor_checksum_method_texturetarget_resize() != 63666) {
@@ -8969,7 +8929,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_fragmentcolor_checksum_method_texture_aspect() != 39032) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_fragmentcolor_checksum_method_texture_getimage() != 58022) {
+    if (uniffi_fragmentcolor_checksum_method_texture_getimage() != 28392) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_fragmentcolor_checksum_method_texture_id() != 15416) {

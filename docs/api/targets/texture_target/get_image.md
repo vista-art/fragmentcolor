@@ -6,6 +6,8 @@ Rows run from top to bottom with no padding, so the pixel at `(x, y)` starts at 
 
 Python returns a NumPy array of shape `(height, width, 4)`, indexed `image[y, x]`. That is the layout `Renderer.create_texture` reads, so `renderer.create_texture(target.get_image())` uploads the same image.
 
+On the web `get_image` yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that. Python holds the GIL while it waits, so other Python threads wait too.
+
 A readback that fails or times out, or that needs a buffer past the device's largest, returns an error: a thrown `Error` named `FragmentColorError` in JavaScript, a `FragmentColorError` in Python and Swift, and a `FragmentColorException` in Kotlin.
 
 In JavaScript, `getImage` also throws the GPU error of a frame rendered before it. It waits for that frame to report first, so a call right after a failed `render` throws, as [`Renderer::render`](https://fragmentcolor.org/api/core/renderer#render) describes.
