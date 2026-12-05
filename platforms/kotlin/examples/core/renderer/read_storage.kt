@@ -21,3 +21,4 @@ pass.addShader(compute)
 renderer.render(pass, target)
 
 val bytes = renderer.readStorage(compute, "out")
+val second = renderer.readStorage(compute, "out.values[1]")

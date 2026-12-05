@@ -356,6 +356,11 @@ class Renderer:
         storage buffer into a pooled readback staging buffer, maps it, and returns
         the bytes.
 
+        `binding` names a storage root, or a field or an item of one, as a
+        [`Shader::set`](https://fragmentcolor.org/api/core/shader#set) key does,
+        such as `"out.values[1]"`. A field or an item copies only the 4-byte words
+        that hold it and returns only its own bytes.
+
         This is the only way to observe what a compute pass *wrote* into a storage
         binding. [`Shader::get`](https://fragmentcolor.org/api/core/shader) returns
         what was last set on the CPU side, so GPU writes don't show up through it.
@@ -378,14 +383,15 @@ class Renderer:
         awaiting, so callers don't have to spin their own poll loop. On Web the
         browser schedules the callback; the helper just awaits.
 
-        The result holds exactly as many bytes as the binding spans, also for a
-        root of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
+        The result holds exactly as many bytes as the key spans, also for a key
+        of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
         IEEE halves.
 
-        Returns `RendererError::StorageBindingNotFound` when the shader does not
-        declare a storage binding called `binding`, or when no render pass has yet
-        materialized the GPU-side buffer (storage buffers are allocated lazily on
-        first bind).
+        Returns `RendererError::StorageBindingNotFound` when the shader declares
+        no storage root of that name, when no render pass has bound the root yet
+        (storage buffers are created on first bind), or when the last render bound
+        it at another size. A field the root doesn't have, or an item past the
+        array's end, throws the `ShaderError` that `Shader::set` throws for it.
 
         In JavaScript, `readStorage` waits for the frames rendered before it to
         report their GPU errors and throws the first one, as
@@ -420,6 +426,7 @@ class Renderer:
         renderer.render(rpass, target)
 
         bytes = renderer.read_storage(compute, "out")
+        second = renderer.read_storage(compute, "out.values[1]")
         ```
         """
     def render(self, renderable: _Renderable, target: TextureTarget | WindowTarget) -> None:
@@ -799,9 +806,9 @@ class Shader:
         - A number fits an `f32`, `f16`, `i32`, or `u32` uniform. Integer uniforms take whole numbers in range. A float uniform rounds the number to its type, so an `f16` one keeps the nearest `f16`, and NaN, infinities and numbers past the type's range throw.
         - A vector takes exactly as many numbers as it has components. A `mat2x2`, `mat3x3`, or `mat4x4` takes 4, 9, or 16.
         - A `Texture` created by a `Renderer` binds to a texture uniform, a `texture_external` one included.
-        - Raw bytes replace a whole storage-buffer or push-constant root: a byte slice in Rust, a `Uint8Array` in JavaScript, `bytes` (or a `bytearray` or `memoryview`) in Python, `Data` in Swift, or a `ByteArray` in Kotlin. The byte count must equal the root's size, and any other length throws.
+        - Raw bytes fill any key with a fixed size, in the layout the GPU reads: a whole uniform, storage-buffer or push-constant root, or a field or an item of one. Pass a byte slice in Rust, a `Uint8Array` in JavaScript, `bytes` (or a `bytearray` or `memoryview`) in Python, `Data` in Swift, or a `ByteArray` in Kotlin. The byte count must equal the key's size, and any other length throws. The key keeps its declared type, so a later `set` or `get` with numbers works as before.
 
-        Setting a field or an item of a storage root uploads only its bytes at the next render that binds the root, so the rest of the root keeps what a compute pass wrote there. Several Renderers can draw one shader: each uploads only the sets it hasn't taken yet and keeps what its own passes wrote. Uploads cover whole 4-byte words, so setting one `f16` also writes the `f16` that shares its word, from the shader's copy. Raw bytes on the root upload all of it, and so does a render that creates the root's buffer.
+        Setting a field or an item of a storage root uploads only its bytes at the next render that binds the root, so the rest of the root keeps what a compute pass wrote there. Several Renderers can draw one shader: each uploads only the sets it hasn't taken yet and keeps what its own passes wrote. Uploads cover whole 4-byte words, so setting one `f16` also writes the `f16` that shares its word, from the shader's copy. Raw bytes on a field upload only that field, raw bytes on the root upload all of it, and so does a render that creates the root's buffer.
 
         Example:
 

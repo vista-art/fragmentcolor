@@ -22,3 +22,4 @@ pass.addShader(compute);
 renderer.render(pass, target);
 
 const bytes = await renderer.readStorage(compute, "out");
+const second = await renderer.readStorage(compute, "out.values[1]");

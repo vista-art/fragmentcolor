@@ -21,3 +21,4 @@ try pass.addShader(compute)
 try renderer.render(pass, target)
 
 let bytes = try await renderer.readStorage(compute, "out")
+let second = try await renderer.readStorage(compute, "out.values[1]")

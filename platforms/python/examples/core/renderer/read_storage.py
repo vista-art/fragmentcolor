@@ -21,3 +21,4 @@ rpass.add_shader(compute)
 renderer.render(rpass, target)
 
 bytes = renderer.read_storage(compute, "out")
+second = renderer.read_storage(compute, "out.values[1]")
