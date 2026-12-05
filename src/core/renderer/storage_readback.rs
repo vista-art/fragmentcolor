@@ -16,20 +16,26 @@ impl Renderer {
         binding: &str,
         start: Start,
     ) -> Result<Vec<u8>, RendererError> {
-        if !shader.object.has_storage(binding) {
-            return Err(RendererError::StorageBindingNotFound(binding.to_string()));
+        let missing = || RendererError::StorageBindingNotFound(binding.to_string());
+        let declared = shader.object.storage_span(binding).ok_or_else(missing)?;
+        if let Some(context) = self.context.read().as_ref() {
+            context.check_lost("read_storage")?;
         }
         let context = self.context(None).await?;
         #[cfg(wasm)]
         start.settle(&context).await?;
         #[cfg(not(wasm))]
         let _ = start;
+        // The buffer behind the root is another shader's when the last render bound it at another size.
         let (buffer, span) = context
             .storage_registry
             .get(binding)
+            .filter(|entry| entry.span == declared)
             .map(|entry| (entry.buffer.clone(), entry.span))
-            .ok_or_else(|| RendererError::StorageBindingNotFound(binding.to_string()))?;
-        read_buffer_bytes(&context, &buffer, span).await
+            .ok_or_else(missing)?;
+        let read = read_buffer_bytes(&context, &buffer, span).await;
+        context.check_lost("read_storage")?;
+        read
     }
 }
 
@@ -54,7 +60,7 @@ async fn read_buffer_bytes(
     let padded = pools::align_size(span);
     let staging = {
         let mut pool = context.readback_pool.write();
-        pool.get(&context.device, padded)
+        pool.take(&context.device, padded)
     };
 
     let mut encoder = context

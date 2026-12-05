@@ -626,3 +626,37 @@ fn halves_apart_reach_into_the_padding() {
         );
     });
 }
+
+// Story: two shaders declare one storage root at two sizes, and the last render bound
+// the wider one. Reading the narrow shader's root refuses, since the buffer behind
+// the name holds the wider shader's root, not the narrow one's.
+#[test]
+fn reading_a_root_bound_at_another_size_refuses() {
+    pollster::block_on(async move {
+        // Arrange
+        let renderer = Renderer::new();
+        let probe = renderer
+            .create_texture_target([8, 8])
+            .await
+            .expect("create_texture_target failed");
+        let narrow = Shader::new(SIMULATION).expect("narrow shader failed");
+        let wide = Shader::new(WIDER).expect("wide shader failed");
+        renderer
+            .render(&Pass::from_shader("narrow", &narrow), &probe)
+            .expect("narrow render failed");
+        renderer
+            .render(&Pass::from_shader("wide", &wide), &probe)
+            .expect("wide render failed");
+
+        // Act
+        let narrow_read = renderer.read_storage(&narrow, "ranged_sim").await;
+        let wide_read = renderer.read_storage(&wide, "ranged_sim").await;
+
+        // Assert
+        assert!(
+            matches!(narrow_read, Err(RendererError::StorageBindingNotFound(ref name)) if name == "ranged_sim"),
+            "got {narrow_read:?}"
+        );
+        assert_eq!(wide_read.expect("wide read").len(), 36);
+    });
+}

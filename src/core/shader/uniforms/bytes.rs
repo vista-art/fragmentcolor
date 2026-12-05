@@ -516,12 +516,6 @@ impl UniformStorage {
             .or_default()
             .record(buffer, token);
     }
-
-    /// True iff the shader's source declared a top-level storage binding
-    /// named `root` (i.e. there is a CPU-side blob for it).
-    pub(crate) fn has_storage(&self, root: &str) -> bool {
-        self.storage_blobs.contains_key(root)
-    }
 }
 
 /// Reserves `size` more bytes in `bytes` for the root `name`, refusing a size the process can't hold.

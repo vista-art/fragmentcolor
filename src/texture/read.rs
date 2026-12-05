@@ -56,7 +56,7 @@ fn prepare_readback(
 
     let buffer = {
         let mut pool = context.readback_pool.write();
-        pool.get(&context.device, output_size)
+        pool.take(&context.device, output_size)
     };
 
     let mut encoder = context
@@ -144,6 +144,14 @@ fn extract_pixels(plan: &ReadbackPlan) -> Result<Vec<u8>, TextureError> {
     Ok(pixels)
 }
 
+/// Refuses a readback on a device that was lost, naming why.
+fn check_device(context: &RenderContext) -> Result<(), TextureError> {
+    match context.lost.get() {
+        Some(detail) => Err(TextureError::Readback(detail.clone())),
+        None => Ok(()),
+    }
+}
+
 /// Read the mip-0 contents of `texture` as tightly-packed bytes in the texture's
 /// native format, once the frames rendered before the call have reported their GPU errors.
 pub(crate) async fn read_pixels(
@@ -168,14 +176,15 @@ pub(crate) async fn read_pixels_from(
 
 /// Copies the mip-0 contents of `texture` to the CPU, for a caller that settled the late errors.
 ///
-/// The map callback fires only from a device poll. On native `poll_map` polls the device
+/// A device poll or a queue submit fires the map callback. On native `poll_map` polls the device
 /// until it fires and returns `TextureError::Readback` after `MAP_LIMIT`, so the readback ends
-/// whether or not other code polls the device. On web, WebGPU schedules the callback itself,
+/// whether or not other code polls the device. A lost device returns `TextureError::Readback` with its cause. On web, WebGPU schedules the callback itself,
 /// while the WebGL2 backend only fires it from a poll, so `await_map_on_web` polls between turns.
 pub(crate) async fn copy_pixels(
     context: &RenderContext,
     texture: &TextureObject,
 ) -> Result<Vec<u8>, TextureError> {
+    check_device(context)?;
     let plan = prepare_readback(context, texture, "Texture readback encoder")?;
     let readback = PendingReadback::new(&context.readback_pool, plan.buffer.clone());
 
@@ -188,11 +197,14 @@ pub(crate) async fn copy_pixels(
     #[cfg(not(wasm))]
     {
         let mut receiver = receiver;
-        poll_map(&context.device, &mut receiver, MAP_LIMIT)?;
+        let mapped = poll_map(&context.device, &mut receiver, MAP_LIMIT);
+        check_device(context)?;
+        mapped?;
     }
 
     #[cfg(wasm)]
     if !await_map_on_web(context, receiver).await {
+        check_device(context)?;
         return Err(TextureError::Readback(
             "mapping did not complete before the timeout".into(),
         ));

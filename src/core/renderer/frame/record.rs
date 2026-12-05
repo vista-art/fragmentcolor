@@ -236,8 +236,6 @@ impl RenderContext {
             #[derive(Default)]
             struct BindGroupResources {
                 uniform_buffers: Vec<(u32, pools::BufferLocation)>,
-                // legacy storage-pool backed buffers (kept for compatibility in other paths)
-                storage_buffers: Vec<(u32, pools::BufferLocation)>,
                 // persistent storage buffers (buffer, span)
                 persistent_storage_buffers: Vec<(u32, wgpu::Buffer, u64)>,
                 // light set buffers, bound whole
@@ -362,17 +360,9 @@ impl RenderContext {
                 // Assemble entries borrowing from owned resources and buffer pool
                 let samplers = resources.sampler_sources.resolve(&self.device);
                 let buffer_pool = self.buffer_pool.read();
-                let storage_pool = self.storage_pool.read();
                 let mut entries: Vec<wgpu::BindGroupEntry> = Vec::new();
                 for (binding, loc) in resources.uniform_buffers.iter() {
                     let binding_ref = buffer_pool.get_binding(*loc);
-                    entries.push(wgpu::BindGroupEntry {
-                        binding: *binding,
-                        resource: wgpu::BindingResource::Buffer(binding_ref),
-                    });
-                }
-                for (binding, loc) in resources.storage_buffers.iter() {
-                    let binding_ref = storage_pool.get_binding(*loc);
                     entries.push(wgpu::BindGroupEntry {
                         binding: *binding,
                         resource: wgpu::BindingResource::Buffer(binding_ref),

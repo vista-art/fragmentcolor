@@ -7,6 +7,7 @@ use parking_lot::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod checks;
+mod compute_flush;
 mod error_scopes;
 mod render;
 

@@ -9,25 +9,16 @@ use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
 
-#[derive(Debug)]
-pub(crate) struct ReadbackEntry {
-    pub capacity: u64,
-    pub buffer: Arc<wgpu::Buffer>,
-}
-
-#[derive(Debug)]
-/// A small LRU pool for readback buffers keyed by capacity
+/// Mappable buffers for readbacks, reused by size, the least recently used dropped first.
 ///
-/// This pool is kept alive across async map window; cannot be trivially suballocated
-/// like UNIFORM slices due to MAP_READ semantics and row padding.
-///
-///  •  Purpose: Readback pixels (COPY_DST + MAP_READ) without re-allocating a fresh buffer each time
-///  •  LRU of whole buffers keyed by capacity; best-fit selection; Returns as Arc
-///  •  Usage: COPY_DST | MAP_READ; mapped for read after GPU completes.
+/// A buffer is lent to one readback at a time: `take` removes it from the pool,
+/// and only a readback that finishes gives it back, so two reads on two threads
+/// never map one buffer. Usage is `COPY_DST | MAP_READ`.
+#[derive(Debug)]
 pub(crate) struct ReadbackBufferPool {
     label: String,
     entry_limit: usize,
-    entries: VecDeque<ReadbackEntry>, // front = LRU, back = MRU
+    entries: VecDeque<Arc<wgpu::Buffer>>, // front = LRU, back = MRU
 }
 
 impl ReadbackBufferPool {
@@ -39,88 +30,66 @@ impl ReadbackBufferPool {
         }
     }
 
-    /// Get a buffer with at least `size` bytes of capacity.
-    /// Returns an Arc handle so callers can hold it without borrowing the pool.
-    pub fn get(&mut self, device: &wgpu::Device, size: u64) -> Arc<wgpu::Buffer> {
-        // Find the smallest buffer that fits to reduce waste
-        let mut best_index: Option<usize> = None;
-        let mut best_capacity: u64 = u64::MAX;
-        for (i, entry) in self.entries.iter().enumerate() {
-            if entry.capacity >= size && entry.capacity < best_capacity {
-                best_capacity = entry.capacity;
-                best_index = Some(i);
-            }
-        }
-
-        if let Some(idx) = best_index
-            // Move to MRU position and return
-            && let Some(entry) = self.entries.remove(idx)
-        {
-            let buffer = entry.buffer.clone();
-            self.entries.push_back(entry);
+    /// Takes the smallest pooled buffer that holds `size` bytes, or creates one of exactly `size`.
+    pub fn take(&mut self, device: &wgpu::Device, size: u64) -> Arc<wgpu::Buffer> {
+        let best = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, buffer)| buffer.size() >= size)
+            .min_by_key(|(_, buffer)| buffer.size())
+            .map(|(index, _)| index);
+        if let Some(buffer) = best.and_then(|index| self.entries.remove(index)) {
             return buffer;
         }
-
-        // No suitable entry; create a new buffer exactly sized to `size`
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        Arc::new(device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(&self.label),
             size,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
-        });
-        let arc = Arc::new(buffer);
-        self.entries.push_back(ReadbackEntry {
-            capacity: size,
-            buffer: arc.clone(),
-        });
-
-        // Evict LRU if over capacity
-        if self.entries.len() > self.entry_limit {
-            let _ = self.entries.pop_front();
-        }
-        arc
+        }))
     }
 
-    /// Remove `buffer` from the pool, so no later readback receives it.
-    pub fn discard(&mut self, buffer: &Arc<wgpu::Buffer>) {
-        self.entries
-            .retain(|entry| !Arc::ptr_eq(&entry.buffer, buffer));
+    /// Returns a buffer a finished readback unmapped, dropping the least recently used past the limit.
+    pub fn give_back(&mut self, buffer: Arc<wgpu::Buffer>) {
+        self.entries.push_back(buffer);
+        if self.entries.len() > self.entry_limit {
+            self.entries.pop_front();
+        }
     }
 }
 
 /// A pooled buffer with a read mapping in flight.
 ///
-/// Dropping it before [`PendingReadback::finish`] unmaps the buffer and removes it from the pool.
-/// A readback that timed out or failed leaves its mapping pending or mapped, and a later
-/// readback copying into that buffer would fail validation with `BufferStillMapped`.
+/// [`PendingReadback::finish`] gives the buffer back to the pool. Dropping it before that
+/// unmaps the buffer and lets it go, since a readback that timed out or failed leaves
+/// its mapping pending or mapped, and a later copy into it would fail with `BufferStillMapped`.
 pub(crate) struct PendingReadback<'pool> {
     pool: &'pool RwLock<ReadbackBufferPool>,
-    buffer: Arc<wgpu::Buffer>,
-    finished: bool,
+    buffer: Option<Arc<wgpu::Buffer>>,
 }
 
 impl<'pool> PendingReadback<'pool> {
     pub fn new(pool: &'pool RwLock<ReadbackBufferPool>, buffer: Arc<wgpu::Buffer>) -> Self {
         Self {
             pool,
-            buffer,
-            finished: false,
+            buffer: Some(buffer),
         }
     }
 
-    /// Keep the buffer pooled. Call it once the bytes are read and the buffer is unmapped.
+    /// Gives the buffer back to the pool. Call it once the bytes are read and the buffer is unmapped.
     pub fn finish(mut self) {
-        self.finished = true;
+        if let Some(buffer) = self.buffer.take() {
+            self.pool.write().give_back(buffer);
+        }
     }
 }
 
 impl Drop for PendingReadback<'_> {
     fn drop(&mut self) {
-        if self.finished {
-            return;
+        if let Some(buffer) = self.buffer.take() {
+            buffer.unmap();
         }
-        self.buffer.unmap();
-        self.pool.write().discard(&self.buffer);
     }
 }
 
@@ -145,44 +114,76 @@ pub(crate) enum MapError {
     #[error("map_async failed: {0}")]
     Failed(#[from] wgpu::BufferAsyncError),
     #[error("the map callback was dropped")]
-    Dropped,
+    Dropped(#[from] futures::channel::oneshot::Canceled),
     #[error("device poll failed: {0}")]
     Poll(#[from] wgpu::PollError),
 }
 
 /// Polls `device` until `receiver` holds the map result, for at most `limit`.
 ///
-/// The map callback fires only from a device poll, and nothing else may poll this device.
-/// So every turn of the wait polls it, for at most `POLL_STEP`, and a map
-/// that never lands returns `MapError::Timeout` instead of blocking forever.
+/// Any device poll or queue submit can fire the map callback, this one or another thread's.
+/// Each turn polls for at most `POLL_STEP` and checks the result right after it,
+/// so a map that never lands returns `MapError::Timeout` instead of blocking forever.
 #[cfg(not(wasm))]
 pub(crate) fn poll_map(
     device: &wgpu::Device,
     receiver: &mut MapReceiver,
     limit: Duration,
 ) -> Result<(), MapError> {
+    wait_for_map(
+        receiver,
+        limit,
+        |step| device.poll(wait_up_to(step)),
+        thread::sleep,
+    )
+}
+
+/// A blocking poll that drains every submission made so far, for at most `step`.
+#[cfg(not(wasm))]
+fn wait_up_to(step: Duration) -> wgpu::PollType {
+    wgpu::PollType::Wait {
+        submission_index: None,
+        timeout: Some(step),
+    }
+}
+
+/// The map wait behind [`poll_map`], with the device poll and the pause as arguments.
+#[cfg(not(wasm))]
+fn wait_for_map(
+    receiver: &mut MapReceiver,
+    limit: Duration,
+    mut poll: impl FnMut(Duration) -> Result<wgpu::PollStatus, wgpu::PollError>,
+    mut sleep: impl FnMut(Duration),
+) -> Result<(), MapError> {
     let deadline = Instant::now() + limit;
     loop {
-        match receiver.try_recv() {
-            Ok(Some(result)) => return Ok(result?),
-            Ok(None) => {}
-            Err(_) => return Err(MapError::Dropped),
+        if let Some(result) = take_result(receiver)? {
+            return Ok(result?);
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(MapError::Timeout(limit));
         }
-        let wait = wgpu::PollType::Wait {
-            submission_index: None,
-            timeout: Some(left.min(POLL_STEP)),
-        };
-        match device.poll(wait) {
-            // Nothing is in flight, so the map waits on no submission: check again shortly.
-            Ok(wgpu::PollStatus::QueueEmpty) => thread::sleep(left.min(Duration::from_millis(1))),
+        let status = poll(left.min(POLL_STEP));
+        if let Some(result) = take_result(receiver)? {
+            return Ok(result?);
+        }
+        match status {
+            // Every submission finished and fired its maps, yet this one is missing:
+            // another thread's submit is still delivering it, or no map is coming.
+            Ok(wgpu::PollStatus::QueueEmpty) => sleep(left.min(Duration::from_millis(1))),
             Ok(_) | Err(wgpu::PollError::Timeout) => {}
             Err(error) => return Err(error.into()),
         }
     }
+}
+
+/// The map result once the callback has sent it, or `None` while it is pending.
+#[cfg(not(wasm))]
+fn take_result(
+    receiver: &mut MapReceiver,
+) -> Result<Option<Result<(), wgpu::BufferAsyncError>>, MapError> {
+    Ok(receiver.try_recv()?)
 }
 
 #[cfg(test)]
@@ -204,24 +205,38 @@ mod tests {
         device
     }
 
+    // Story: a returned buffer goes to the next readback it fits best.
     #[test]
     fn pool_reuses_and_best_fits() {
         pollster::block_on(async move {
             let device = device().await;
             let mut pool = ReadbackBufferPool::new("Test Readback Pool", 8);
+            let small = pool.take(&device, 1024);
+            let large = pool.take(&device, 1536);
+            assert!(!Arc::ptr_eq(&small, &large));
+            pool.give_back(small.clone());
+            pool.give_back(large.clone());
 
-            // Request 1024 bytes, then 1536 should pick a new or larger buffer
-            let b1 = pool.get(&device, 1024);
-            let b2 = pool.get(&device, 1536);
-            assert!(!Arc::ptr_eq(&b1, &b2));
+            let fits_large = pool.take(&device, 1100);
+            let fits_small = pool.take(&device, 900);
 
-            // Request 1100 should best-fit to b2 (1536) rather than creating new
-            let b3 = pool.get(&device, 1100);
-            assert!(Arc::ptr_eq(&b2, &b3));
+            assert!(Arc::ptr_eq(&large, &fits_large));
+            assert!(Arc::ptr_eq(&small, &fits_small));
+        });
+    }
 
-            // Request 900 should best-fit to b1 (1024)
-            let b4 = pool.get(&device, 900);
-            assert!(Arc::ptr_eq(&b1, &b4));
+    // Story: a buffer lent to one readback goes to no other until it comes back,
+    // so readbacks on two threads never map the same buffer.
+    #[test]
+    fn lent_buffer_goes_to_one_readback() {
+        pollster::block_on(async move {
+            let device = device().await;
+            let mut pool = ReadbackBufferPool::new("Test Readback Pool", 8);
+
+            let first = pool.take(&device, 1024);
+            let second = pool.take(&device, 1024);
+
+            assert!(!Arc::ptr_eq(&first, &second));
         });
     }
 
@@ -232,11 +247,11 @@ mod tests {
             let device = device().await;
             let pool = RwLock::new(ReadbackBufferPool::new("Test Readback Pool", 8));
 
-            let buffer = pool.write().get(&device, 1024);
+            let buffer = pool.write().take(&device, 1024);
             buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
             drop(PendingReadback::new(&pool, buffer.clone()));
 
-            let fresh = pool.write().get(&device, 1024);
+            let fresh = pool.write().take(&device, 1024);
             assert!(!Arc::ptr_eq(&buffer, &fresh));
 
             // The pending map was cancelled, so the buffer maps again.
@@ -325,6 +340,54 @@ mod tests {
         );
     }
 
+    // Story: a map that lands during a poll returns at once,
+    // even when that poll also reports an empty queue.
+    #[test]
+    fn landed_map_returns_without_a_pause() {
+        // Arrange
+        let (sender, mut receiver) = futures::channel::oneshot::channel();
+        let mut sender = Some(sender);
+        let poll = move |_step| {
+            if let Some(sender) = sender.take() {
+                let _ = sender.send(Ok(()));
+            }
+            Ok(wgpu::PollStatus::QueueEmpty)
+        };
+        let mut pauses = 0;
+
+        // Act
+        let result = super::wait_for_map(&mut receiver, super::MAP_LIMIT, poll, |_| pauses += 1);
+
+        // Assert
+        assert!(result.is_ok(), "got {result:?}");
+        assert_eq!(pauses, 0);
+    }
+
+    // Story: an empty queue with no map in sight pauses between polls
+    // instead of spinning, and still ends at the limit.
+    #[test]
+    fn missing_map_pauses_until_its_limit() {
+        // Arrange
+        let (_sender, mut receiver) = futures::channel::oneshot::channel();
+        let limit = std::time::Duration::from_millis(20);
+        let poll = |_step| Ok(wgpu::PollStatus::QueueEmpty);
+        let mut pauses = 0;
+        let pause = |step| {
+            pauses += 1;
+            std::thread::sleep(step);
+        };
+
+        // Act
+        let result = super::wait_for_map(&mut receiver, limit, poll, pause);
+
+        // Assert
+        assert!(
+            matches!(result, Err(super::MapError::Timeout(waited)) if waited == limit),
+            "got {result:?}"
+        );
+        assert!(pauses > 0);
+    }
+
     // Story: a finished readback keeps its buffer for the next one.
     #[test]
     fn finished_readback_stays_in_the_pool() {
@@ -332,37 +395,31 @@ mod tests {
             let device = device().await;
             let pool = RwLock::new(ReadbackBufferPool::new("Test Readback Pool", 8));
 
-            let buffer = pool.write().get(&device, 1024);
+            let buffer = pool.write().take(&device, 1024);
             PendingReadback::new(&pool, buffer.clone()).finish();
 
-            let again = pool.write().get(&device, 1024);
+            let again = pool.write().take(&device, 1024);
             assert!(Arc::ptr_eq(&buffer, &again));
         });
     }
 
+    // Story: past its limit the pool drops the buffer returned longest ago.
     #[test]
     fn pool_evicts_lru() {
         pollster::block_on(async move {
             let device = device().await;
-            // Small limit to force eviction
             let mut pool = ReadbackBufferPool::new("Test Readback Pool", 2);
+            let oldest = pool.take(&device, 512);
+            let middle = pool.take(&device, 1024);
+            let newest = pool.take(&device, 2048);
 
-            let b1 = pool.get(&device, 512);
-            let b2 = pool.get(&device, 1024);
-            // Access b1 to make it MRU, b2 becomes LRU
-            let _ = pool.get(&device, 256); // best fits to b1
+            pool.give_back(oldest.clone());
+            pool.give_back(middle.clone());
+            pool.give_back(newest.clone());
 
-            // Insert third; should evict b2 (old LRU)
-            let b3 = pool.get(&device, 2048);
-            assert!(!Arc::ptr_eq(&b2, &b3));
-
-            // Now a request that best-fits 1024 should not find b2 and will allocate or reuse b3
-            let b4 = pool.get(&device, 1024);
-            // Either equals b3 (if capacity fits best) or a new allocation; must not be b2
-            assert!(!Arc::ptr_eq(&b4, &b2));
-
-            // Silence warnings
-            let _ = b1;
+            let fits_oldest = pool.take(&device, 256);
+            assert!(Arc::ptr_eq(&middle, &fits_oldest));
+            assert!(!Arc::ptr_eq(&oldest, &fits_oldest));
         });
     }
 }

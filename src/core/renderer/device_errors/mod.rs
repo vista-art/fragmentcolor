@@ -93,7 +93,7 @@ impl RenderContext {
         #[cfg(not(wasm))]
         {
             let _ = on_error;
-            let caught = futures::executor::block_on(caught);
+            let caught = pollster::block_on(caught);
             let (result, origin) = scopes::resolve(label, result, origin, caught);
             origin.record();
             result
