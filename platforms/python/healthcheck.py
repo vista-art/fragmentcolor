@@ -106,7 +106,9 @@ def check_shader_set_values():
     assert list(shader.get("offset")) == [5.0, 6.0]
     rejects("3.5 for a u32", "count", 3.5)
     rejects("-1 for a u32", "count", -1)
-    rejects("bytes for a vec2", "offset", bytes(8))
+    rejects("6 bytes for a vec2", "offset", bytes(6))
+    shader.set("offset", np.array([7, 8], dtype=np.float32).tobytes())
+    assert list(shader.get("offset")) == [7.0, 8.0]
 
     blob = bytes(range(32))
     shader.set("particles", blob)

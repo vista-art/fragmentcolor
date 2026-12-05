@@ -828,6 +828,12 @@ final class Healthcheck: ExampleCase {
             } catch is FragmentColorError {}
         }
         try assertEqual(shader.get("offset") as? [Float], [5, 6], "vec2 kept after rejected sets")
+        do {
+            try shader.set("offset", Data(count: 6))
+            throw HealthcheckError.assertion("set(\"offset\", 6 bytes) should throw")
+        } catch is FragmentColorError {}
+        try shader.set("offset", [Float(7), Float(8)].withUnsafeBytes { Data($0) })
+        try assertEqual(shader.get("offset") as? [Float], [7, 8], "vec2<f32> from its bytes")
 
         let blob = Data((0..<32).map { UInt8($0) })
         try shader.set("particles", blob)
