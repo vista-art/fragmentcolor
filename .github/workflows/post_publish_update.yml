@@ -155,11 +155,13 @@ jobs:
           pnpm --dir docs/website test
           pnpm --dir docs/website build
 
+      # A pull request this token opens starts no workflow, so its checks would
+      # show as failed with no jobs. `[skip ci]` marks them skipped instead.
       - name: Create pull request
         id: pr
         uses: peter-evans/create-pull-request@v6
         with:
-          commit-message: "chore: bump consumers to v${{ steps.vars.outputs.version }}"
+          commit-message: "chore: bump consumers to v${{ steps.vars.outputs.version }} [skip ci]"
           title: "chore: bump consumers to v${{ steps.vars.outputs.version }}"
           body: |
             Bump FragmentColor consumers to v${{ steps.vars.outputs.version }}.
