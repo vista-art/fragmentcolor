@@ -75,7 +75,7 @@ struct MyUniform {
 @group(0) @binding(0) var<uniform> u: MyUniform;
 ```
 
-FragmentColor handles std140-style 16-byte alignment for you, and large uniform blobs are pooled internally. There is nothing to configure.
+FragmentColor handles std140-style 16-byte alignment for you. There is nothing to configure.
 
 ## Textures and Samplers
 
@@ -164,7 +164,11 @@ struct Buf { a: vec4<f32> };
 @group(0) @binding(0) var<storage, read> ssbo: Buf;
 ```
 
-Read-only buffers bind with `read-only` storage access; `read_write` allows writes where the device supports it. Each binding is visible to the stages whose entry points use it, so a fragment entry point can write a storage buffer or texture on a device with writable fragment storage. CPU-side updates use the same `shader.set("path", value)` API as uniforms, with array indexing (e.g. `buf.items[2].v`). Buffer byte spans are computed from the WGSL shape (arrays and structs honor stride and alignment automatically) and large buffers are pooled internally.
+Read-only buffers bind with `read-only` storage access; `read_write` allows writes where the device supports it. Each binding is visible to the stages whose entry points use it, so a fragment entry point can write a storage buffer or texture on a device with writable fragment storage. CPU-side updates use the same `shader.set("path", value)` API as uniforms, with array indexing (e.g. `buf.items[2].v`). Buffer byte spans are computed from the WGSL shape (arrays and structs honor stride and alignment automatically).
+
+A `Renderer` keeps one GPU buffer for each storage root name, which every shader that declares the root shares. A compute pass that writes `particles` and a render pass that reads `particles` therefore see the same data with no copy. Two simulations that run side by side need roots of different names, such as `fluid` and `smoke`, or they write over each other's state. A shader that declares the root at another size replaces its buffer, which drops what earlier passes wrote there, and FragmentColor logs a warning once for each root and size. `Renderer::read_storage` then refuses the shader whose size the buffer no longer holds, since its bytes are gone.
+
+A `set` on a field or an item uploads only its bytes at the next render that binds the root, so a compute pass keeps the rest. The [`set`](https://fragmentcolor.org/api/core/shader#set) page lists when the whole root goes up.
 
 ## Explicit layouts
 
