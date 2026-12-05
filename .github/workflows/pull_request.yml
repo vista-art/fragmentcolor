@@ -143,6 +143,38 @@ jobs:
     if: needs.changes.outputs.core == 'true'
     uses: ./.github/workflows/dependency_notices.yml
 
+  # A dependent on the oldest Rust that Cargo.toml's rust-version names resolves
+  # its own lock, with each dependency at the newest version that Rust builds.
+  # This job resolves that lock and checks the library builds with it.
+  msrv:
+    timeout-minutes: 30
+    name: Minimum Rust version
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Read the minimum Rust version
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+
+      - name: Resolve a lock for the minimum Rust version
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+        run: cargo +${{ steps.msrv.outputs.version }} generate-lockfile
+
+      - name: Check the library
+        env:
+          FC_DOCS: "0"
+        run: cargo +${{ steps.msrv.outputs.version }} check --lib --features winit
+
   test_web_bindings:
     timeout-minutes: 20
     name: Test Web bindings

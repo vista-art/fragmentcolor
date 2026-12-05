@@ -6,3 +6,9 @@
 # depends on FragmentColor by git or by path never runs it. Set FC_DOCS=0 to skip it here.
 [env]
 FC_DOCS = "1"
+
+# Cargo.toml's rust-version is the oldest Rust a dependent builds with. This
+# repository's lock still takes the newest versions, and CI resolves a lock for
+# that Rust with `fallback` in the MSRV job.
+[resolver]
+incompatible-rust-versions = "allow"

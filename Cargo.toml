@@ -10,6 +10,9 @@ license = "MIT AND Apache-2.0"
 keywords = ["graphics", "rendering", "wgpu", "cross-platform", "art"]
 categories = ["rendering", "rendering::engine", "parsing"]
 edition = "2024"
+# The oldest Rust a dependent builds this crate with. CI resolves a lock for it
+# and builds the library, and clippy flags a std call newer than it.
+rust-version = "1.88"
 # The published crate carries what a build reads: the sources, build.rs and its
 # scripts, the docs/api pages `#[lsp_doc]` embeds, the guides `src/guides.rs`
 # includes, the registry shaders the embedded lookup reads, and the uniffi.toml
