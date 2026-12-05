@@ -130,6 +130,33 @@ jobs:
       - name: Build example app_healthcheck
         run: cargo build -p fce --example app_healthcheck
 
+  # Some render paths compile only for macOS and iOS, such as the wait after a compute
+  # pass whose texture atomics a later pass reads. The runner's virtual GPU runs them
+  # on Metal. The doctests run on Linux alone, since they take no Apple path.
+  test_macos:
+    timeout-minutes: 40
+    name: Tests (macOS, Metal)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: "recursive"
+          lfs: true
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache: false
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test -p fragmentcolor --lib --tests
+
   # iOS + Android bindings live in dedicated workflow files:
   #   - .github/workflows/healthcheck_ios.yml     (runs on macos-15 with Xcode)
   #   - .github/workflows/healthcheck_android.yml (runs on ubuntu-latest with KVM)
