@@ -10,11 +10,21 @@ permissions:
   id-token: write
 
 jobs:
+  notices:
+    uses: ./.github/workflows/dependency_notices.yml
+
   publish-npm:
+    needs: notices
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      # build_web packs DEPENDENCY_NOTICES.md into the package and lists it in package.json.
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v7
+        with:
+          name: dependency-notices
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable

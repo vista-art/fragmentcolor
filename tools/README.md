@@ -27,6 +27,7 @@ dispatcher at the root, which lists everything when called without arguments:
 | `capture` | Captures tutorial figures and playground thumbnails as WebP, and records the README's playground animations |
 | `example` | Interactive picker for the Rust examples |
 | `bump_version` | Bumps the crate version across every manifest and badge |
+| `notices` | Writes `DEPENDENCY_NOTICES.md` with cargo-about, the license of every Rust crate the binary packages link |
 
 `js/` holds the Node helpers behind `sync_js` and the docs dependency gate.
 `shell/` holds the bash functions the tools source, such as `stop_tree`.

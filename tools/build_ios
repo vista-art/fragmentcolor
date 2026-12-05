@@ -7,6 +7,7 @@
 #
 # Produces:
 #   build/ios/FragmentColorFFI.xcframework         (iOS-only — for release publishing)
+#   build/ios/*.md                                 (the license and notices the release zip carries)
 #   build/ios-macos/FragmentColorFFI.xcframework   (iOS + optional macOS slice — for local dev)
 #   platforms/swift/Sources/FragmentColor/generated/*.swift (wrapper)
 #
@@ -221,6 +222,15 @@ xcodebuild -create-xcframework \
   -framework "$BUILD_DIR/aarch64-apple-ios/release/$FFI_NAME.framework" \
   -framework "$BUILD_DIR/aarch64-apple-ios-sim/release/$FFI_NAME.framework" \
   -output "$BUILD_DIR/ios/$FFI_NAME.xcframework"
+
+# The release zip holds these beside the xcframework. SwiftPM looks only for
+# the xcframework folder in it. The dependency notices join once `./fc notices`
+# or CI has written them.
+echo "==> Copying the license and notices next to the iOS xcframework"
+cp LICENSE.md THIRD_PARTY_NOTICES.md "$BUILD_DIR/ios/"
+if [[ -f DEPENDENCY_NOTICES.md ]]; then
+  cp DEPENDENCY_NOTICES.md "$BUILD_DIR/ios/"
+fi
 
 echo "==> Bundling dev xcframework (build/ios-macos)"
 rm -rf "$BUILD_DIR/ios-macos"

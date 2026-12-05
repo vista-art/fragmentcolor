@@ -6,6 +6,7 @@
 //! that a header names has a `##` heading in THIRD_PARTY_NOTICES.md, and a shader
 //! that holds a known outside constant names that constant's holder.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -93,6 +94,28 @@ fn read_headings() -> Vec<String> {
         .collect()
 }
 
+/// The quoted strings of the TOML array `key` opens, with comments left out.
+fn read_list(file: &str, key: &str) -> BTreeSet<String> {
+    let text = fs::read_to_string(root().join(file)).expect("the TOML file reads");
+    let mut list = BTreeSet::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        if !inside {
+            inside = line.starts_with(key) && line.contains('[');
+            if !inside {
+                continue;
+            }
+        }
+        list.extend(line.split('"').skip(1).step_by(2).map(str::to_string));
+        if line.contains(']') {
+            break;
+        }
+    }
+    assert!(!list.is_empty(), "{file} has no `{key}` list");
+    list
+}
+
 // Story: every registry shader states its license on line 1, FragmentColor's own included,
 // since the crate compiles them into every native build and the website serves each one alone.
 #[test]
@@ -164,5 +187,18 @@ fn known_constants_carry_their_holder() {
         missing.is_empty(),
         "these shaders hold an outside author's constants with no \
          `// Copyright (c) <year> <holder>. <work>: <url>` header line: {missing:#?}"
+    );
+}
+
+// Story: cargo-about accepts the licenses cargo-deny allows, so a dependency that passes
+// the license check on a PR also gets its notice into the binary packages.
+#[test]
+fn dependency_notices_accept_what_deny_allows() {
+    let accepted = read_list("about.toml", "accepted");
+    let allowed = read_list("deny.toml", "allow");
+
+    assert_eq!(
+        accepted, allowed,
+        "about.toml `accepted` and deny.toml `allow` differ"
     );
 }

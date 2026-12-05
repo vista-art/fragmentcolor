@@ -1,0 +1,43 @@
+name: Dependency notices
+
+# Writes DEPENDENCY_NOTICES.md with cargo-about (`./fc notices`) and uploads it
+# as the `dependency-notices` artifact of the calling run. The workflows that
+# build the Python wheels, the Android AAR, the npm package and the iOS
+# xcframework zip download it into the repository root before they build,
+# and the build tools pack it. The pull request workflow calls this one too,
+# so a dependency whose license cargo-about can't read fails a PR, not a release.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  notices:
+    name: Write the dependency notices
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-about
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+
+      - name: Write DEPENDENCY_NOTICES.md
+        run: |
+          chmod +x ./tools/notices
+          ./tools/notices
+
+      - name: Upload the notices
+        uses: actions/upload-artifact@v6
+        with:
+          name: dependency-notices
+          path: DEPENDENCY_NOTICES.md
+          if-no-files-found: error

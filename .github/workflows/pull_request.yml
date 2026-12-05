@@ -38,6 +38,7 @@ jobs:
               - "**/*.toml"
               - "*.toml"
               - "**/*.sh"
+              - "about.hbs"
               - "tools/**"
               - ".github/**/*"
             web:
@@ -132,6 +133,15 @@ jobs:
   # iOS + Android bindings live in dedicated workflow files:
   #   - .github/workflows/healthcheck_ios.yml     (runs on macos-15 with Xcode)
   #   - .github/workflows/healthcheck_android.yml (runs on ubuntu-latest with KVM)
+
+  # The release workflows write the same file before they build each binary
+  # package. Writing it here shows on the PR when a new dependency's license
+  # needs a clarification in about.toml.
+  dependency_notices:
+    name: Dependency notices
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    uses: ./.github/workflows/dependency_notices.yml
 
   test_web_bindings:
     timeout-minutes: 20

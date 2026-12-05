@@ -34,7 +34,14 @@ permissions:
   contents: read
 
 jobs:
+  # This job and the download steps that read its file are not maturin's either:
+  # keep them when regenerating this file. Each wheel carries DEPENDENCY_NOTICES.md,
+  # which pyproject.toml's license-files names.
+  notices:
+    uses: ./.github/workflows/dependency_notices.yml
+
   linux:
+    needs: notices
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -53,6 +60,10 @@ jobs:
             target: ppc64le
     steps:
       - uses: actions/checkout@v6
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v7
+        with:
+          name: dependency-notices
       - uses: actions/setup-python@v6
         with:
           python-version: 3.9
@@ -77,6 +88,7 @@ jobs:
           path: dist
 
   musllinux:
+    needs: notices
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -91,6 +103,10 @@ jobs:
             target: armv7
     steps:
       - uses: actions/checkout@v6
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v7
+        with:
+          name: dependency-notices
       - uses: actions/setup-python@v6
         with:
           python-version: 3.9
@@ -115,6 +131,7 @@ jobs:
           path: dist
 
   windows:
+    needs: notices
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -130,6 +147,10 @@ jobs:
             python_arch: arm64
     steps:
       - uses: actions/checkout@v6
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v7
+        with:
+          name: dependency-notices
       - uses: actions/setup-python@v6
         with:
           python-version: 3.13
@@ -157,6 +178,7 @@ jobs:
           path: dist
 
   macos:
+    needs: notices
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -167,6 +189,10 @@ jobs:
             target: aarch64
     steps:
       - uses: actions/checkout@v6
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v7
+        with:
+          name: dependency-notices
       - uses: actions/setup-python@v6
         with:
           python-version: 3.9
@@ -192,9 +218,14 @@ jobs:
           path: dist
 
   sdist:
+    needs: notices
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v7
+        with:
+          name: dependency-notices
       - name: Build sdist
         uses: PyO3/maturin-action@v1
         with:

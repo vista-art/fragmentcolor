@@ -1,0 +1,56 @@
+# cargo-about writes DEPENDENCY_NOTICES.md from this file and about.hbs.
+# `./fc notices` runs it, and CI runs it before it builds each binary package.
+
+# The licenses deny.toml allows, with MIT first, so a crate under
+# "MIT OR Apache-2.0" contributes its short MIT notice.
+# tests/notices.rs checks that both files hold the same set.
+accepted = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "CC0-1.0",
+    "MPL-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+]
+
+# Every target a release package builds for: the Python wheels, the Android AAR,
+# the iOS xcframework and the npm wasm package. One file covers them all,
+# so a package for one platform carries notices for some crates it doesn't link.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "i686-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "armv7-unknown-linux-gnueabihf",
+    "s390x-unknown-linux-gnu",
+    "powerpc64le-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "i686-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "armv7-unknown-linux-musleabihf",
+    "x86_64-pc-windows-msvc",
+    "i686-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "x86_64-linux-android",
+    "i686-linux-android",
+    "wasm32-unknown-unknown",
+]
+
+# Build scripts and tests never reach a package.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Clarifications cargo-about ships for crates whose license files confuse it:
+# core-foundation and core-graphics on Apple, rustix and linux-raw-sys on Linux.
+workarounds = ["cocoa", "rustix"]

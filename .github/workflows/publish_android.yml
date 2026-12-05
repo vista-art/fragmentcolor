@@ -17,13 +17,23 @@ permissions:
   contents: write
 
 jobs:
+  notices:
+    uses: ./.github/workflows/dependency_notices.yml
+
   build-and-upload:
+    needs: notices
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
           submodules: "recursive"
+
+      # build_android copies DEPENDENCY_NOTICES.md into the AAR, next to the license.
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v7
+        with:
+          name: dependency-notices
 
       - name: Determine version
         id: vars
