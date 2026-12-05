@@ -25,8 +25,8 @@
 
 import PackageDescription
 
-let fragmentcolorVersion = "0.12.8"
-let fragmentcolorChecksum = "16d5fc3821d8c91f2062f4e74eb7c75a20bcd7b25c4d7cf55324a4b1418b1d27"
+let fragmentcolorVersion = "0.12.9"
+let fragmentcolorChecksum = "1c554a74d15288cffb656ff9222193b3e6d096c7be374d232ad7245b15446acb"
 
 let package = Package(
     name: "FragmentColor",
