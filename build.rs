@@ -67,13 +67,6 @@ fn set_build_env(checkout: bool) {
     .unwrap_or_else(|| "unknown".to_string());
     println!("cargo::rustc-env=FC_GIT_HASH={}", git_hash);
 
-    // Build timestamp (unix epoch seconds)
-    let build_time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs().to_string())
-        .unwrap_or_else(|_| "0".to_string());
-    println!("cargo::rustc-env=FC_BUILD_TIME={}", build_time);
-
     // Rerun when HEAD changes
     if checkout {
         println!("cargo::rerun-if-changed=.git/HEAD");
