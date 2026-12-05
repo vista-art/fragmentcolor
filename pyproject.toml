@@ -35,7 +35,7 @@ classifiers = [
 dependencies = ["rendercanvas", "gltf", "numpy>=1.16"]
 
 [project.optional-dependencies]
-test = ["pytest < 5.0.0", "pytest-cov[all]"]
+test = ["pytest>=9.2", "pytest-cov>=7.1"]
 
 [project.urls]
 homepage = "https://fragmentcolor.org"
