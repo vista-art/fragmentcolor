@@ -746,7 +746,7 @@ mod reflect {
                         self_ty: (*imp.self_ty).clone(),
                         self_root,
                         is_trait_impl: imp.trait_.is_some(),
-                        trait_path: imp.trait_.as_ref().map(|(_, path, _)| path.clone()),
+                        trait_path: imp.trait_.as_ref().map(|(path, _)| path.clone()),
                         generics: imp.generics.clone(),
                         attrs: imp.attrs.clone(),
                         cfg: impl_cfg,

@@ -1157,7 +1157,7 @@ dependencies = [
  "quote",
  "raw-window-handle",
  "sha2",
- "syn 2.0.119",
+ "syn 3.0.10",
  "tempfile",
  "thiserror 2.0.21",
  "uniffi",

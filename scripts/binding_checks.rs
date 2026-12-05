@@ -691,7 +691,7 @@ mod binding_checks {
                     record_export(file, &f.sig, f.block.to_token_stream(), exports);
                 }
                 Item::Impl(imp) => {
-                    let into_js = imp.trait_.as_ref().is_some_and(|(_, path, _)| {
+                    let into_js = imp.trait_.as_ref().is_some_and(|(path, _)| {
                         path.segments.last().is_some_and(|s| s.ident == "From")
                     }) && read_ident(&imp.self_ty).as_deref() == Some("JsValue");
                     if into_js {
@@ -745,7 +745,7 @@ mod binding_checks {
     }
 
     fn read_source(imp: &syn::ItemImpl) -> Option<&Type> {
-        let (_, path, _) = imp.trait_.as_ref()?;
+        let (path, _) = imp.trait_.as_ref()?;
         let syn::PathArguments::AngleBracketed(args) = &path.segments.last()?.arguments else {
             return None;
         };
