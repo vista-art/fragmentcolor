@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // encode/morton2d — interleave bits of (x, y) into a single u32 (Z-order curve).
 fn _spread_bits_2d(x: u32) -> u32 {
   var v = x & 0x0000FFFFu;

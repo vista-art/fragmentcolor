@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // gradient/jet — classic MATLAB jet (not perceptually uniform; use Turbo instead).
 fn jet(t: f32) -> vec3<f32> {
   let x = clamp(t, 0.0, 1.0);

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Inigo Quilez. Ray-surface intersectors: https://iquilezles.org/articles/intersectors/
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // intersect/ray_capsule — ray vs capsule between endpoints pa, pb with radius r.
 // Returns nearest positive t or -1 on miss.
 fn ray_capsule(ro: vec3<f32>, rd: vec3<f32>, pa: vec3<f32>, pb: vec3<f32>, r: f32) -> f32 {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // pattern/brick — staggered brick grid (running-bond). 1 inside brick body, 0 on mortar lines.
 fn brick(uv: vec2<f32>, cells: vec2<f32>, mortar: f32, fw: f32) -> f32 {
   var p = uv * cells;

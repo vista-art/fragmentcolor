@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // intersect/ray_triangle — Möller-Trumbore. Returns vec4(t, u, v, 1) on hit, (-1,-1,-1,-1) on miss.
 fn ray_triangle(ro: vec3<f32>, rd: vec3<f32>, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec4<f32> {
   let e1 = b - a;

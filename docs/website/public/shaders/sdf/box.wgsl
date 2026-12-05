@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sdf/box — signed distance to an axis-aligned box with half-extents `b`.
 fn box(p: vec3<f32>, b: vec3<f32>) -> f32 {
   let q = abs(p) - b;

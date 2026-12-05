@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // easing/out_back — overshoot past end then settle.
 fn out_back(t: f32) -> f32 {
   let c1 = 1.70158;

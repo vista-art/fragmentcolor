@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // hsl_to_rgb — H, S, L in [0, 1] → linear-space RGB in [0, 1].
 fn hsl_to_rgb(hsl: vec3<f32>) -> vec3<f32> {
   let h = hsl.x; let s = hsl.y; let l = hsl.z;

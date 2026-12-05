@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // lighting/oren_nayar — rough-surface diffuse; reduces retroreflective bleed.
 fn oren_nayar(n: vec3<f32>, l: vec3<f32>, v: vec3<f32>, roughness: f32) -> f32 {
   let nn = normalize(n); let ll = normalize(l); let vv = normalize(v);

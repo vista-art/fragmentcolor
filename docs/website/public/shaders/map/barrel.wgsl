@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // map/barrel — radial lens distortion around UV center (0.5, 0.5).
 // k > 0 barrel (bulge out), k < 0 pincushion.
 fn barrel(uv: vec2<f32>, k: f32) -> vec2<f32> {

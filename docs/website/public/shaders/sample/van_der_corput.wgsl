@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sample/van_der_corput — base-2 van der Corput radical inverse of u32 `i`.
 fn van_der_corput(i: u32) -> f32 {
   var bits = i;

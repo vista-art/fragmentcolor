@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // lighting/ggx_d — GGX / Trowbridge-Reitz normal distribution function.
 fn ggx_d(n: vec3<f32>, h: vec3<f32>, roughness: f32) -> f32 {
   let a  = roughness * roughness;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // camera/perspective — right-handed perspective projection, mapping view-space to clip.
 // `fov_y` radians, `aspect` = width / height.
 fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> mat4x4<f32> {

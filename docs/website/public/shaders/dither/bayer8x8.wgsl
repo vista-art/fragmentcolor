@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // dither/bayer8x8 — 8x8 ordered dither threshold in [0, 1) for integer pixel coord.
 fn bayer8x8(p: vec2<i32>) -> f32 {
   let m = array<f32, 64>(

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // dither/bayer4x4 — ordered dither threshold in [0, 1) for integer pixel coord.
 fn bayer4x4(p: vec2<i32>) -> f32 {
   let m = array<f32, 16>(

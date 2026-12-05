@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // geom/rotate_3d_x — 3x3 rotation around +X by `a` radians.
 fn rotate_3d_x(a: f32) -> mat3x3<f32> {
   let s = sin(a); let c = cos(a);

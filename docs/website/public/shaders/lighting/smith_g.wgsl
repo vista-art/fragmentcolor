@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // lighting/smith_g — Smith's masking+shadowing geometry term (Schlick-GGX G1 combined).
 fn _smith_g1(ndv: f32, k: f32) -> f32 {
   return ndv / (ndv * (1.0 - k) + k);

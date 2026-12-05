@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // camera/ray_from_uv — build a world-space ray direction for a UV pixel.
 // `uv` in [0, 1], `aspect` = width / height, `fov_y` radians, `view` is world→view basis.
 // `view` rows are right (x), up (y), forward (z, looking at -z in view-space).

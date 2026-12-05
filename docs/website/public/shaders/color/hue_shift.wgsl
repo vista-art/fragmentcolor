@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // hue_shift — rotate hue of a linear-RGB color by `radians` via YIQ-style rotation.
 fn hue_shift(c: vec3<f32>, radians: f32) -> vec3<f32> {
   let cosA = cos(radians);

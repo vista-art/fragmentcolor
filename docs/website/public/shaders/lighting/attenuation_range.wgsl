@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // lighting/attenuation_range — inverse-square falloff clamped to a finite `range` (Unreal-style).
 fn attenuation_range(distance: f32, range: f32) -> f32 {
   let d2 = distance * distance;

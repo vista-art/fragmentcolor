@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // easing/in_out_expo — symmetric expo.
 fn in_out_expo(t: f32) -> f32 {
   if (t <= 0.0) { return 0.0; }

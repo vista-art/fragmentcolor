@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2014 David Hoskins. Hash without Sine: https://www.shadertoy.com/view/4djSRW
+// FragmentColor ported the hash in this file to WGSL. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // fbm3 — 3D fractal Brownian motion. Output in [0, 1].
 fn _fbm3_hash(p: vec3<f32>) -> f32 {
   var p3 = fract(p * 0.1031);

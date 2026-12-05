@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // intersect/ray_disk — ray vs finite disk at `center` with unit normal `n`, radius `r`.
 // Returns t or -1 on miss.
 fn ray_disk(ro: vec3<f32>, rd: vec3<f32>, center: vec3<f32>, n: vec3<f32>, r: f32) -> f32 {

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Inigo Quilez. Distance functions: https://iquilezles.org/articles/distfunctions/
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // sdf/octahedron — regular octahedron with half-diagonal `s`. Exact SDF.
 fn octahedron(p: vec3<f32>, s: f32) -> f32 {
   let q = abs(p);

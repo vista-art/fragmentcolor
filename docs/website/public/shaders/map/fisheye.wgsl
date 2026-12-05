@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // map/fisheye — spherical fisheye mapping.
 fn fisheye(uv: vec2<f32>, strength: f32) -> vec2<f32> {
   let c = uv * 2.0 - 1.0;

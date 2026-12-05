@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // geom/barycentric — barycentric coordinates of `p` in triangle (a, b, c).
 // Returns (u, v, w) with u+v+w = 1. Does not clamp: negative components mean outside.
 fn barycentric(p: vec3<f32>, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {

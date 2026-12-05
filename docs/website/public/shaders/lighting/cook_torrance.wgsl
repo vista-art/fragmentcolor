@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // lighting/cook_torrance — specular BRDF = D * G * F / (4 * NdV * NdL).
 // Inlines GGX D, Smith G, Schlick F. All vectors normalized internally.
 fn _ct_ggx(ndh: f32, r: f32) -> f32 {

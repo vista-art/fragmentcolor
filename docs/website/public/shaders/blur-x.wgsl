@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // FragmentColor demo shader: blur-x
 // 1D blur horizontally; assumes a 1280x720 target in UV math.
 

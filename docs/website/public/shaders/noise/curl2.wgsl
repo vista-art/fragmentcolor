@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2014 David Hoskins. Hash without Sine: https://www.shadertoy.com/view/4djSRW
+// FragmentColor ported the hash in this file to WGSL. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // curl2 — 2D curl noise, i.e. divergence-free 2D vector field derived from
 // a scalar noise potential by 90° rotation of the gradient. Good for fluid-like motion.
 fn _curl2_hash(p: vec2<f32>) -> f32 {

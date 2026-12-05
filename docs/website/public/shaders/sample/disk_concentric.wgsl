@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sample/disk_concentric — Shirley's concentric mapping from [0,1]^2 to disk,
 // preserves stratification better than polar sqrt warp.
 fn disk_concentric(rnd: vec2<f32>) -> vec2<f32> {

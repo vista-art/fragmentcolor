@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // oklch_to_linear_srgb — OkLCh (polar OkLab: L, C, h with h in radians) → linear sRGB.
 fn oklch_to_linear_srgb(lch: vec3<f32>) -> vec3<f32> {
   let l = lch.x;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2011 Ashima Arts. webgl-noise, 2D simplex noise: https://github.com/ashima/webgl-noise
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // simplex2 — 2D simplex noise in roughly [-1, 1]. Ashima-style implementation.
 fn _sn2_mod289_v2(x: vec2<f32>) -> vec2<f32> { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 fn _sn2_mod289_v3(x: vec3<f32>) -> vec3<f32> { return x - floor(x * (1.0 / 289.0)) * 289.0; }

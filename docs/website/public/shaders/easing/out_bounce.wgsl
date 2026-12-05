@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // easing/out_bounce — standard Penner bounce-out.
 fn out_bounce(t: f32) -> f32 {
   let n1 = 7.5625;

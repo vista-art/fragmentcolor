@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Fullscreen swirl palette demo (shader-only)
 // Ported from a Shadertoy-style fragment to WGSL
 

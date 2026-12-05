@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sdf2d/segment — distance to a line segment from `a` to `b`.
 fn segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
   let pa = p - a;

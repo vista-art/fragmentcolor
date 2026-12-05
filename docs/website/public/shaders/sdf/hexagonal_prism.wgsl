@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Inigo Quilez. Distance functions: https://iquilezles.org/articles/distfunctions/
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // sdf/hexagonal_prism — hex prism with (radius, half-height) in `h`.
 fn hexagonal_prism(p: vec3<f32>, h: vec2<f32>) -> f32 {
   let k = vec3<f32>(-0.8660254, 0.5, 0.57735);

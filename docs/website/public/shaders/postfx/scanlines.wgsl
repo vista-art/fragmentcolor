@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // postfx/scanlines — horizontal scanline multiplier in [1 - strength, 1]. `lines`
 // controls density (lines per UV unit).
 fn scanlines(uv: vec2<f32>, lines: f32, strength: f32) -> f32 {

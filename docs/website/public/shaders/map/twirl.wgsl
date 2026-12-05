@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // map/twirl — UV twirl around `center`. Falls off smoothly with distance.
 fn twirl(uv: vec2<f32>, center: vec2<f32>, strength: f32) -> vec2<f32> {
   let d = uv - center;

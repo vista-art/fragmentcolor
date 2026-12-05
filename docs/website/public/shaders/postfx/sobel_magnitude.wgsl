@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // postfx/sobel_magnitude — edge magnitude from a 3x3 luminance neighborhood.
 // Pass the 9 luminances (row-major, l00 top-left ... l22 bottom-right).
 fn sobel_magnitude(

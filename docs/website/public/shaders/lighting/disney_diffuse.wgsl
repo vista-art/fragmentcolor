@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // lighting/disney_diffuse — Burley's Disney diffuse term (energy-preserving, rougher edges).
 fn disney_diffuse(n: vec3<f32>, l: vec3<f32>, v: vec3<f32>, roughness: f32) -> f32 {
   let nn = normalize(n); let ll = normalize(l); let vv = normalize(v);

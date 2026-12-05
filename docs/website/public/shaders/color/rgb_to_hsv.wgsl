@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // rgb_to_hsv — RGB in [0, 1] → (H, S, V) in [0, 1]. Sam Hocevar's branchless form.
 fn rgb_to_hsv(c: vec3<f32>) -> vec3<f32> {
   let K = vec4<f32>(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);

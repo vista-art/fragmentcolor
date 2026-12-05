@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // raymarch/normal_from_sdf_tetra — cheaper 4-tap tetrahedral normal from SDF samples.
 // Pass the scene-SDF values at the four tetrahedral offsets (k1..k4). Directions:
 //   k1 = ( 1, -1, -1), k2 = (-1, -1,  1), k3 = (-1,  1, -1), k4 = ( 1,  1,  1).

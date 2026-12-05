@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Inigo Quilez. 2D distance functions: https://iquilezles.org/articles/distfunctions2d/
+// Ported to WGSL by FragmentColor. Notices: https://github.com/vista-art/fragmentcolor/blob/main/THIRD_PARTY_NOTICES.md
 // sdf2d/trapezoid — isoceles trapezoid with top half-width r1, bottom r2, half-height h.
 fn trapezoid(p: vec2<f32>, r1: f32, r2: f32, h: f32) -> f32 {
   let k1 = vec2<f32>(r2, h);

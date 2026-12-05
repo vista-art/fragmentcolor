@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // material/pbr — physically-based shading function (Cook-Torrance specular
 // with GGX D, Smith G, and Schlick F; Lambertian diffuse with energy
 // conservation against the specular Fresnel).

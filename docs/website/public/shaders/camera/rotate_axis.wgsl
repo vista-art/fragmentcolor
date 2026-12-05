@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // camera/rotate_axis — Rodrigues 4x4 rotation around arbitrary unit axis `axis`.
 fn rotate_axis(axis: vec3<f32>, a: f32) -> mat4x4<f32> {
   let x = axis.x; let y = axis.y; let z = axis.z;

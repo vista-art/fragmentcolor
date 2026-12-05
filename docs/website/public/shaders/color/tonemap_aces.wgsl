@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // tonemap_aces — Krzysztof Narkowicz's fitted ACES curve. Expects linear HDR input.
 fn tonemap_aces(c: vec3<f32>) -> vec3<f32> {
   let a = 2.51;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // geom/quaternion_slerp — spherical linear interpolation between unit quaternions.
 fn quaternion_slerp(a: vec4<f32>, b: vec4<f32>, t: f32) -> vec4<f32> {
   var bb = b;

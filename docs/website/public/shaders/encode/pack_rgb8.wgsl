@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // encode/pack_rgb8 — pack a unit RGB color (0..1) into a single u32 (0x00BBGGRR layout).
 fn pack_rgb8(c: vec3<f32>) -> u32 {
   let q = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));

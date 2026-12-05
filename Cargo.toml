@@ -6,13 +6,15 @@ repository = "https://github.com/vista-art/fragmentcolor"
 description = "Universal GPU abstraction for Rust, JavaScript, Python, Swift, and Kotlin."
 authors = ["Vista Tech & Art GmbH"]
 readme = "README.md"
-license = "MIT"
+license = "MIT AND Apache-2.0"
 keywords = ["graphics", "rendering", "wgpu", "cross-platform", "art"]
 categories = ["rendering", "rendering::engine", "parsing"]
 edition = "2024"
-# The published crate carries what a build reads and nothing else: the sources,
-# build.rs and its scripts, the docs/api pages `#[lsp_doc]` embeds, the guides
-# `src/guides.rs` includes, and the registry shaders the embedded lookup reads.
+# The published crate carries what a build reads: the sources, build.rs and its
+# scripts, the docs/api pages `#[lsp_doc]` embeds, the guides `src/guides.rs`
+# includes, the registry shaders the embedded lookup reads, and the uniffi.toml
+# the binding generator reads. It also carries the README, FragmentColor's license,
+# and the notices for the outside code that some registry shaders port.
 include = [
     "/src",
     "/build.rs",
@@ -23,6 +25,7 @@ include = [
     "/uniffi.toml",
     "/README.md",
     "/LICENSE.md",
+    "/THIRD_PARTY_NOTICES.md",
 ]
 
 [lib]

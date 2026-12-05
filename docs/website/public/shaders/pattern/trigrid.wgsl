@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // pattern/trigrid — triangular grid line mask. 1 on line, 0 in cell.
 fn trigrid(uv: vec2<f32>, scale: f32, thickness: f32, fw: f32) -> f32 {
   let p = uv * scale;

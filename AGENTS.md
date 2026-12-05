@@ -123,6 +123,7 @@ Conventions you’ll see enforced in code
 - Method naming follows each language's idiom (snake_case in Rust / Python, camelCase in JS / Swift / Kotlin). The transpilers in `scripts/convert.rs` translate names automatically.
 - **Qualifiers go first in names**, platform words included: `MobileTextureRegion`, never `TextureRegionMobile`. The one exception is the `_js`, `_py`, `_mobile`, `_ios` and `_android` suffix on a binding wrapper method.
 - Platform-only methods (e.g. `Renderer::create_target_ios`, which Swift sees as `createTarget(metalLayerPtr:)`) live behind `#[cfg(ios)]` / `#[cfg(android)]` in a module's `platform/mobile/` folder, such as `src/core/renderer/platform/mobile/ios.rs`. Their `#[lsp_doc(...)]` points at a page in the object's `hidden/` folder, such as `docs/api/core/renderer/hidden/create_target_ios.md`. A Swift or Kotlin extension wraps it in the call every platform shares, such as `renderer.createTarget(layer)`.
+- **Registry shaders state their license.** Line 1 of every `.wgsl` under `docs/website/public/shaders/` is an SPDX line. A shader that ports outside code names its source, its author's copyright and license in its header, and that holder gets a `##` section in `THIRD_PARTY_NOTICES.md`. `tests/notices.rs` checks both.
 
 Notes and tiny suggestions
 - The per‑module AGENTS.md files are concise and clear. Keep them authoritative and link to them from PRs when changes touch those areas. Refresh the relevant module file in the same commit whenever the invariants change.

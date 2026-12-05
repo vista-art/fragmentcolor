@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // encode/unpack_rgb8 — inverse of pack_rgb8 (0x00BBGGRR → vec3 in [0,1]).
 fn unpack_rgb8(p: u32) -> vec3<f32> {
   let r = f32(p & 0xFFu);
