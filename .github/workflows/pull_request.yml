@@ -101,9 +101,33 @@ jobs:
       # device can read freed memory. Ubuntu 26.04's loader segfaults there under lavapipe.
       # WGPU_DEBUG=0 keeps wgpu from enabling VK_EXT_debug_utils, which names the objects.
       - name: Tests
+        id: tests
         env:
           WGPU_DEBUG: "0"
-        run: cargo test
+        run: |
+          sudo sysctl -w kernel.core_pattern=/tmp/core.%p
+          ulimit -c unlimited
+          cargo test
+
+      # A crash inside the driver or the loader prints no Rust trace, so a failed run
+      # prints every thread's stack from each core file the tests left.
+      - name: Backtraces of crashed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        run: |
+          shopt -s nullglob
+          cores=(/tmp/core.*)
+          if [ ${#cores[@]} -eq 0 ]; then
+            echo "No test crashed."
+            exit 0
+          fi
+          sudo apt-get install -y gdb
+          for core in "${cores[@]}"; do
+            binary=$(file -b "$core" | sed -n "s/.*execfn: '\([^']*\)'.*/\1/p")
+            echo "::group::$core from $binary"
+            timeout 300 gdb -batch -iex "set debuginfod enabled off" \
+              -ex "info symbol \$pc" -ex "thread apply all bt" "$binary" "$core" || true
+            echo "::endgroup::"
+          done
 
       # @TODO Implement image diffs
       # - name: Upload artifacts (on failure)
