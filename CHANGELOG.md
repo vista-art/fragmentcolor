@@ -24,7 +24,7 @@ A patch release for apps that compute and render without a window. Renders on on
 - `read_storage` refuses a root whose buffer the last render bound at another size, with `StorageBindingNotFound`, where it returned the bytes of the other shader's buffer. A shader that declares a storage root at a size another shader gave it a different one logs a warning, once for each root and size, since the new buffer drops what earlier passes wrote.
 - On macOS and iOS `render` records every pass before it submits any, where it submitted between two compute passes. It still waits for the GPU after a compute pass that binds a storage texture with atomic access.
 - The crate's license is `MIT AND Apache-2.0`, since the `turbo` colormap ports Google's Apache-2.0 code and `spectral` blends ColorBrewer's Apache-2.0 colors. A license audit that allows only MIT needs Apache-2.0 too.
-- Rust 1.88 is the oldest Rust that builds the crate, and `rust-version` in `Cargo.toml` says so.
+- Rust 1.95 is the oldest Rust that builds the crate, as `parking_lot` 0.13 needs, and `rust-version` in `Cargo.toml` says so.
 - A Swift package depends on `.upToNextMinor(from: "0.12.9")`. A minor release may change signatures, and a patch never does.
 - `cargo install fragmentcolor` no longer installs a `uniffi-bindgen` binary. The binary builds with `--features uniffi-cli`, which `./fc build_ios` and `./fc build_android` pass.
 
@@ -68,7 +68,7 @@ A patch release for apps that compute and render without a window. Renders on on
 - A patch adds API and never removes or changes a signature in any language. `api_compatibility.yml` runs `cargo-semver-checks` on the Rust API, and `./fc signatures` compares `generated/signatures.txt`, one line per public type and member of the web, Python, Swift and Kotlin bindings, with the last release tag's copy.
 - The library and integration tests also run on a macOS runner, whose virtual GPU runs the Metal paths.
 - `./fc playground_demos` builds the Rust tab of every playground demo and renders it headless, and CI runs it on lavapipe. A GPU error in any frame fails the demo.
-- A job resolves a lock for Rust 1.88 and checks the library with it.
+- A job resolves a lock for Rust 1.95 and checks the library with it.
 - A pull request writes the dependency notices, so a crate whose license `cargo-about` can't read fails there.
 - The commit that bumps the consumers after a release skips CI, whose checks failed with no jobs.
 

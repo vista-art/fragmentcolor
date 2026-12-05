@@ -17,7 +17,7 @@ use std::sync::{Arc, Weak};
 
 /// The ids of the map textures alive now. A texture's copies go when the last slot
 /// that holds it lets go, so a slot that doesn't hold it refuses its id (`check_bind`).
-static LIVE: Mutex<BTreeSet<u64>> = parking_lot::const_mutex(BTreeSet::new());
+static LIVE: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
 
 /// A texture uniform filled from a source the shader keeps.
 /// It counts among the slots that hold its texture (`MapTexture::slots`) while it lives.
