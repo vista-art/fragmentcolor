@@ -117,8 +117,9 @@ fn plasma(t: f32) -> vec3<f32>
 
 ## spectral
 
-ColorBrewer-style spectral rainbow (not perceptually uniform). Useful as
-a quick diverging or qualitative palette. Swept radially in the preview.
+ColorBrewer's Spectral rainbow (not perceptually uniform), blended
+linearly through its 11 colors as Matplotlib does. Useful as a quick
+diverging or qualitative palette. Swept radially in the preview.
 
 ```wgsl
 fn spectral(t: f32) -> vec3<f32>
@@ -140,9 +141,9 @@ fn turbo(t: f32) -> vec3<f32>
 
 ## viridis
 
-Matplotlib's Viridis approximated via the IQ cosine palette — the
-default perceptually uniform colormap for scientific visualization.
-Driven horizontally across the frame.
+A polynomial fit to Matplotlib's Viridis, its default colormap and a
+perceptually uniform choice for scientific visualization. Driven
+horizontally across the frame.
 
 ```wgsl
 fn viridis(t: f32) -> vec3<f32>
