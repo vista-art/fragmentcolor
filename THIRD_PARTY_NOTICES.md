@@ -4,7 +4,7 @@ FragmentColor is released under the MIT License, in [LICENSE.md](LICENSE.md). So
 
 Each section below names one outside author or copyright holder, the work FragmentColor draws on, and the registry files that hold it. Those files name their source in their header. Where a license asks for its notice to travel with every copy, the section carries that notice in full, and the Apache License 2.0 text closes the file.
 
-The Python wheels, the Android AAR, the npm package and the iOS xcframework zip also carry `DEPENDENCY_NOTICES.md`. cargo-about writes it when CI builds those packages, with the license of every Rust crate they link.
+The Python wheels, Android AAR, npm package and iOS xcframework zip also carry `DEPENDENCY_NOTICES.md`. cargo-about writes it when CI builds those packages, with the license of every Rust crate they link.
 
 ## David Hoskins
 

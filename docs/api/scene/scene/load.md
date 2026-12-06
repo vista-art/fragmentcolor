@@ -4,6 +4,8 @@ Build a `Scene` from a serialized 3D file. Pass a **path** (`.gltf` or `.glb`)
 or in-memory **`.glb` bytes** straight to `Scene::load`. The format is
 inferred from the input, so there's nothing extra to name.
 
+## Images and Renderers
+
 `Scene::load` is synchronous and takes no `Renderer`. Each image stays as
 the file holds it, and every texture slot that reads it becomes a map of
 that one source on the resulting Materials.
@@ -24,14 +26,23 @@ with `SceneLoadError::Invalid`, naming the image, for one it can't read. A
 corrupt image body loads with the scene and fails at the first `load` into
 a `Renderer`, with an error that names the image.
 
-The loader reads static glTF: mesh primitives (`POSITION`, `NORMAL`,
-`TEXCOORD_0`, `TEXCOORD_1`, `COLOR_0`, `TANGENT` and indices), PBR-MR
-materials with all five maps as `PbrMaterial`s, materials with
-`KHR_materials_unlit` as `UnlitMaterial`s, per-node transforms flattened into
-Model matrices, glTF camera nodes, and `KHR_lights_punctual` lights.
+## What the loader reads
+
+The loader reads static glTF:
+
+- mesh primitives, with `POSITION`, `NORMAL`, `TEXCOORD_0`, `TEXCOORD_1`,
+  `COLOR_0`, `TANGENT` and indices
+- PBR-MR materials with all five maps, as `PbrMaterial`s
+- materials with `KHR_materials_unlit`, as `UnlitMaterial`s
+- per-node transforms, flattened into Model matrices
+- glTF camera nodes
+- `KHR_lights_punctual` lights
+
 Animation, skinning, morph targets, and material extensions beyond PBR-MR,
 `KHR_materials_unlit` and `KHR_texture_transform` are out of scope; they parse
 cleanly and the loader ignores them.
+
+## UV sets
 
 Each map samples the UV set its `texCoord` names, through its own
 `KHR_texture_transform`. The extension's `texCoord`, when it has one, wins
@@ -41,12 +52,16 @@ Both material types sample two UV sets, so a texture that names `TEXCOORD_2`
 or above returns `SceneLoadError::Invalid`, naming the texture, such as
 `occlusionTexture`.
 
+## Samplers
+
 Each texture keeps its glTF sampler's filters and wrap modes, but the PBR
 material samples all five maps with one sampler. That sampler takes the
 options of the first texture in map order, base color first, so the
 other maps follow its wrap modes. A file whose base color texture clamps
 while a tiled normal map repeats draws the normal map clamped, and the
 edge texels smear across most of the surface.
+
+## Files the loader refuses
 
 Triangle strips and fans load as triangle lists. glTF also allows a few
 things the loader can't take, and it returns `SceneLoadError::Invalid` for
@@ -67,13 +82,16 @@ sparse values, which glTF reads as all zeros. A file with one returns
 `SceneLoadError::Gltf`, even when the accessor belongs to an animation or
 nothing at all.
 
-A file that breaks the glTF rules returns the same error. That covers:
+## Files that break the glTF rules
+
+A file that breaks the glTF rules returns `SceneLoadError::Invalid` too. That
+covers:
 
 - an accessor with a count of 0, a type its semantic doesn't take, or a
   byte range outside its buffer view or buffer
 - an attribute with a different element count than `POSITION`
 - NaN or an infinity in an attribute the loader reads, which the message
-  names with the mesh, the primitive and the item
+  names with its mesh, primitive and item
 - an index past the last vertex
 - a node reached twice, through a cycle or a child with two parents
 - a point or spot light with a negative `range`
@@ -82,24 +100,30 @@ A file that breaks the glTF rules returns the same error. That covers:
 Each of these messages names the accessor, node, light or camera at fault.
 When no single accessor is to blame, it names the mesh and the primitive.
 
+## Cameras in the file
+
 A camera that `Camera::perspective`, `Camera::orthographic` or
 `Camera::look_at` refuses returns `SceneLoadError::Camera`, which names the
 camera, whether or not its values break a glTF rule. That covers a `yfov`
 that isn't between 0 and π, a `znear` of 0 and a camera node scaled to
 zero. Load with `cameras(false)` to skip the file's cameras.
 
+A perspective camera without `zfar` asks for an infinite projection, and
+the loader builds one, so nothing in front of the camera clips however far
+away.
+
+## Lights and node transforms
+
 A light that the `Light` constructors and setters refuse returns
 `SceneLoadError::Invalid`, which names the light and its node, whether or
 not its values break a glTF rule: an intensity, color or cone angle that
 reads as an infinity in an `f32`, such as `1e39`, or a light whose node is
 scaled to zero and so has no direction. Load with `lights(false)` to skip
-the file's lights. A mesh node whose transform reads as an infinity, such
-as a translation of `1e39`, returns the same error and names the node,
-since `Model::set_transform` refuses it.
+the file's lights.
 
-A perspective camera without `zfar` asks for an infinite projection, and
-the loader builds one, so nothing in front of the camera clips however far
-away.
+A mesh node whose transform reads as an infinity, such as a translation of
+`1e39`, returns the same error and names the node, since
+`Model::set_transform` refuses it.
 
 ## Skipping embedded cameras and lights
 

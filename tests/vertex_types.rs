@@ -343,7 +343,7 @@ fn typed_rust_values_must_match() {
     );
 }
 
-// Story: a value that doesn't fit fails the attach, naming the attribute, the type and the value.
+// Story: a value that doesn't fit fails the attach, naming the attribute, type and value.
 #[test]
 fn a_value_that_doesnt_fit_names_attribute_type_and_value() {
     let shader = Shader::new(TYPED).expect("shader failed");

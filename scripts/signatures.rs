@@ -114,7 +114,7 @@ mod signatures {
         }
     }
 
-    /// Write `generated/signatures.txt` from the source model, the Python stub and the extension files.
+    /// Write `generated/signatures.txt` from the source model, Python stub and extension files.
     pub fn generate(root: &Path, model: &Reflection) {
         let mut lines = Lines::default();
         add_web(model, &mut lines);

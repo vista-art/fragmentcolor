@@ -363,7 +363,7 @@ mod tests {
         assert!(matches!(e2, RendererError::InitializationError(_)));
     }
 
-    // Story: a device error names its kind, the step that raised it and the GPU's message.
+    // Story: a device error names the step that raised it, with its kind and the GPU's message.
     #[test]
     fn device_error_names_kind_and_label() {
         // Arrange

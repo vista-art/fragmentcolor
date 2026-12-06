@@ -99,8 +99,8 @@ impl ErrorClass {
     }
 }
 
-/// What every binding raises for an error: its class, its full message,
-/// and the fields it carries, by the names each binding gives them.
+/// What every binding raises for an error:
+/// its class and full message, and its fields under the names each binding gives them.
 #[cfg(any(python, wasm, mobile, test))]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ErrorShape {

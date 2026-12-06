@@ -149,8 +149,8 @@ lang="kotlin"
 ### UnlitMaterial::alpha_cutoff \{#alpha_cutoff\}
 
 Sets the alpha threshold `AlphaMode::Mask` uses. The fragment shader
-discards a fragment whose alpha, the base color's times the map's and the
-vertex color's, falls below it. Stored on `material.alpha_cutoff`; default
+multiplies the base color's alpha by the map's and the vertex color's, and
+discards the fragment when the product falls below it. Stored on `material.alpha_cutoff`; default
 `0.5`, matching glTF 2.0. `Opaque` and `Blend` ignore it.
 
 NaN or an infinity returns `MaterialError::NotFinite`, which names the
@@ -594,8 +594,8 @@ the material draws `base_color` alone until you set a map through
 `UnlitMaterial::new` can't fail: the shader parts it composes are compiled
 into the library.
 
-The shader multiplies the base color, the map's sample and the vertex color,
-and encodes the result as sRGB on the `Rgba8Unorm` and `Bgra8Unorm` targets
+The shader multiplies the base color by the map's sample and the vertex
+color, and encodes the result as sRGB on the `Rgba8Unorm` and `Bgra8Unorm` targets
 FragmentColor creates, as `PbrMaterial` does. It reads these vertex inputs
 from the mesh:
 

@@ -9,10 +9,15 @@ or [`ramp_map()`](https://fragmentcolor.org/api/scene/toonmaterial#ramp_map).
 `ToonMaterial::new` can't fail: the shader parts it composes are compiled
 into the library.
 
-The shader adds up each light the fragment receives, the scene's ambient
-light times the albedo, and the rim, and encodes the result as sRGB on the
+The shader adds up three terms and encodes the sum as sRGB on the
 `Rgba8Unorm` and `Bgra8Unorm` targets FragmentColor creates, as
-`PbrMaterial` does. It reads these vertex inputs from the mesh:
+`PbrMaterial` does:
+
+- each light the fragment receives
+- the scene's ambient light times the albedo
+- the rim
+
+It reads these vertex inputs from the mesh:
 
 - `@location(0) position : vec3<f32>`, from `Vertex::new([...])` or `Vertex::pbr([...])`.
 - `@location(1) normal   : vec3<f32>`, set as `.set(Vertex::NORMAL, ...)`.

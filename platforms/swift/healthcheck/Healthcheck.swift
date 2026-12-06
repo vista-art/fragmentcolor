@@ -61,9 +61,9 @@ final class Healthcheck: ExampleCase {
         // Tracked in CHANGELOG "Unfinished work" for v0.11.x.
     }
 
-    // A pipeline the GPU refuses throws FragmentColorError.Device, with its kind, the
-    // step's label and the device's own detail. An error scope catches it, so the
-    // GPU error log stays empty. Its name is the class Python raises, and its message
+    // A pipeline the GPU refuses throws FragmentColorError.Device, which carries
+    // the step's label and the device's own detail beside its kind. An error scope
+    // catches it, so the GPU error log stays empty. Its name is the class Python raises, and its message
     // and localizedDescription carry the full text.
     func testRefusedPipelineThrowsDevice() async throws {
         let renderer = Renderer()

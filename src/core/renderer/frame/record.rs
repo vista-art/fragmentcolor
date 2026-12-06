@@ -27,7 +27,7 @@ struct ShaderState<'plan> {
 }
 
 impl ShaderState<'_> {
-    /// Sets the bind groups, the pipeline of `layout` and the native immediates.
+    /// Sets the bind groups, then switches to the pipeline of `layout`.
     fn bind(&self, render_pass: &mut wgpu::RenderPass<'_>, layout: usize) {
         for (group, bind_group) in self.bind_groups.iter() {
             render_pass.set_bind_group(*group, bind_group, &[]);

@@ -54,7 +54,7 @@ Contributions are welcome! This document outlines the current workflow for devel
    - Commits the root `Package.swift` pin (`fragmentcolorVersion` / `fragmentcolorChecksum`) on top of that commit and pushes it to `release/vMAJOR.MINOR.PATCH`.
    - Creates a draft GitHub Release `vMAJOR.MINOR.PATCH` that targets the pinned commit, with `FragmentColorFFI.xcframework.zip` attached. The notes are the opening of the version's `CHANGELOG.md` entry, its `### Highlights` list and its upgrade section, then a link to the whole entry and GitHub's list of the pull requests merged since the latest published release.
 
-   Running it again replaces the binary, the pin commit, and the draft's target, and keeps the draft's notes.
+   Running it again replaces the binary and the pin commit and retargets the draft, which keeps its notes.
 6. Review the draft and publish it. Publishing creates the `vMAJOR.MINOR.PATCH` tag on the pinned commit, one commit ahead of the merge commit on `main`. Swift Package Manager resolves `.upToNextMinor(from: "X.Y.Z")` to that tag. Consumers get the xcframework built from the tag's own sources. Don't create the release by hand: a tag without the pin ships the previous release's binary next to the new Swift wrapper.
 7. On release published, CI will (in parallel):
    - Build & publish the Web package to npm (skip if already published).

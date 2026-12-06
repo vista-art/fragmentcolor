@@ -259,8 +259,11 @@ fn takes_native(context: &RenderContext, roots: &[(String, u32, wgpu::ShaderStag
         && *span <= context.limits.max_immediate_size
 }
 
-/// The module a pipeline for `shader` compiles: the padded module when `pad_uniforms` is set,
-/// the lights lowered to a block of `uniform_lights`, and the immediate roots lowered in fallback.
+/// The module a pipeline for `shader` compiles, with these changes where they apply:
+///
+/// - its uniforms padded, when `pad_uniforms` is set
+/// - its lights lowered to a block of `uniform_lights`
+/// - its immediate roots lowered, when the layout takes them in fallback
 pub(in crate::core::renderer) fn build_module(
     shader: &ShaderObject,
     layout: &Layout,

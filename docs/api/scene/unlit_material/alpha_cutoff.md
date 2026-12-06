@@ -1,8 +1,8 @@
 # UnlitMaterial::alpha_cutoff
 
 Sets the alpha threshold `AlphaMode::Mask` uses. The fragment shader
-discards a fragment whose alpha, the base color's times the map's and the
-vertex color's, falls below it. Stored on `material.alpha_cutoff`; default
+multiplies the base color's alpha by the map's and the vertex color's, and
+discards the fragment when the product falls below it. Stored on `material.alpha_cutoff`; default
 `0.5`, matching glTF 2.0. `Opaque` and `Blend` ignore it.
 
 NaN or an infinity returns `MaterialError::NotFinite`, which names the

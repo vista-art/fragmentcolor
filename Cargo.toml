@@ -13,11 +13,16 @@ edition = "2024"
 # The oldest Rust a dependent builds this crate with. CI resolves a lock for it
 # and builds the library, and clippy flags a std call newer than it.
 rust-version = "1.95"
-# The published crate carries what a build reads: the sources, build.rs and its
-# scripts, the docs/api pages `#[lsp_doc]` embeds, the guides `src/guides.rs`
-# includes, the registry shaders the embedded lookup reads, and the uniffi.toml
-# the binding generator reads. It also carries the README, FragmentColor's license,
-# and the notices for the outside code that some registry shaders port.
+# The published crate carries what a build reads:
+#
+# - the sources, build.rs and its scripts
+# - the docs/api pages `#[lsp_doc]` embeds
+# - the guides `src/guides.rs` includes
+# - the registry shaders the embedded lookup reads
+# - the uniffi.toml the binding generator reads
+#
+# It also carries the README, FragmentColor's license, and the notices for the
+# outside code that some registry shaders port.
 include = [
     "/src",
     "/build.rs",
@@ -31,8 +36,8 @@ include = [
     "/THIRD_PARTY_NOTICES.md",
 ]
 
-# The cdylib serves the Python wheel, the wasm package, the Android AAR and the
-# macOS slice. `tools/build_ios` asks for the iOS static library itself with
+# The cdylib serves the Python wheel, wasm package, Android AAR and macOS slice.
+# `tools/build_ios` asks for the iOS static library itself with
 # `cargo rustc --crate-type staticlib`, so no other build links one.
 [lib]
 name = "fragmentcolor"

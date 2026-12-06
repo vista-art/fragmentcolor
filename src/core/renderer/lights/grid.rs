@@ -1,5 +1,9 @@
-//! The light grid on the CPU: its depth slices from the binning matrix, the
-//! bounding sphere of each light, and the box of clusters each sphere covers.
+//! The light grid on the CPU, which finds:
+//!
+//! - its depth slices, from the binning matrix
+//! - each light's bounding sphere
+//! - the box of clusters each sphere covers
+//!
 //! `light_cell` mirrors the WGSL function of the same name.
 
 use glam::{Mat4, Vec3, Vec4, Vec4Swizzles};

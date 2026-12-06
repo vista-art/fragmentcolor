@@ -12,7 +12,7 @@ its type when the mesh attaches, the same way it does for
 number fills a float input unless the shader declares an integer type at
 that location. An integer input takes whole numbers that fit its type,
 and any other value fails the attach with an error that names the
-attribute, the declared type, the value and the instance.
+attribute, declared type, value and instance.
 
 ## Example
 

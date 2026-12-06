@@ -3,8 +3,8 @@
 A `Model` pairs a [Mesh](https://fragmentcolor.org/api/geometry/mesh) with a
 [Material](https://fragmentcolor.org/api/scene/material) and adds a per-Model
 4×4 transform. It's the unit you actually add to a `Pass` when rendering 3D
-content; the Material handles shading, the Mesh handles geometry, the Model
-handles "where in the world".
+content. The Mesh holds the geometry and the Material the shading, while the
+Model places them in the world.
 
 Each `Model::new` takes ownership of the material it's given. Cloning the
 material before passing it in is cheap: a clone shares the handle and copies
@@ -29,8 +29,8 @@ for each item:
   pass.add(&model)
 ```
 
-The pipeline is cached once per shader, the bind groups are set once per
-pass, and the pass issues one draw per Mesh. Give every Model the same
+Each step runs as rarely as it can: one pipeline per shader, one set of
+bind groups per pass and one draw per Mesh. Give every Model the same
 `mesh.clone()` to draw them all in one call: `Mesh::clone` shares the
 handle, so the Models share one Mesh. A transform changed after
 `pass.add(&model)` shows up on the next render, without adding the Model

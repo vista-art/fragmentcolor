@@ -24,8 +24,8 @@ setter (`set_position`, `set_direction`, `set_range`, `set_cone_angles`)
 applies to it.
 
 An item of `position`, `direction` or `color` that is NaN or an infinity
-returns `LightError::NotFinite`, which names the call, the vector and the
-item, such as `Light::spot: direction: item 2 must be finite, got NaN`.
+returns `LightError::NotFinite`, which names the call, vector and item,
+such as `Light::spot: direction: item 2 must be finite, got NaN`.
 The other languages also refuse an item past the 32-bit float range, such
 as `1e39`. JavaScript throws an `Error` named `InvalidInputError`, Python
 raises `InvalidInputError`, Swift throws `FragmentColorError` and Kotlin

@@ -224,7 +224,7 @@ pub(crate) fn js_to_sampler_options(
     })
 }
 
-/// The input `Mipmap.build` chains: the bytes, their format, and the size they give or bring.
+/// The input `Mipmap.build` chains: bytes in a format, with the size they give or bring.
 fn read_chain_input(
     bytes: &JsValue,
     format: &JsValue,

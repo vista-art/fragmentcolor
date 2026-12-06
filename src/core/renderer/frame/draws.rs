@@ -102,8 +102,8 @@ pub(in crate::core::renderer) enum MeshDraws {
     Skipped,
 }
 
-/// One mesh draw: the mesh's buffers, its index count, the instances it draws,
-/// and the entry of its shader's `layouts` it reads.
+/// One mesh draw: the mesh's buffers and index count,
+/// with the instances it draws and the entry of its shader's `layouts` it reads.
 pub(in crate::core::renderer) struct MeshDraw {
     pub(super) buffers: VertexBuffers,
     pub(super) index_count: u32,
@@ -111,9 +111,9 @@ pub(in crate::core::renderer) struct MeshDraw {
     pub(super) layout: usize,
 }
 
-/// A translucent mesh as the plan uploaded and checked it: its buffers, its index
-/// count and the entry of its shader's `layouts` it reads. Each of its Models draws
-/// these in the blend phase, so a change after the plan waits for the next render.
+/// A translucent mesh as the plan uploaded and checked it: its buffers and index count,
+/// with the entry of its shader's `layouts` it reads. Each of its Models draws these
+/// in the blend phase, so a change after the plan waits for the next render.
 pub(in crate::core::renderer) struct BlendMesh {
     pub(super) buffers: VertexBuffers,
     pub(super) index_count: u32,
@@ -122,7 +122,7 @@ pub(in crate::core::renderer) struct BlendMesh {
 
 impl RenderContext {
     /// Checks a compute pass before any frame is acquired: each shader against the
-    /// device, its textures and the values pushed to it (`check_shader`, `check_textures`,
+    /// device, with its textures and pushed values (`check_shader`, `check_textures`,
     /// `check_pushes`), then its dispatch and texture accesses (`check_compute`).
     pub(super) fn plan_compute(&self, pass: &PassObject) -> Result<(), RendererError> {
         for shader in pass.shaders.read().iter() {

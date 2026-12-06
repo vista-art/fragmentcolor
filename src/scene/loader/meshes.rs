@@ -264,7 +264,7 @@ fn read_floats<const SIZE: usize>(
 }
 
 /// Refuse the first item of accessor `index` that holds a number that isn't finite,
-/// naming the primitive in `label`, the accessor, the item and the number.
+/// naming the primitive in `label`, then the accessor, item and number.
 fn check_finite<const SIZE: usize>(
     label: &str,
     index: usize,

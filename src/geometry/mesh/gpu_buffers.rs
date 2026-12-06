@@ -27,8 +27,8 @@ pub(super) struct Cached {
     pub(super) upload: Upload,
 }
 
-/// The buffers an upload wrote, the counts that draw them and the layouts their
-/// bytes follow, all from one pack, with the mesh's generation when the upload began.
+/// The buffers one pack uploaded, with the counts that draw them
+/// and the layouts their bytes follow, tagged with the mesh's generation when the upload began.
 #[derive(Clone, Debug)]
 pub(crate) struct Upload {
     pub(crate) buffers: VertexBuffers,

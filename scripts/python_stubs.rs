@@ -962,8 +962,8 @@ mod python_stubs {
         }
     }
 
-    /// A crate type: its pyclass, the pyclass that stands in for it, or the
-    /// variants of a `derive(FromPyObject)` / `derive(IntoPyObject)` type.
+    /// A crate type as Python sees it: its own pyclass or one that stands in for it,
+    /// or the variants of a `derive(FromPyObject)` / `derive(IntoPyObject)` type.
     fn expand_named(
         ident: &str,
         mode: Mode,
