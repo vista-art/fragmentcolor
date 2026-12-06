@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       fragmentcolor:
-        specifier: '>=0.12.8 <1.0.0'
-        version: 0.12.8
+        specifier: '>=0.12.9 <1.0.0'
+        version: 0.12.9
     devDependencies:
       vite:
         specifier: '>=8.4.1 <9.0.0'
@@ -135,8 +135,8 @@ packages:
       picomatch:
         optional: true
 
-  fragmentcolor@0.12.8:
-    resolution: {integrity: sha512-aGuv9BpY5LM2s4CtuJiv7lgna6SYrShgPO3EPqrhh4p3r/7LjFAKanTSqJHfSis23fG3qW1D/aaWsX7vVpWzVA==}
+  fragmentcolor@0.12.9:
+    resolution: {integrity: sha512-VsOX4gn7Yw/K54o2VmmsRokq1mnP6gtSn6FivcDrZC8iWdx8E8hz4/NcZf1d5lan1+e9BaBSer8Ay92PvT+9Ag==}
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
@@ -358,7 +358,7 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
-  fragmentcolor@0.12.8: {}
+  fragmentcolor@0.12.9: {}
 
   fsevents@2.3.3:
     optional: true
