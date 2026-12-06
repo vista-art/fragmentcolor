@@ -96,15 +96,26 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       # The tests open many devices at once, from parallel threads. Vulkan loaders before
-      # 1.4.345 look a device up for vkSetDebugUtilsObjectNameEXT under a different lock than
-      # the one vkDestroyDevice holds, so naming an object while another thread drops its
-      # device can read freed memory. Ubuntu 26.04's loader segfaults there under lavapipe.
-      # WGPU_DEBUG=0 keeps wgpu from enabling VK_EXT_debug_utils, which names the objects.
+      # 1.4.345 look a device up under a different lock than the one that guards their
+      # driver and device records, so a lookup can read a record another thread frees.
+      # Ubuntu 26.04's loader segfaults this way under lavapipe in two places:
+      # - vkSetDebugUtilsObjectNameEXT looks a device up while another thread's
+      #   vkDestroyDevice frees one. WGPU_DEBUG=0 keeps wgpu from enabling
+      #   VK_EXT_debug_utils, which names the objects.
+      # - Each vkEnumeratePhysicalDevices unloads the drivers that found no device. On a
+      #   runner with no GPU that means every Mesa driver but lavapipe, while a device that
+      #   another thread opens looks itself up through their records. VK_DRIVER_FILES
+      #   loads lavapipe alone, which always finds its device.
       - name: Tests
         id: tests
         env:
           WGPU_DEBUG: "0"
+          VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.json
         run: |
+          if [ ! -f "$VK_DRIVER_FILES" ]; then
+            echo "::error::No lavapipe driver manifest at $VK_DRIVER_FILES."
+            exit 1
+          fi
           sudo sysctl -w kernel.core_pattern=/tmp/core.%p
           ulimit -c unlimited
           cargo test
