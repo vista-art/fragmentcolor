@@ -61,7 +61,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       # WGPU_DEBUG=0 matches the Tests step of pull_request.yml, which explains the
       # Vulkan loader crash it avoids under lavapipe.
