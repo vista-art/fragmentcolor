@@ -41,8 +41,10 @@ jobs:
     uses: ./.github/workflows/dependency_notices.yml
 
   linux:
-    # rust-numpy refuses a free-threaded Python on a 32-bit target before Python 3.15,
-    # so the targets marked `free_threaded: false` build no 3.14t wheel.
+    # Every row names its free-threaded interpreters, which have no stable ABI and
+    # each need a wheel. rust-numpy refuses a free-threaded Python on a 32-bit target
+    # before 3.15, so those targets build only the 3.15t wheel. The `free_threaded`
+    # keys are not maturin's: keep them when regenerating this file.
     needs: notices
     runs-on: ${{ matrix.platform.runner }}
     strategy:
@@ -50,18 +52,22 @@ jobs:
         platform:
           - runner: ubuntu-22.04
             target: x86_64
+            free_threaded: python3.14t python3.15t
           - runner: ubuntu-22.04
             target: x86
-            free_threaded: false
+            free_threaded: python3.15t
           - runner: ubuntu-22.04
             target: aarch64
+            free_threaded: python3.14t python3.15t
           - runner: ubuntu-22.04
             target: armv7
-            free_threaded: false
+            free_threaded: python3.15t
           - runner: ubuntu-22.04
             target: s390x
+            free_threaded: python3.14t python3.15t
           - runner: ubuntu-22.04
             target: ppc64le
+            free_threaded: python3.14t python3.15t
     steps:
       - uses: actions/checkout@v7
       - name: Download the dependency notices
@@ -79,11 +85,10 @@ jobs:
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: auto
       - name: Build free-threaded wheels
-        if: matrix.platform.free_threaded != false
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
-          args: --release --out dist -i python3.14t
+          args: --release --out dist -i ${{ matrix.platform.free_threaded }}
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: auto
       - name: Upload wheels
@@ -100,14 +105,16 @@ jobs:
         platform:
           - runner: ubuntu-22.04
             target: x86_64
+            free_threaded: python3.14t python3.15t
           - runner: ubuntu-22.04
             target: x86
-            free_threaded: false
+            free_threaded: python3.15t
           - runner: ubuntu-22.04
             target: aarch64
+            free_threaded: python3.14t python3.15t
           - runner: ubuntu-22.04
             target: armv7
-            free_threaded: false
+            free_threaded: python3.15t
     steps:
       - uses: actions/checkout@v7
       - name: Download the dependency notices
@@ -125,11 +132,10 @@ jobs:
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: musllinux_1_2
       - name: Build free-threaded wheels
-        if: matrix.platform.free_threaded != false
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
-          args: --release --out dist -i python3.14t
+          args: --release --out dist -i ${{ matrix.platform.free_threaded }}
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: musllinux_1_2
       - name: Upload wheels
@@ -147,13 +153,15 @@ jobs:
           - runner: windows-latest
             target: x64
             python_arch: x64
+            free_threaded: python3.14t python3.15t
           - runner: windows-latest
             target: x86
             python_arch: x86
-            free_threaded: false
+            free_threaded: python3.15t
           - runner: windows-11-arm
             target: aarch64
             python_arch: arm64
+            free_threaded: python3.14t python3.15t
     steps:
       - uses: actions/checkout@v7
       - name: Download the dependency notices
@@ -170,17 +178,28 @@ jobs:
           target: ${{ matrix.platform.target }}
           args: --release --out dist
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      # Each free-threaded Python gets its own setup step, so the build finds the one it names.
       - uses: actions/setup-python@v7
-        if: matrix.platform.free_threaded != false
+        if: contains(matrix.platform.free_threaded, 'python3.14t')
         with:
           python-version: 3.14t
           architecture: ${{ matrix.platform.python_arch }}
-      - name: Build free-threaded wheels
-        if: matrix.platform.free_threaded != false
+      - name: Build free-threaded 3.14 wheels
+        if: contains(matrix.platform.free_threaded, 'python3.14t')
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
           args: --release --out dist -i python3.14t
+          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.15t
+          architecture: ${{ matrix.platform.python_arch }}
+      - name: Build free-threaded 3.15 wheels
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          args: --release --out dist -i python3.15t
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
       - name: Upload wheels
         uses: actions/upload-artifact@v7
@@ -216,11 +235,20 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: 3.14t
-      - name: Build free-threaded wheels
+      - name: Build free-threaded 3.14 wheels
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
           args: --release --out dist -i python3.14t
+          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.15t
+      - name: Build free-threaded 3.15 wheels
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          args: --release --out dist -i python3.15t
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
       - name: Upload wheels
         uses: actions/upload-artifact@v7

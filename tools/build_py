@@ -15,7 +15,11 @@ fi
 #
 # Usage:
 #   ./fc build_py            # release build
+#   ./fc build_py -i python  # a free-threaded wheel for the active free-threaded Python
 #   CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" ./fc build_py
+#
+# Arguments go to `maturin build`. A free-threaded Python has no stable ABI,
+# so maturin builds its wheel only when `-i` names it.
 #
 # Requirements:
 #   - maturin installed in PATH (pipx install maturin)
@@ -28,9 +32,9 @@ rm -f "$OUT_DIR"/fragmentcolor-*.whl 2>/dev/null || true
 
 # Build wheels (quiet by default)
 if [[ -n "${FC_VERBOSE:-}" ]]; then
-  maturin build --release --out "$OUT_DIR"
+  maturin build --release --out "$OUT_DIR" "$@"
 else
-  maturin build -q --release --out "$OUT_DIR"
+  maturin build -q --release --out "$OUT_DIR" "$@"
 fi
 
 # Best-effort codesign on macOS

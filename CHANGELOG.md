@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.10: Free-threaded wheels
+
+A patch release that restores free-threaded Python wheels on every platform, adds them for Python 3.15 and moves the dependencies to their newest releases. Every public signature stays the same.
+
+### Python
+
+- Every 64-bit target ships a free-threaded 3.14 wheel again. 0.12.9 built them on macOS alone, because a step guard also skipped the targets that left its matrix key out.
+- Python 3.15 gets free-threaded wheels on every target, 32-bit included. A 32-bit target still has no 3.14t wheel: rust-numpy supports a free-threaded Python there only from 3.15.
+- The Python healthcheck also tests the free-threaded 3.15 wheel. `./fc build_py` passes its arguments to `maturin build`, which builds a free-threaded wheel only when `-i` names the interpreter.
+
+### Dependencies
+
+- The crates move to their newest releases within their ranges, among them `serde` 1.0.230 and `serde_json` 1.0.157. `wgpu` and `naga` stay on 31.0.1, the newest.
+- Gradle 9.9.4 builds the Android AAR.
+- On the website, `@astrojs/vercel` moves to 12.0.1 and `starlight-blog` to 0.31.1. Astro stays on 7.4 until Starlight supports 7.5, whose Markdown renderer would load a second copy beside Starlight's.
+- Vite 8.4.2 builds the JavaScript example and the REPL. Playwright 1.66 runs the web healthcheck.
+- CI runs on Node 26, the active LTS.
+
 ## 0.12.9: Headless compute
 
 A patch release for apps that compute and render without a window. Renders on one `Renderer` take turns, a native render waits once two frames are on the GPU, a lost device returns an error from every call that needs it, and readbacks return as soon as their bytes land. Raw bytes fill any key with a fixed size, `read_storage` reads one field or item, six registry colormaps draw the right colors, and every binary package carries the licenses of the code it holds. From this release on a patch never changes a public signature, and CI fails one that does.
