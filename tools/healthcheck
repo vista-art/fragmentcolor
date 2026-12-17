@@ -326,10 +326,21 @@ ensure_playwright() {
   # unpacks them with the system `unzip`, and puts them in the folders under
   # `chromium-<build>` and `chromium_headless_shell-<build>` that `chromium.launch()` reads.
   #
-  # The lockfile pins playwright@1.65.2, which runs Chromium build 1255, Chrome 159.0.8154.6.
-  # Bump all three together: Playwright's `browsers.json` lists the build and the Chrome version.
-  local pw_build=1255
-  local pw_chrome=159.0.8154.6
+  # The build and the Chrome version come from the installed Playwright's `browsers.json`.
+  local pw_chromium pw_build pw_chrome
+  pw_chromium="$(cd "$dir" && node -e '
+    const path = require("path"), fs = require("fs");
+    const playwright = path.dirname(require.resolve("playwright/package.json"));
+    const core = path.dirname(require.resolve("playwright-core/package.json", { paths: [playwright] }));
+    const browsers = JSON.parse(fs.readFileSync(path.join(core, "browsers.json"), "utf8")).browsers;
+    const chromium = browsers.find((browser) => browser.name === "chromium");
+    console.log(chromium.revision, chromium.browserVersion);
+  ')" || {
+    echo "[ensure_playwright] no Chromium build in Playwright's browsers.json (continuing)"
+    return 0
+  }
+  read -r pw_build pw_chrome <<< "$pw_chromium"
+  echo "[ensure_playwright] Playwright runs Chromium build $pw_build, Chrome $pw_chrome"
   local pw_cache="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
   mkdir -p "$pw_cache"
   # The installer goes first, and the fallback fetches what it left out.
