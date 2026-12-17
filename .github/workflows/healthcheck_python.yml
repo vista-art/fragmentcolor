@@ -23,6 +23,17 @@ permissions:
 jobs:
   healthcheck-python:
     runs-on: ubuntu-latest
+    # The free-threaded leg tests the wheel built for that Python alone, since it
+    # can't load the abi3 wheel, and maturin builds it only when `-i` names it.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: '3.x'
+            build_args: ''
+          - python: '3.15t'
+            build_args: '-i python'
+    name: healthcheck-python (${{ matrix.python }})
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -40,7 +51,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.x'
+          python-version: ${{ matrix.python }}
 
       - name: Install maturin
         run: |
@@ -50,7 +61,7 @@ jobs:
       - name: Build wheel
         run: |
           chmod +x ./tools/build_py
-          ./tools/build_py
+          ./tools/build_py ${{ matrix.build_args }}
 
       - name: Create venv and install wheel
         run: |

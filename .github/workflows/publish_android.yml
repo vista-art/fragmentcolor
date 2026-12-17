@@ -84,7 +84,7 @@ jobs:
       - name: Gradle cache
         uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: "9.9.3"
+          gradle-version: "9.9.4"
 
       - name: Build .so for all 4 ABIs + regenerate Kotlin bindings
         run: |
