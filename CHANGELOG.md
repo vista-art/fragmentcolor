@@ -12,10 +12,10 @@ A patch release that restores free-threaded Python wheels on every platform, add
 
 ### Dependencies
 
-- The crates move to their newest releases within their ranges, among them `serde` 1.0.230 and `serde_json` 1.0.157. `wgpu` and `naga` stay on 31.0.1, the newest.
+- The crates move to their newest releases within their ranges, among them `serde` 1.0.230, `serde_json` 1.0.157 and `tokio` 1.54.2. `wgpu` and `naga` stay on 31.0.1, the newest.
 - Gradle 9.9.4 builds the Android AAR.
-- On the website, `@astrojs/vercel` moves to 12.0.1 and `starlight-blog` to 0.31.1. Astro stays on 7.4 until Starlight supports 7.5, whose Markdown renderer would load a second copy beside Starlight's.
-- Vite 8.4.2 builds the JavaScript example and the REPL. Playwright 1.66 runs the web healthcheck.
+- On the website, `@astrojs/starlight` moves to 0.43.3, `@astrojs/vercel` to 12.0.2 and `starlight-blog` to 0.31.1. Astro stays on 7.4 until Starlight supports 7.5, whose Markdown renderer would load a second copy beside Starlight's.
+- Every web project builds with Vite 8.4.4, and Playwright 1.66 runs the web healthcheck.
 - CI runs on Node 26, the active LTS.
 
 ## 0.12.9: Headless compute
