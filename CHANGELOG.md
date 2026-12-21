@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.12.11: Runtime-sized arrays
+
+A patch release that lets one shader read a storage array of any length. Every public signature stays the same.
+
+### Highlights
+
+- A storage root can be an `array<T>` with no length, or a struct that ends in one. The bytes passed to `shader.set` give it its length, and the shader reads that length with `arrayLength`.
+- A compute shader and a render shader that share the array by name share its length too, so only one of them sets it.
+
+### Upgrading from 0.12.10
+
+0.12.11 keeps every public signature. One change in behavior can show:
+
+- Two `set` calls made while another thread draws the shader land in the order they were made. A root's bytes and one of its items could land in either order, so the older value sometimes won.
+
+### Shaders and storage
+
+- `Shader::new` takes a runtime-sized array, which it refused with `TypeMismatch`. Bytes on the root, or on the array inside it such as `"swarm.items"`, hold whole items, and a partial item is an error that names the item's size. Items take keys such as `"swarm.items[3].pos"`, as the items of a fixed array do.
+- A new length keeps the fields before the array as a compute pass left them. It puts a new buffer behind the root and builds no pipeline, since the pipeline is the same at every length.
+- Between shaders that share the root, the latest bytes give the array its length and its items. A shader that never sets the root takes the length its buffer has, in the first frame too, whichever pass comes first.
+- `read_storage` returns a runtime-sized array at the length its buffer has, through any shader that declares the root.
+- `render` refuses an array longer than the device binds with `LimitError` before it takes a frame.
+
+### Docs
+
+- The guides on storage buffers and compute-driven simulation use runtime-sized arrays, so the particle count lives in one place.
+
 ## 0.12.10: Free-threaded wheels
 
 A patch release that restores free-threaded Python wheels on every platform, adds them for Python 3.15 and moves the dependencies to their newest releases. Every public signature stays the same.
