@@ -29,8 +29,10 @@ created uploads each field and item it ever set.
 in Kotlin, and blocks until the bytes arrive in Python. Only the web yields
 while it waits, until the browser maps the copy. On native the call blocks
 the thread that awaits it until the GPU finishes the copy, for at most 10
-seconds, and fails after that. Python holds the GIL meanwhile, so other
-Python threads wait too.
+seconds, and fails after that. In the standard Python build the call holds
+the GIL meanwhile, so other Python threads wait too. The free-threaded
+build lets them run, though any garbage collection that starts before the
+call returns pauses them all until it does.
 
 The result holds exactly as many bytes as the key spans, also for a key
 of `f16` values, which can span 2 or 6 bytes and reads back as 2-byte
