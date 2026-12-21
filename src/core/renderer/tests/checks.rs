@@ -1957,3 +1957,65 @@ fn candidates_hold_no_experimental_feature() {
 
     assert!(experimental.is_empty(), "{experimental}");
 }
+
+/// A compute shader over an array whose bytes give it its length.
+const OPEN_ARRAY: &str = "@group(0) @binding(0) var<storage, read_write> open_values: array<u32>;
+@compute @workgroup_size(1) fn cs_main() { open_values[0] = arrayLength(&open_values); }";
+
+// Story: every length of a runtime-sized array draws with one pipeline, and the
+// buffer behind it has exactly the bytes the array holds.
+#[test]
+fn every_length_shares_one_pipeline() {
+    pollster::block_on(async move {
+        let (renderer, context, uncaptured) = setup().await.expect("render context");
+        let target = renderer
+            .create_texture_target([4u32, 4u32])
+            .await
+            .expect("target");
+        let shader = Shader::new(OPEN_ARRAY).expect("shader");
+        for length in [1usize, 64, 3] {
+            shader
+                .set("open_values", vec![0u8; length * 4])
+                .expect("whole items");
+            renderer.render(&shader, &target).expect("render");
+            let (buffer, size) = context.find_root("open_values").expect("a buffer");
+            assert_eq!(
+                (buffer.size(), size),
+                (length as u64 * 4, length as u64 * 4)
+            );
+        }
+        assert_eq!(context.compute_pipelines.len(), 1);
+        assert!(uncaptured.lock().is_empty(), "{:?}", uncaptured.lock());
+    });
+}
+
+// Story: an array longer than the device binds fails with an error that names the root and
+// the limit, before the frame. The root keeps its buffer, and a shorter array draws again.
+#[test]
+fn an_array_past_the_limit_fails() {
+    pollster::block_on(async move {
+        let (_renderer, context, uncaptured) = setup().await.expect("render context");
+        let mut small = copy_context(&context);
+        small.limits.max_storage_buffer_binding_size = 64;
+        let (renderer, context) = adopt(small);
+        let target = SpyTarget::new(&context, wgpu::TextureUsages::RENDER_ATTACHMENT);
+        let shader = Shader::new(OPEN_ARRAY).expect("shader");
+        shader.set("open_values", vec![0u8; 64]).expect("fits");
+        renderer.render(&shader, &target).expect("at the limit");
+        shader.set("open_values", vec![0u8; 68]).expect("too long");
+        for _ in 0..2 {
+            let error = renderer.render(&shader, &target).unwrap_err().to_string();
+            assert!(
+                error.contains(
+                    "'open_values' at @group(0) @binding(0) needs max_storage_buffer_binding_size of at least 68, and the device has 64"
+                ),
+                "{error}"
+            );
+            let (_, size) = context.find_root("open_values").expect("a buffer");
+            assert_eq!(size, 64);
+        }
+        shader.set("open_values", vec![0u8; 32]).expect("shorter");
+        renderer.render(&shader, &target).expect("shorter");
+        assert!(uncaptured.lock().is_empty(), "{:?}", uncaptured.lock());
+    });
+}

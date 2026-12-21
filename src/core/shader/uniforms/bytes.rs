@@ -4,11 +4,13 @@
 use std::collections::{BinaryHeap, HashMap};
 use std::mem;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
 use crate::ShaderError;
 
-use super::input::refuse_count;
+use super::input::{UniformInput, refuse_count};
+use super::runtime_array::{RuntimeArray, WORD, read_stride};
 
 use super::{ArrayElement, PushEntry, StorageEntry, StructField, StructShape};
 use super::{Uniform, UniformData};
@@ -17,20 +19,101 @@ use super::{Uniform, UniformData};
 pub(crate) struct UniformStorage {
     pub(crate) uniform_bytes: Vec<u8>,
     pub(crate) uniforms: HashMap<String, (u32, u32, Uniform)>, // (offset, size, original data)
-    // CPU-side blobs for storage buffers: root name -> raw bytes
-    pub(crate) storage_blobs: HashMap<String, Vec<u8>>,
+    // CPU-side blobs for storage buffers, by root name
+    storage_blobs: HashMap<String, StorageBlob>,
     // What changed in each storage root on the CPU, and how far each buffer behind it has caught up.
     storage_changes: HashMap<String, StorageChanges>,
     // CPU-side blobs for push constants: root name -> raw bytes
     pub(crate) push_blobs: HashMap<String, Vec<u8>>,
 }
 
-/// The bytes a storage key covers, as a `range` in its `root`, whose declared size is `span`.
+/// The bytes a storage key covers, as a `range` in a buffer of `size` bytes.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct StorageSlice {
-    pub root: String,
-    pub span: u64,
+    pub size: u64,
     pub range: Range<u64>,
+}
+
+/// What gives a storage root its size, the weakest claim first.
+///
+/// Shaders that declare one root share its buffer, so their claims decide what it holds.
+/// The latest set gives a runtime-sized array its length and its items,
+/// and a shader with a weaker claim takes the length the buffer has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Sizing {
+    /// A runtime-sized array no `set` gave a length.
+    Unset,
+    /// The types the shader declares.
+    Declared,
+    /// The bytes a `set` gave a runtime-sized array, by its place among every such set.
+    Set(u64),
+}
+
+/// The buffer a shader asks for behind a storage root.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RootSize {
+    /// The bytes that hold the shader's own copy, in whole words.
+    pub size: u64,
+    /// The least bytes the root binds at.
+    pub least: u64,
+    /// The whole words before a runtime-sized array, or all of them for declared types.
+    pub head: u64,
+    pub sizing: Sizing,
+}
+
+/// The CPU bytes of one storage root.
+#[derive(Debug, Clone)]
+struct StorageBlob {
+    bytes: Vec<u8>,
+    /// The runtime-sized array the root is, or ends in.
+    array: Option<RuntimeArray>,
+    sizing: Sizing,
+}
+
+impl StorageBlob {
+    /// The zero bytes of the storage root `name`. A runtime-sized array starts at the fewest items it binds.
+    fn new(name: &str, entry: &StorageEntry) -> Result<Self, ShaderError> {
+        let array = RuntimeArray::find(entry);
+        let (size, sizing) = match &array {
+            Some(array) => (array.trim(0), Sizing::Unset),
+            None => (entry.span as usize, Sizing::Declared),
+        };
+        Ok(Self {
+            bytes: allocate_zeros(name, size)?,
+            array,
+            sizing,
+        })
+    }
+
+    /// Replaces the bytes from `lead` to the end, which gives `array` its length.
+    fn resize(
+        &mut self,
+        array: RuntimeArray,
+        key: &str,
+        lead: usize,
+        bytes: &[u8],
+    ) -> Result<(), ShaderError> {
+        static NEXT_SET: AtomicU64 = AtomicU64::new(0);
+        array.check(key, lead, bytes.len())?;
+        self.bytes.truncate(lead);
+        self.bytes.extend_from_slice(bytes);
+        self.sizing = Sizing::Set(NEXT_SET.fetch_add(1, Ordering::Relaxed));
+        Ok(())
+    }
+
+    fn measure(&self) -> RootSize {
+        let bytes = self.bytes.len();
+        let (size, least, head) = match &self.array {
+            Some(array) => (array.bind(bytes), array.bind(0), array.offset),
+            None => (bytes, bytes, bytes.next_multiple_of(WORD)),
+        };
+        RootSize {
+            size: size.next_multiple_of(WORD) as u64,
+            least: least.next_multiple_of(WORD) as u64,
+            head: (head - head % WORD) as u64,
+            sizing: self.sizing,
+        }
+    }
 }
 
 impl UniformStorage {
@@ -69,10 +152,13 @@ impl UniformStorage {
         // For storage buffers AND push constants, we keep a separate CPU blob
         // and do not write to uniform_bytes.
         // For other value types, append to uniform_bytes and index by offset.
-        let base_offset = self.uniform_bytes.len() as u32;
-
         let is_storage = matches!(uniform.data, UniformData::Storage(_));
         let is_push = matches!(uniform.data, UniformData::PushConstant(_));
+        // A root with bytes of its own starts at their first one.
+        let base_offset = match is_storage || is_push {
+            true => 0,
+            false => self.uniform_bytes.len() as u32,
+        };
         if !is_storage && !is_push {
             // Reflected values are all zero, so the root starts as zero bytes.
             let size = uniform.data.size() as usize;
@@ -125,10 +211,12 @@ impl UniformStorage {
 
         // Storage buffers have their own GPU buffer; create a CPU blob and index fields with offsets
         if let UniformData::Storage(data) = &uniform.data
-            && let Some(StorageEntry { inner, span, .. }) = data.iter().next()
+            && let Some(entry @ StorageEntry { inner, span, .. }) = data.first()
         {
-            self.storage_blobs
-                .insert(uniform.name.clone(), allocate_zeros(&uniform.name, *span)?);
+            self.storage_blobs.insert(
+                uniform.name.clone(),
+                StorageBlob::new(&uniform.name, entry)?,
+            );
 
             // Index fields with their declared offsets relative to the storage blob
             if let Some(inner_shape) = inner.first()
@@ -181,8 +269,8 @@ impl UniformStorage {
         if let UniformData::PushConstant(data) = &uniform.data
             && let Some(PushEntry { inner, span }) = data.iter().next()
         {
-            self.push_blobs
-                .insert(uniform.name.clone(), allocate_zeros(&uniform.name, *span)?);
+            let zeros = allocate_zeros(&uniform.name, *span as usize)?;
+            self.push_blobs.insert(uniform.name.clone(), zeros);
 
             // Index fields for direct access if it's a struct
             if let Some(inner_shape) = inner.first()
@@ -218,25 +306,44 @@ impl UniformStorage {
         Ok(())
     }
 
-    /// Replaces the bytes of the storage root `root`, which must be exactly its size.
-    pub fn set_storage_bytes(&mut self, root: &str, bytes: &[u8]) -> Result<(), ShaderError> {
-        let blob = self
-            .storage_blobs
-            .get_mut(root)
-            .ok_or_else(|| ShaderError::UniformNotFound(root.into()))?;
-        replace_blob(root, blob, bytes)?;
-        let len = blob.len();
-        mark_storage(&mut self.storage_changes, root, 0..len);
-        Ok(())
+    /// Shapes `input` to the type declared for `key`.
+    /// Bytes for a runtime-sized array, or for the root that ends in it, hold whole items.
+    pub(crate) fn shape_input(
+        &self,
+        key: &str,
+        input: UniformInput,
+    ) -> Result<UniformData, ShaderError> {
+        let slot = self.shape(key)?;
+        let array = match &input {
+            UniformInput::Bytes(_) => self.find_array(key),
+            _ => None,
+        };
+        match (input, array) {
+            (UniformInput::Bytes(bytes), Some((array, lead))) => {
+                array.check(key, lead, bytes.len())?;
+                Ok(UniformData::Bytes(bytes))
+            }
+            (input, _) => input.resolve(key, slot),
+        }
     }
 
-    /// Replaces the bytes of the push-constant root `root`, which must be exactly its size.
-    pub fn set_push_bytes(&mut self, root: &str, bytes: &[u8]) -> Result<(), ShaderError> {
-        let blob = self
-            .push_blobs
-            .get_mut(root)
-            .ok_or_else(|| ShaderError::UniformNotFound(root.into()))?;
-        replace_blob(root, blob, bytes)
+    /// The runtime-sized array that bytes for `key` give a length, and where those bytes
+    /// start in its root. `key` names the array or its whole root.
+    fn find_array(&self, key: &str) -> Option<(RuntimeArray, usize)> {
+        if let Some(blob) = self.storage_blobs.get(key) {
+            return blob.array.map(|array| (array, 0));
+        }
+        let (_, _, uniform) = self.uniforms.get(key)?;
+        read_stride(&uniform.data)?;
+        let array = self.storage_blobs.get(split_root(key))?.array?;
+        Some((array, array.offset))
+    }
+
+    /// Whether `key` reaches into a root that ends in a runtime-sized array,
+    /// where a set of its bytes can give an item the place it lacks.
+    pub(crate) fn can_grow(&self, key: &str) -> bool {
+        let blob = self.storage_blobs.get(split_root(key));
+        blob.is_some_and(|blob| blob.array.is_some())
     }
 
     /// Update a single uniform
@@ -244,222 +351,139 @@ impl UniformStorage {
         if let UniformData::Bytes(bytes) = value {
             return self.write_bytes(key, bytes);
         }
-        // Fast path: exact key exists in the index
-        if let Some((offset, size, uniform)) = self.uniforms.get_mut(key) {
+        if let Some((_, _, uniform)) = self.uniforms.get_mut(key) {
             // A texture takes the incoming id and keeps the slot's reflected metadata.
             // Id 0 unsets the slot.
-            match (&uniform.data, value) {
-                (UniformData::Texture(existing), UniformData::Texture(incoming)) => {
-                    let merged = crate::texture::TextureMeta {
-                        id: incoming.id,
-                        ..existing.clone()
-                    };
-                    uniform.data = UniformData::Texture(merged);
-                }
-                _ => {
-                    if mem::discriminant(value) != mem::discriminant(&uniform.data) {
-                        return Err(ShaderError::TypeMismatch(key.into()));
-                    }
-                    uniform.data = value.clone();
-                }
-            }
-
-            // Write into CPU-side blobs
-            // 1) Uniform buffer bytes for classic uniforms
-            // Determine root names first so we can avoid writing storage/push fields into uniform_bytes.
-            let root = key.split('.').next().unwrap_or(key);
-            let is_storage_root = self.storage_blobs.contains_key(root);
-            let is_push_constant_root = self.push_blobs.contains_key(root);
-            if !is_storage_root
-                && !is_push_constant_root
-                && !matches!(
-                    value,
-                    UniformData::Texture(_)
-                        | UniformData::Sampler(_)
-                        | UniformData::Storage(_)
-                        | UniformData::PushConstant(_)
-                )
+            if let (UniformData::Texture(existing), UniformData::Texture(incoming)) =
+                (&mut uniform.data, value)
             {
-                let value_bytes = value.to_bytes();
-                if value_bytes.len() == *size as usize {
-                    let start = *offset as usize;
-                    let end = start + value_bytes.len();
-                    if end <= self.uniform_bytes.len() {
-                        self.uniform_bytes[start..end].copy_from_slice(&value_bytes);
-                    }
-                }
+                existing.id = incoming.id;
+                return Ok(());
             }
-
-            // 2) Storage buffer blobs
-            if let Some(blob) = self.storage_blobs.get_mut(root) {
-                match value {
-                    UniformData::Storage(data) if key == root => {
-                        if let Some(StorageEntry { inner, span, .. }) = data.iter().next()
-                            && let Some(shape) = inner.first()
-                        {
-                            // Write full storage blob from inner
-                            let data = shape.to_bytes();
-                            let n = (*span as usize).min(data.len());
-                            if blob.len() < *span as usize {
-                                blob.resize(*span as usize, 0);
-                            }
-                            blob[0..n].copy_from_slice(&data[0..n]);
-                            if n < blob.len() {
-                                for b in blob[n..].iter_mut() {
-                                    *b = 0;
-                                }
-                            }
-                            let len = blob.len();
-                            mark_storage(&mut self.storage_changes, root, 0..len);
-                        }
-                    }
-                    _ => {
-                        // Nested field: copy at offset
-                        let start = *offset as usize;
-                        let data = value.to_bytes();
-                        let end = start.saturating_add(data.len());
-                        if end <= blob.len() {
-                            blob[start..end].copy_from_slice(&data);
-                            mark_storage(&mut self.storage_changes, root, start..end);
-                        }
-                    }
-                }
-            }
-
-            // 3) Push constant blobs (root or nested field)
-            if let Some(blob) = self.push_blobs.get_mut(root) {
-                match value {
-                    UniformData::PushConstant(data) if key == root => {
-                        if let Some(PushEntry { inner, span }) = data.iter().next()
-                            && let Some(shape) = inner.first()
-                        {
-                            let data = shape.to_bytes();
-                            let n = (*span as usize).min(data.len());
-                            if blob.len() < *span as usize {
-                                blob.resize(*span as usize, 0);
-                            }
-                            blob[0..n].copy_from_slice(&data[0..n]);
-                            if n < blob.len() {
-                                for b in blob[n..].iter_mut() {
-                                    *b = 0;
-                                }
-                            }
-                        }
-                    }
-                    _ => {
-                        // Nested field update
-                        let start = *offset as usize;
-                        let data = value.to_bytes();
-                        let end = start.saturating_add(data.len());
-                        if end <= blob.len() {
-                            blob[start..end].copy_from_slice(&data);
-                        }
-                    }
-                }
-            }
-
-            Ok(())
-        } else {
-            // Slow path: keys with array indices like "data.arr[3].field" or "u[2]"
-            let (root, blob, start, leaf) = self.locate_key(key)?;
-            let bytes = value.to_bytes();
-            if mem::discriminant(value) != mem::discriminant(leaf)
-                || bytes.len() != leaf.size() as usize
-            {
+            if mem::discriminant(value) != mem::discriminant(&uniform.data) {
                 return Err(ShaderError::TypeMismatch(key.into()));
             }
-
-            let target = match blob {
-                Blob::Uniform => Some(&mut self.uniform_bytes),
-                Blob::Storage => self.storage_blobs.get_mut(&root),
-                Blob::Push => self.push_blobs.get_mut(&root),
-            };
-            let end = start.saturating_add(bytes.len());
-            match target {
-                Some(target) if end <= target.len() => target[start..end].copy_from_slice(&bytes),
-                _ => return Err(ShaderError::InvalidKey(key.into())),
-            }
-            if blob == Blob::Storage {
-                mark_storage(&mut self.storage_changes, &root, start..end);
-            }
-            Ok(())
+            uniform.data = value.clone();
+        } else if mem::discriminant(value) != mem::discriminant(self.shape(key)?) {
+            // An item of an array, such as "data.arr[3].field" or "u[2]", has no entry of its own.
+            return Err(ShaderError::TypeMismatch(key.into()));
         }
+        let (root, blob, range) = self.locate_bytes(key, None)?;
+        let bytes = value.to_bytes();
+        if bytes.len() != range.len() {
+            return Err(ShaderError::TypeMismatch(key.into()));
+        }
+        self.write_range(key, root, blob, range, &bytes)
     }
 
     /// Writes raw bytes over `key`, a whole root, a field or an item, in the layout the GPU reads.
     /// The key keeps its declared type, so a typed set or get of it works as before.
     fn write_bytes(&mut self, key: &str, bytes: &[u8]) -> Result<(), ShaderError> {
-        if self.storage_blobs.contains_key(key) {
-            return self.set_storage_bytes(key, bytes);
+        if let Some((array, lead)) = self.find_array(key) {
+            let root = split_root(key);
+            let blob = self
+                .storage_blobs
+                .get_mut(root)
+                .ok_or_else(|| ShaderError::UniformNotFound(root.into()))?;
+            blob.resize(array, key, lead, bytes)?;
+            // The claim on the size carries every item to each buffer, so the log keeps the head alone.
+            if let Some(changes) = self.storage_changes.get_mut(root) {
+                changes.forget(array.offset.next_multiple_of(WORD));
+            }
+            mark_storage(&mut self.storage_changes, root, lead..array.offset);
+            return Ok(());
         }
-        if self.push_blobs.contains_key(key) {
-            return self.set_push_bytes(key, bytes);
-        }
-        let (root, blob, range) = self.locate_bytes(key)?;
+        let (root, blob, range) = self.locate_bytes(key, None)?;
         if bytes.len() != range.len() {
             return Err(refuse_count(key, range.len(), bytes.len()));
         }
+        self.write_range(key, root, blob, range, bytes)
+    }
+
+    /// Copies `bytes` over `range` of the root `root`, and records the change to a storage root.
+    fn write_range(
+        &mut self,
+        key: &str,
+        root: &str,
+        blob: Blob,
+        range: Range<usize>,
+        bytes: &[u8],
+    ) -> Result<(), ShaderError> {
         let target = match blob {
             Blob::Uniform => Some(&mut self.uniform_bytes),
-            Blob::Storage => self.storage_blobs.get_mut(&root),
-            Blob::Push => self.push_blobs.get_mut(&root),
+            Blob::Storage => self.storage_blobs.get_mut(root).map(|blob| &mut blob.bytes),
+            Blob::Push => self.push_blobs.get_mut(root),
         };
-        match target {
-            Some(target) if range.end <= target.len() => {
-                target[range.clone()].copy_from_slice(bytes)
-            }
-            _ => return Err(ShaderError::InvalidKey(key.into())),
-        }
+        target
+            .and_then(|target| target.get_mut(range.clone()))
+            .ok_or_else(|| ShaderError::InvalidKey(key.into()))?
+            .copy_from_slice(bytes);
         if blob == Blob::Storage {
-            mark_storage(&mut self.storage_changes, &root, range);
+            mark_storage(&mut self.storage_changes, root, range);
         }
         Ok(())
     }
 
     /// Where the bytes of `key` live: its root, the blob that holds the root, and their range there.
-    fn locate_bytes(&self, key: &str) -> Result<(String, Blob, Range<usize>), ShaderError> {
-        if let Some((offset, size, _)) = self.uniforms.get(key) {
-            let root = key.split('.').next().unwrap_or(key).to_string();
-            let blob = if self.storage_blobs.contains_key(&root) {
-                Blob::Storage
-            } else if self.push_blobs.contains_key(&root) {
-                Blob::Push
-            } else {
-                Blob::Uniform
+    /// `held` is the bytes a storage root holds in place of the shader's own copy, as its buffer does.
+    fn locate_bytes<'key>(
+        &self,
+        key: &'key str,
+        held: Option<usize>,
+    ) -> Result<(&'key str, Blob, Range<usize>), ShaderError> {
+        let root = split_root(key);
+        let Some((offset, size, uniform)) = self.uniforms.get(key) else {
+            let (blob, start, leaf) = self.locate_key(key, held)?;
+            let end = start.saturating_add(leaf.size() as usize);
+            return Ok((root, blob, start..end));
+        };
+        let start = *offset as usize;
+        let end = start.saturating_add(*size as usize);
+        if let Some(blob) = self.storage_blobs.get(root) {
+            // A root and a runtime-sized array both run to the root's last byte.
+            let open = root == key || read_stride(&uniform.data).is_some();
+            let end = match open {
+                true => held.unwrap_or(blob.bytes.len()),
+                false => end,
             };
-            let start = *offset as usize;
-            return Ok((root, blob, start..start.saturating_add(*size as usize)));
+            return Ok((root, Blob::Storage, start..end));
         }
-        let (root, blob, start, leaf) = self.locate_key(key)?;
-        Ok((
-            root,
-            blob,
-            start..start.saturating_add(leaf.size() as usize),
-        ))
+        let blob = match self.push_blobs.contains_key(root) {
+            true => Blob::Push,
+            false => Blob::Uniform,
+        };
+        Ok((root, blob, start..end))
     }
 
-    /// The storage root `key` names, or the root of the field or item it names, with the bytes
-    /// it covers there. `None` when the shader declares no storage root of that name.
-    pub(crate) fn locate_storage(&self, key: &str) -> Result<Option<StorageSlice>, ShaderError> {
-        let root = key.split(['.', '[']).next().unwrap_or(key);
-        let span = match self.uniforms.get(root) {
-            Some((_, _, uniform)) => match &uniform.data {
-                UniformData::Storage(entries) => entries.first().map(|entry| entry.span as u64),
-                _ => None,
-            },
-            None => None,
-        };
-        let Some(span) = span else {
+    /// The buffer the shader asks for behind the storage root `root`.
+    pub(crate) fn measure_root(&self, root: &str) -> Option<RootSize> {
+        self.storage_blobs.get(root).map(StorageBlob::measure)
+    }
+
+    /// The names of the storage roots.
+    pub(crate) fn list_roots(&self) -> Vec<String> {
+        self.storage_blobs.keys().cloned().collect()
+    }
+
+    /// The bytes `key` covers in the buffer behind its storage root, or `None` when the
+    /// shader declares no storage root of that name. `size` is the buffer's size,
+    /// which gives a runtime-sized array its length there, whatever the shader's copy holds.
+    pub(crate) fn locate_storage(
+        &self,
+        key: &str,
+        size: Option<u64>,
+    ) -> Result<Option<StorageSlice>, ShaderError> {
+        let Some(blob) = self.storage_blobs.get(split_root(key)) else {
             return Ok(None);
         };
-        let range = if root == key {
-            0..span
-        } else {
-            let (_, _, range) = self.locate_bytes(key)?;
-            range.start as u64..range.end as u64
+        let need = blob.measure();
+        let (size, held) = match (&blob.array, size) {
+            (Some(array), Some(size)) => (size.max(need.least), Some(array.trim(size as usize))),
+            _ => (need.size, None),
         };
-        let root = root.to_string();
-        Ok(Some(StorageSlice { root, span, range }))
+        let (_, _, range) = self.locate_bytes(key, held)?;
+        let range = range.start as u64..range.end as u64;
+        Ok(Some(StorageSlice { size, range }))
     }
 
     /// The declared type of `key`, including nested and indexed keys like `buf.items[2].v`.
@@ -467,17 +491,21 @@ impl UniformStorage {
         if let Some((_, _, uniform)) = self.uniforms.get(key) {
             return Ok(&uniform.data);
         }
-        self.locate_key(key).map(|(_, _, _, leaf)| leaf)
+        self.locate_key(key, None).map(|(_, _, leaf)| leaf)
     }
 
     /// Finds a key that the index does not hold by walking its root's declared shape.
-    /// Returns the root's name and blob, with the key's byte offset in that blob and its type.
-    fn locate_key(&self, key: &str) -> Result<(String, Blob, usize, &UniformData), ShaderError> {
+    /// Returns the root's blob, with the key's byte offset in that blob and its type.
+    fn locate_key(
+        &self,
+        key: &str,
+        held: Option<usize>,
+    ) -> Result<(Blob, usize, &UniformData), ShaderError> {
         let (root, parts) = parse_key(key)?;
         let (root_offset, _, uniform) = self
             .uniforms
-            .get(&root)
-            .ok_or_else(|| ShaderError::UniformNotFound(root.clone()))?;
+            .get(root)
+            .ok_or_else(|| ShaderError::UniformNotFound(root.into()))?;
         let (blob, base, shape) = match &uniform.data {
             UniformData::Storage(data) => (
                 Blob::Storage,
@@ -491,11 +519,12 @@ impl UniformStorage {
                 data.first()
                     .and_then(|PushEntry { inner, .. }| inner.first()),
             ),
-            other => (Blob::Uniform, *root_offset, Some(other)),
+            other => (Blob::Uniform, *root_offset as usize, Some(other)),
         };
         let shape = shape.ok_or_else(|| ShaderError::InvalidKey(key.into()))?;
-        let (offset, leaf) = locate(shape, &parts, key)?;
-        Ok((root, blob, base.saturating_add(offset) as usize, leaf))
+        let own = self.storage_blobs.get(root).map(|blob| blob.bytes.len());
+        let (offset, leaf) = locate(shape, &parts, key, held.or(own).unwrap_or(0))?;
+        Ok((blob, base.saturating_add(offset), leaf))
     }
 
     /// List all top-level uniforms
@@ -523,47 +552,13 @@ impl UniformStorage {
 
     /// Get a uniform as bytes by key
     pub fn get_bytes(&self, key: &str) -> Option<&[u8]> {
-        // Fast path: exact key was indexed
-        if let Some((offset, size, uniform)) = self.uniforms.get(key) {
-            if matches!(uniform.data, UniformData::PushConstant(_))
-                && let Some(blob) = self.push_blobs.get(key)
-            {
-                let end = (*size as usize).min(blob.len());
-                return Some(&blob[0..end]);
-            }
-
-            let root = if matches!(uniform.data, UniformData::Storage(_)) {
-                key
-            } else {
-                key.split('.').next().unwrap_or(key)
-            };
-
-            if let Some(blob) = self.storage_blobs.get(root) {
-                let start = *offset as usize;
-                let end = start + *size as usize;
-                return Some(&blob[start..end]);
-            }
-            if let Some(blob) = self.push_blobs.get(root) {
-                let start = *offset as usize;
-                let end = start + *size as usize;
-                return Some(&blob[start..end]);
-            }
-
-            // Fallback to uniform_bytes for classic uniforms
-            let start = *offset as usize;
-            let end = start + *size as usize;
-            return Some(&self.uniform_bytes[start..end]);
-        }
-
-        // Slow path: compute offsets from array/struct shapes and return a slice
-        let (root, blob, start, leaf) = self.locate_key(key).ok()?;
-        let end = start.saturating_add(leaf.size() as usize);
+        let (root, blob, range) = self.locate_bytes(key, None).ok()?;
         let source = match blob {
             Blob::Uniform => &self.uniform_bytes,
-            Blob::Storage => self.storage_blobs.get(&root)?,
-            Blob::Push => self.push_blobs.get(&root)?,
+            Blob::Storage => &self.storage_blobs.get(root)?.bytes,
+            Blob::Push => self.push_blobs.get(root)?,
         };
-        source.get(start..end)
+        source.get(range)
     }
 
     /// The word ranges of the storage root `root` that the buffer with the id `buffer` lacks.
@@ -577,6 +572,30 @@ impl UniformStorage {
         self.storage_changes
             .get(root)
             .map_or_else(Vec::new, |changes| changes.list(buffer))
+    }
+
+    /// The word ranges of the storage root `root` to upload to the buffer with the id `buffer`,
+    /// which holds `size` bytes that the claim `sizing` gave it. A set that gave a runtime-sized
+    /// array its length after that claim takes every item along. A set made while the
+    /// array was longer can reach past the buffer's end, so the ranges stop there.
+    pub(crate) fn list_missing(
+        &self,
+        root: &str,
+        buffer: u64,
+        sizing: Sizing,
+        size: u64,
+    ) -> Vec<Range<usize>> {
+        let size = size as usize;
+        let mut ranges = self.list_changes(root, buffer);
+        let own = self.measure_root(root);
+        if let Some(own) = own.filter(|own| own.sizing > sizing) {
+            ranges.push(own.head as usize..size);
+        }
+        ranges
+            .iter_mut()
+            .for_each(|range| range.end = range.end.min(size));
+        ranges.retain(|range| !range.is_empty());
+        merge_ranges(ranges)
     }
 
     /// Records that `buffer` holds every change to the storage root `root`
@@ -601,9 +620,9 @@ fn reserve(bytes: &mut Vec<u8>, name: &str, size: usize) -> Result<(), ShaderErr
 
 /// `span` zero bytes for the root `name`. A reservation probes for the memory first,
 /// and `vec!` then asks the allocator for zeroed pages, which stay untouched until written.
-fn allocate_zeros(name: &str, span: u32) -> Result<Vec<u8>, ShaderError> {
-    reserve(&mut Vec::new(), name, span as usize)?;
-    Ok(vec![0u8; span as usize])
+fn allocate_zeros(name: &str, span: usize) -> Result<Vec<u8>, ShaderError> {
+    reserve(&mut Vec::new(), name, span)?;
+    Ok(vec![0u8; span])
 }
 
 /// The changes to one storage root, and how far each buffer behind it has caught up.
@@ -651,6 +670,14 @@ impl StorageChanges {
             self.log = compact(mem::take(&mut self.log), self.floor);
             self.compacted = self.log.len();
         }
+    }
+
+    /// Forgets the changes from the word at `start` on, which something newer replaces.
+    fn forget(&mut self, start: usize) {
+        self.log.retain_mut(|change| {
+            change.range.end = change.range.end.min(start);
+            !change.range.is_empty()
+        });
     }
 
     /// The ranges `buffer` lacks, sorted and apart:
@@ -749,15 +776,6 @@ fn merge_ranges(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
     merged
 }
 
-/// Copies `bytes` over `blob`, refusing any other length.
-fn replace_blob(root: &str, blob: &mut [u8], bytes: &[u8]) -> Result<(), ShaderError> {
-    if bytes.len() != blob.len() {
-        return Err(refuse_count(root, blob.len(), bytes.len()));
-    }
-    blob.copy_from_slice(bytes);
-    Ok(())
-}
-
 // -------------------------------
 // Key parsing and offset compute
 // -------------------------------
@@ -776,20 +794,19 @@ enum Blob {
     Push,
 }
 
-fn parse_key(key: &str) -> Result<(String, Vec<Segment>), ShaderError> {
-    // Extract root name: run until '.' or '['
-    let mut chars = key.chars().peekable();
-    let mut root = String::new();
-    while let Some(&c) = chars.peek() {
-        if c == '.' || c == '[' {
-            break;
-        }
-        root.push(c);
-        chars.next();
-    }
+/// The root `key` names, or the root of the field or item it names.
+pub(crate) fn split_root(key: &str) -> &str {
+    key.split(['.', '[']).next().unwrap_or(key)
+}
+
+/// Splits `key` into its root and the path from there, such as `buf` and `.items`, `[2]`, `.v`.
+fn parse_key(key: &str) -> Result<(&str, Vec<Segment>), ShaderError> {
+    let root = split_root(key);
     if root.is_empty() {
         return Err(ShaderError::InvalidKey(key.into()));
     }
+    let path = key.strip_prefix(root).unwrap_or_default();
+    let mut chars = path.chars().peekable();
 
     let mut parts = Vec::new();
     while let Some(c) = chars.peek().cloned() {
@@ -844,13 +861,15 @@ fn parse_key(key: &str) -> Result<(String, Vec<Segment>), ShaderError> {
     Ok((root, parts))
 }
 
-/// Walks `parts` into `shape`. Returns the byte offset and the declared type that the path reaches.
-fn locate<'a>(
-    shape: &'a UniformData,
+/// Walks `parts` into `shape`, the type of a root that holds `size` bytes.
+/// Returns the byte offset and the declared type that the path reaches.
+fn locate<'shape>(
+    shape: &'shape UniformData,
     parts: &[Segment],
     key: &str,
-) -> Result<(u32, &'a UniformData), ShaderError> {
-    let mut ofs: u32 = 0;
+    size: usize,
+) -> Result<(usize, &'shape UniformData), ShaderError> {
+    let mut ofs: usize = 0;
     let mut cur = shape;
 
     let mut i = 0usize;
@@ -873,7 +892,7 @@ fn locate<'a>(
                         }
                     }
                     if let Some((fo, f)) = found {
-                        ofs = ofs.saturating_add(fo);
+                        ofs = ofs.saturating_add(fo as usize);
                         cur = f;
                         i += 1;
                     } else {
@@ -888,7 +907,12 @@ fn locate<'a>(
                 {
                     match &parts[i] {
                         Segment::Index(idx) => {
-                            let n = *count as usize;
+                            let stride = *stride as usize;
+                            // A runtime-sized array takes the bytes its root has left.
+                            let n = match *count {
+                                0 => size.saturating_sub(ofs) / stride.max(1),
+                                count => count as usize,
+                            };
                             if *idx >= n {
                                 return Err(ShaderError::IndexOutOfBounds {
                                     key: key.into(),
@@ -896,7 +920,7 @@ fn locate<'a>(
                                     len: n,
                                 });
                             }
-                            ofs = ofs.saturating_add((*idx as u32) * *stride);
+                            ofs = ofs.saturating_add(*idx * stride);
                             cur = elem_shape;
                             i += 1;
                         }

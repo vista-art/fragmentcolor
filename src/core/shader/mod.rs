@@ -28,6 +28,7 @@ mod source;
 use source::defaults::*;
 use source::joined::Joined;
 pub(crate) mod uniforms;
+pub(crate) use uniforms::bytes::{RootSize, Sizing, UniformStorage, split_root};
 pub(crate) use uniforms::*;
 pub use uniforms::{
     ArrayElement, PushEntry, StorageAccess, StorageEntry, StructField, StructShape, UniformData,
@@ -334,12 +335,13 @@ impl ShaderObject {
             if texture.is_none() {
                 self.apply_updates(&mut storage, |_| {});
             }
-            let value = input.resolve(key, storage.shape(key)?)?;
+            let value = storage.shape_input(key, input)?;
             self.pending.lock().remove(key);
             storage.update(key, &value)?;
         } else {
             let update = match self.storage.try_read() {
-                Some(storage) => PendingUpdate::Value(input.resolve(key, storage.shape(key)?)?),
+                Some(storage) if self.awaits_item(&storage, key) => PendingUpdate::Input(input),
+                Some(storage) => PendingUpdate::Value(storage.shape_input(key, input)?),
                 None => PendingUpdate::Input(input),
             };
             self.pending.lock().push(key, update);
@@ -349,6 +351,16 @@ impl ShaderObject {
         drop(released);
         self.end_refusal(key);
         Ok(())
+    }
+
+    /// Whether `key` names an item past the end of a runtime-sized array
+    /// that a queued set may make longer.
+    fn awaits_item(&self, storage: &UniformStorage, key: &str) -> bool {
+        matches!(
+            storage.shape(key),
+            Err(ShaderError::IndexOutOfBounds { .. })
+        ) && storage.can_grow(key)
+            && !self.pending.lock().is_empty()
     }
 
     /// Shapes `input` to `key`'s declared type, as `set_input` does, and writes nothing.
@@ -376,7 +388,7 @@ impl ShaderObject {
             let ambient = UniformData::Vec3(vec![0.0; 3]);
             return input.clone().resolve(key, &ambient).map(drop);
         }
-        input.clone().resolve(key, storage.shape(key)?).map(drop)
+        storage.shape_input(key, input.clone()).map(drop)
     }
 
     /// Whether `key` is the ambient term of light roots, which the shader keeps beside its lights.
@@ -466,9 +478,13 @@ impl ShaderObject {
         Ok(slot.decode(bytes))
     }
 
-    /// The storage root `key` names, or the root of its field or item, with the bytes it covers.
-    pub(crate) fn locate_storage(&self, key: &str) -> Result<Option<StorageSlice>, ShaderError> {
-        self.storage.read().locate_storage(key)
+    /// The bytes `key` covers in the buffer of `size` bytes behind its storage root.
+    pub(crate) fn locate_storage(
+        &self,
+        key: &str,
+        size: Option<u64>,
+    ) -> Result<Option<StorageSlice>, ShaderError> {
+        self.storage.read().locate_storage(key, size)
     }
 
     /// The entry point a pipeline runs for `stage`: the first one declared.
@@ -648,9 +664,7 @@ impl ShaderObject {
             taken(&key);
             let value = match update {
                 PendingUpdate::Value(value) => Ok(value),
-                PendingUpdate::Input(input) => storage
-                    .shape(&key)
-                    .and_then(|slot| input.resolve(&key, slot)),
+                PendingUpdate::Input(input) => storage.shape_input(&key, input),
             };
             if let Err(error) = value.and_then(|value| storage.update(&key, &value)) {
                 log::warn!("flush_pending: dropping update for '{key}': {error}");

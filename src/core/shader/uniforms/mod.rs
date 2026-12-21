@@ -10,6 +10,7 @@ use pyo3::prelude::*;
 
 pub(super) mod bytes;
 pub(super) mod input;
+mod runtime_array;
 pub(crate) mod texture_maps;
 
 #[derive(Debug, Clone)]
@@ -97,6 +98,8 @@ pub enum UniformData {
 /// Element shape used inside `UniformData::Array`.
 pub struct ArrayElement {
     pub ty: Vec<UniformData>,
+    /// How many items the array holds, or 0 for a runtime-sized one, `array<T>`,
+    /// whose length comes from the bytes set.
     pub count: u32,
     pub stride: u32,
 }
@@ -353,7 +356,8 @@ impl UniformData {
             Self::Sampler(_) => 0,
             Self::Array(items) => {
                 if let Some(ArrayElement { count, stride, .. }) = items.first() {
-                    stride * count
+                    // A runtime-sized array takes one item at least, as WebGPU measures it.
+                    stride * (*count).max(1)
                 } else {
                     0
                 }
@@ -494,11 +498,12 @@ pub(crate) fn convert_type(module: &Module, ty: &Type) -> Result<UniformData, Sh
             }))
         }
         TypeInner::Array { base, size, stride } => {
-            let size = match size {
+            let count = match size {
                 naga::ArraySize::Constant(size) => size.get(),
-                _ => {
+                naga::ArraySize::Dynamic => 0,
+                naga::ArraySize::Pending(_) => {
                     return Err(ShaderError::TypeMismatch(
-                        "Dynamic array size not supported".into(),
+                        "An array sized by an override constant is not supported".into(),
                     ));
                 }
             };
@@ -506,7 +511,7 @@ pub(crate) fn convert_type(module: &Module, ty: &Type) -> Result<UniformData, Sh
 
             let item = ArrayElement {
                 ty: vec![base_ty],
-                count: size,
+                count,
                 stride: *stride,
             };
             Ok(UniformData::Array(vec![item]))

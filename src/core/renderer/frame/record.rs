@@ -10,7 +10,7 @@ use crate::core::renderer::pipelines::vertex_layouts::VertexLayouts;
 use crate::core::renderer::pipelines::{ComputePipelineKey, PushMode, RenderPipelineKey};
 use crate::core::renderer::pipelines::{create_compute_pipeline, create_render_pipeline};
 use crate::core::renderer::{Lease, RenderContext, RendererError, TextureKey, pools};
-use crate::{PassObject, ScreenRegion, ShaderError, StorageEntry, TargetFrame, UniformData};
+use crate::{PassObject, ScreenRegion, ShaderError, TargetFrame, UniformData};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -236,10 +236,8 @@ impl RenderContext {
             #[derive(Default)]
             struct BindGroupResources {
                 uniform_buffers: Vec<(u32, pools::BufferLocation)>,
-                // persistent storage buffers (buffer, span)
-                persistent_storage_buffers: Vec<(u32, wgpu::Buffer, u64)>,
-                // light set buffers, bound whole
-                light_buffers: Vec<(u32, wgpu::Buffer)>,
+                // persistent storage buffers and light set buffers, bound whole
+                storage_buffers: Vec<(u32, wgpu::Buffer)>,
                 sampler_sources: SamplerSources,
                 views: Vec<(u32, wgpu::TextureView)>,
             }
@@ -253,7 +251,7 @@ impl RenderContext {
                     groups
                         .entry(group)
                         .or_default()
-                        .light_buffers
+                        .storage_buffers
                         .push((binding, buffer));
                 }
             }
@@ -300,19 +298,13 @@ impl RenderContext {
                             .sampler_sources
                             .add_sampler(uniform.binding, info.comparison);
                     }
-                    UniformData::Storage(data) => {
-                        if let Some(StorageEntry { span, .. }) = data.first() {
-                            let span_u64 = *span as u64;
-                            let buf = self.storage_buffer(shader, name, span_u64);
-
-                            groups
-                                .entry(uniform.group)
-                                .or_default()
-                                .persistent_storage_buffers
-                                .push((uniform.binding, buf, span_u64));
-                        } else {
-                            return Err(ShaderError::UniformNotFound(name.clone()).into());
-                        }
+                    UniformData::Storage(_) => {
+                        let buffer = self.storage_buffer(shader, name)?;
+                        groups
+                            .entry(uniform.group)
+                            .or_default()
+                            .storage_buffers
+                            .push((uniform.binding, buffer));
                     }
                     UniformData::PushConstant(_) => {
                         if let Some((group, binding, location)) =
@@ -368,22 +360,7 @@ impl RenderContext {
                         resource: wgpu::BindingResource::Buffer(binding_ref),
                     });
                 }
-                // Persistent buffers
-                for (binding, buf, span) in resources.persistent_storage_buffers.iter() {
-                    // The reflected span, rounded up to the 4 bytes a storage binding takes,
-                    // which the buffer holds.
-                    let size_nz =
-                        unsafe { std::num::NonZeroU64::new_unchecked(pools::align_size(*span)) };
-                    entries.push(wgpu::BindGroupEntry {
-                        binding: *binding,
-                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: buf,
-                            offset: 0,
-                            size: Some(size_nz),
-                        }),
-                    });
-                }
-                for (binding, buffer) in resources.light_buffers.iter() {
+                for (binding, buffer) in resources.storage_buffers.iter() {
                     entries.push(wgpu::BindGroupEntry {
                         binding: *binding,
                         resource: buffer.as_entire_binding(),
@@ -549,7 +526,7 @@ impl RenderContext {
             #[derive(Default)]
             struct BindGroupResources {
                 buffers: Vec<(u32, pools::BufferLocation)>,
-                storage_buffers: Vec<(u32, wgpu::Buffer, u64)>,
+                storage_buffers: Vec<(u32, wgpu::Buffer)>,
                 views: Vec<(u32, wgpu::TextureView)>,
                 sampler_sources: SamplerSources,
             }
@@ -592,16 +569,13 @@ impl RenderContext {
                                 .push((binding, location));
                         }
                     }
-                    UniformData::Storage(data) => {
-                        if let Some(StorageEntry { span: span_u32, .. }) = data.first() {
-                            let span = *span_u32 as u64;
-                            let buf = self.storage_buffer(shader, name, span);
-                            groups
-                                .entry(uniform.group)
-                                .or_default()
-                                .storage_buffers
-                                .push((uniform.binding, buf, span));
-                        }
+                    UniformData::Storage(_) => {
+                        let buffer = self.storage_buffer(shader, name)?;
+                        groups
+                            .entry(uniform.group)
+                            .or_default()
+                            .storage_buffers
+                            .push((uniform.binding, buffer));
                     }
                     _ => {
                         // Blocking read, for the same reason as the
@@ -642,19 +616,10 @@ impl RenderContext {
                         resource: wgpu::BindingResource::Buffer(binding_ref),
                     });
                 }
-                // Persistent buffers
-                for (binding, buf, span) in owned.storage_buffers.iter() {
-                    // The reflected span, rounded up to the 4 bytes a storage binding takes,
-                    // which the buffer holds.
-                    let size_nz =
-                        unsafe { std::num::NonZeroU64::new_unchecked(pools::align_size(*span)) };
+                for (binding, buffer) in owned.storage_buffers.iter() {
                     entries.push(wgpu::BindGroupEntry {
                         binding: *binding,
-                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: buf,
-                            offset: 0,
-                            size: Some(size_nz),
-                        }),
+                        resource: buffer.as_entire_binding(),
                     });
                 }
                 for (binding, view) in owned.views.iter() {

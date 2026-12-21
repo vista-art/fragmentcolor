@@ -620,12 +620,19 @@ pub(in crate::core::renderer) fn check_slot(
             let max = limits.max_uniform_buffer_binding_size;
             check_limit(name, "max_uniform_buffer_binding_size", bound, max)
         }
-        BufferBindingType::Storage { .. } => {
-            let max = limits.max_storage_buffer_binding_size;
-            check_limit(name, "max_storage_buffer_binding_size", size.get(), max)?;
-            check_limit(name, "max_buffer_size", size.get(), limits.max_buffer_size)
-        }
+        BufferBindingType::Storage { .. } => check_storage_size(name, size.get(), limits),
     }
+}
+
+/// Refuses a storage root of `size` bytes past the device's binding or buffer size.
+pub(in crate::core::renderer) fn check_storage_size(
+    name: &str,
+    size: u64,
+    limits: &wgpu::Limits,
+) -> Result<(), Refusal> {
+    let max = limits.max_storage_buffer_binding_size;
+    check_limit(name, "max_storage_buffer_binding_size", size, max)?;
+    check_limit(name, "max_buffer_size", size, limits.max_buffer_size)
 }
 
 /// The kinds of binding a stage counts against its limits.

@@ -130,6 +130,7 @@ impl RenderContext {
             self.check_shader(shader)?;
             self.check_textures(shader)?;
             shader.check_pushes()?;
+            self.size_roots(shader)?;
         }
         self.check_compute(pass)
     }
@@ -189,6 +190,7 @@ impl RenderContext {
         self.check_shader(&shader)?;
         self.check_textures(&shader)?;
         shader.check_pushes()?;
+        self.size_roots(&shader)?;
         // The quick view checks its mesh on every render, however the render
         // reached it, and a mesh it refuses says why on every render.
         let (meshes, passed) = shader.read_meshes()?;

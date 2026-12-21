@@ -3,6 +3,8 @@
 
 use super::*;
 
+mod runtime_arrays;
+
 #[test]
 fn shader_tryfrom_str_variants() {
     let good = DEFAULT_SHADER;
