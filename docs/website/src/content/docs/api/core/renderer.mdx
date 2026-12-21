@@ -1127,8 +1127,9 @@ the bytes.
 
 `binding` names a storage root, or a field or an item of one, as a
 [`Shader::set`](/api/core/shader#set) key does,
-such as `"out.values[1]"`. A field or an item copies only the 4-byte words
-that hold it and returns only its own bytes.
+such as `"swarm.values[1]"`. A field or an item copies only the 4-byte words
+that hold it and returns only its own bytes. A runtime-sized array reads back
+at the length its buffer has, whichever shader set it.
 
 This is the only way to observe what a compute pass *wrote* into a storage
 binding. [`Shader::get`](/api/core/shader) returns
@@ -1141,8 +1142,9 @@ shader's copy. When two Renderers draw one shader, each uploads only the sets
 it hasn't taken yet and keeps what its own passes wrote. The whole root goes
 up, over what the pass wrote, when raw bytes replace it, and when the render
 creates the buffer or recreates it at a new size, as two shaders that declare
-the root at different sizes make it do. Two shaders that declare it at the
-same size share one buffer. The first render of either on a buffer the other
+the root at different sizes make it do. A new length for a runtime-sized
+array uploads its items alone, so the fields before the array keep what the
+pass wrote. Two shaders that declare the root at the same size share one buffer. The first render of either on a buffer the other
 created uploads each field and item it ever set.
 
 `read_storage` returns a Promise in JS, is `async` in Swift and `suspend`
@@ -1194,24 +1196,27 @@ let target = renderer.create_texture_target([16, 16]).await?;
 
 let compute = Shader::new(
     r#"
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     "#,
 )?;
 
-let pass = Pass::compute("seed");
+// \`values\` holds the bytes of four floats, so the array takes four items.
+compute.set("swarm.values", values)?;
+compute.set("swarm.gain", 10.0)?;
+
+let pass = Pass::compute("amplify");
 pass.set_compute_dispatch(1, 1, 1);
 pass.add_shader(&compute)?;
 renderer.render(&pass, &target)?;
 
-let bytes = renderer.read_storage(&compute, "out").await?;
-let second = renderer.read_storage(&compute, "out.values[1]").await?;
+let bytes = renderer.read_storage(&compute, "swarm").await?;
+let second = renderer.read_storage(&compute, "swarm.values[1]").await?;
 `}
 lang="rust"
 />
@@ -1222,32 +1227,36 @@ lang="rust"
 <Code
 code={`
 import { Pass, Renderer, Shader } from "fragmentcolor";
+const values = new Uint8Array(new Float32Array([1, 2, 3, 4]).buffer);
 
 const renderer = new Renderer();
 const target = await renderer.createTextureTarget([16, 16]);
 
 const compute = new Shader(\`
 
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     
 \`);
 
-const pass = Pass.compute("seed");
+// \`values\` holds the bytes of four floats, so the array takes four items.
+compute.set("swarm.values", values);
+compute.set("swarm.gain", 10.0);
+
+const pass = Pass.compute("amplify");
 pass.setComputeDispatch(1, 1, 1);
 pass.addShader(compute);
 renderer.render(pass, target);
 
-const bytes = await renderer.readStorage(compute, "out");
-const second = await renderer.readStorage(compute, "out.values[1]");
+const bytes = await renderer.readStorage(compute, "swarm");
+const second = await renderer.readStorage(compute, "swarm.values[1]");
 `}
-lang="js"
+lang="js" meta="collapse={2-2}"
 />
 
 </TabItem>
@@ -1256,31 +1265,36 @@ lang="js"
 <Code
 code={`
 from fragmentcolor import Pass, Renderer, Shader
+import struct
+values = struct.pack("<4f", 1, 2, 3, 4)
 
 renderer = Renderer()
 target = renderer.create_texture_target([16, 16])
 
 compute = Shader("""
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     
 """)
 
-rpass = Pass.compute("seed")
+# \`values\` holds the bytes of four floats, so the array takes four items.
+compute.set("swarm.values", values)
+compute.set("swarm.gain", 10.0)
+
+rpass = Pass.compute("amplify")
 rpass.set_compute_dispatch(1, 1, 1)
 rpass.add_shader(compute)
 renderer.render(rpass, target)
 
-bytes = renderer.read_storage(compute, "out")
-second = renderer.read_storage(compute, "out.values[1]")
+bytes = renderer.read_storage(compute, "swarm")
+second = renderer.read_storage(compute, "swarm.values[1]")
 `}
-lang="python"
+lang="python" meta="collapse={2-3}"
 />
 
 </TabItem>
@@ -1289,31 +1303,36 @@ lang="python"
 <Code
 code={`
 import FragmentColor
+import Foundation
+let values = [Float(1), 2, 3, 4].withUnsafeBytes { Data($0) }
 
 let renderer = Renderer()
 let target = try await renderer.createTextureTarget([16, 16])
 
 let compute = try Shader("""
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     
 """)
 
-let pass = Pass.compute("seed")
+// \`values\` holds the bytes of four floats, so the array takes four items.
+try compute.set("swarm.values", values)
+try compute.set("swarm.gain", 10.0)
+
+let pass = Pass.compute("amplify")
 pass.setComputeDispatch(1, 1, 1)
 try pass.addShader(compute)
 try renderer.render(pass, target)
 
-let bytes = try await renderer.readStorage(compute, "out")
-let second = try await renderer.readStorage(compute, "out.values[1]")
+let bytes = try await renderer.readStorage(compute, "swarm")
+let second = try await renderer.readStorage(compute, "swarm.values[1]")
 `}
-lang="swift"
+lang="swift" meta="collapse={2-3}"
 />
 
 </TabItem>
@@ -1322,31 +1341,36 @@ lang="swift"
 <Code
 code={`
 import org.fragmentcolor.*
+val values = java.nio.ByteBuffer.allocate(16).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    .putFloat(1f).putFloat(2f).putFloat(3f).putFloat(4f).array()
 
 val renderer = Renderer()
 val target = renderer.createTextureTarget(listOf(16u, 16u))
 
 val compute = Shader("""
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     
 """)
 
-val pass = Pass.compute("seed")
+// \`values\` holds the bytes of four floats, so the array takes four items.
+compute.set("swarm.values", values)
+compute.set("swarm.gain", 10.0f)
+
+val pass = Pass.compute("amplify")
 pass.setComputeDispatch(1u, 1u, 1u)
 pass.addShader(compute)
 renderer.render(pass, target)
 
-val bytes = renderer.readStorage(compute, "out")
-val second = renderer.readStorage(compute, "out.values[1]")
+val bytes = renderer.readStorage(compute, "swarm")
+val second = renderer.readStorage(compute, "swarm.values[1]")
 `}
-lang="kotlin"
+lang="kotlin" meta="collapse={2-3}"
 />
 
 </TabItem>

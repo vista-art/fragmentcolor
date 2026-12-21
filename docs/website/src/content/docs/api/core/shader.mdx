@@ -144,9 +144,36 @@ struct Buf { a: vec4<f32> };
 
 Read-only buffers bind with `read-only` storage access; `read_write` allows writes where the device supports it. Each binding is visible to the stages whose entry points use it, so a fragment entry point can write a storage buffer or texture on a device with writable fragment storage. CPU-side updates use the same `shader.set("path", value)` API as uniforms, with array indexing (e.g. `buf.items[2].v`). Buffer byte spans are computed from the WGSL shape (arrays and structs honor stride and alignment automatically).
 
+### Runtime-sized arrays
+
+A storage root can be an array with no length, `array<T>`, or a struct that ends in one. The bytes you pass to `set` decide how many items it holds, and the shader reads that count with `arrayLength`, so one shader serves every length.
+
+```wgsl
+struct Particle { pos: vec2<f32>, vel: vec2<f32> };
+struct Swarm { step: f32, items: array<Particle> };
+@group(0) @binding(0) var<storage, read_write> swarm: Swarm;
+
+@compute @workgroup_size(64)
+fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
+  if (id.x >= arrayLength(&swarm.items)) { return; }
+  swarm.items[id.x].pos += swarm.items[id.x].vel * swarm.step;
+}
+```
+
+A `Particle` takes 16 bytes, so `shader.set("swarm.items", bytes)` with 1600 bytes gives the array 100 items and leaves `step` alone. `shader.set("swarm", bytes)` takes the whole struct, the 8 bytes before the first item included. Later bytes can make the array longer or shorter. The renderer then puts a new buffer behind the root and builds no new pipeline.
+
+The array starts with a single zero item, the fewest WebGPU binds. Two layouts ask for more:
+
+- A struct's least size rounds up to its alignment. After a `vec4<f32>`, an `array<f32>` holds at least four items.
+- A buffer holds whole 4-byte words, so an `array<f16>` root takes an even number of items.
+
+`set` refuses any other count with an error that says how many items fit. An array longer than the device binds fails in `Renderer::render` with `RendererError::LimitError`.
+
 ### Shared storage roots
 
 A `Renderer` keeps one GPU buffer for each storage root name, which every shader that declares the root shares. A compute pass that writes `particles` and a render pass that reads `particles` therefore see the same data with no copy. Two simulations that run side by side need roots of different names, such as `fluid` and `smoke`, or they write over each other's state. A shader that declares the root at another size replaces its buffer, which drops what earlier passes wrote there, and FragmentColor logs a warning once for each root and size. `Renderer::read_storage` then refuses the shader whose size the buffer no longer holds, since its bytes are gone.
+
+Shaders that share a runtime-sized array share its length. The latest bytes set on any of them give it its length and its items. A shader that never sets the root takes the length the buffer has, so the pass that draws `particles` needs no bytes of its own. An item key counts the items in the shader's own copy, so set single items on the shader that set the array.
 
 A `set` on a field or an item uploads only its bytes at the next render that binds the root, so a compute pass keeps the rest. The [`set`](/api/core/shader#set) page lists when the whole root goes up.
 
@@ -894,8 +921,9 @@ The uniform's declared WGSL type decides how the value is read, so a call behave
 - A vector takes exactly as many numbers as it has components. A `mat2x2`, `mat3x3`, or `mat4x4` takes 4, 9, or 16.
 - A `Texture` created by a `Renderer` binds to a texture uniform, a `texture_external` one included.
 - Raw bytes fill any key with a fixed size, in the layout the GPU reads: a whole uniform, storage-buffer or push-constant root, or a field or an item of one. Pass a byte slice in Rust, a `Uint8Array` in JavaScript, `bytes` (or a `bytearray` or `memoryview`) in Python, `Data` in Swift, or a `ByteArray` in Kotlin. The byte count must equal the key's size, and any other length throws. The key keeps its declared type, so a later `set` or `get` with numbers works as before.
+- Raw bytes also give a runtime-sized storage array, `array<T>`, its length. Pass whole items to the root, or to the array inside it, as in `"swarm.values"`. 64 bytes hold four items of an `array<vec4<f32>>`. A partial item throws, and so does an empty array, since WebGPU binds one item at least. An item key such as `"swarm.values[3]"` reaches the items the array holds and never makes it longer.
 
-Setting a field or an item of a storage root uploads only its bytes at the next render that binds the root, so the rest of the root keeps what a compute pass wrote there. Several Renderers can draw one shader: each uploads only the sets it hasn't taken yet and keeps what its own passes wrote. Uploads cover whole 4-byte words, so setting one `f16` also writes the `f16` that shares its word, from the shader's copy. Raw bytes on a field upload only that field, raw bytes on the root upload all of it, and so does a render that creates the root's buffer.
+Setting a field or an item of a storage root uploads only its bytes at the next render that binds the root, so the rest of the root keeps what a compute pass wrote there. Several Renderers can draw one shader: each uploads only the sets it hasn't taken yet and keeps what its own passes wrote. Uploads cover whole 4-byte words, so setting one `f16` also writes the `f16` that shares its word, from the shader's copy. Raw bytes on a field upload only that field, raw bytes on the root upload all of it, and so does a render that creates the root's buffer. Raw bytes on a runtime-sized array upload every item, and the fields before it keep what a compute pass wrote, at a new length too.
 
 #### Example
 

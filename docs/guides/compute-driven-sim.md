@@ -26,16 +26,14 @@ let target = renderer.create_texture_target([64, 64]).await?;
 
 // 2) Compute shader (updates positions/velocities in place)
 let cs_src = r#"
-const N: u32 = 1000000; // sized arrays (tweak for local stress tests)
-
-@group(0) @binding(0) var<storage, read_write> positions: array<vec2<f32>, N>;
-@group(0) @binding(1) var<storage, read_write> velocities: array<vec2<f32>, N>;
+@group(0) @binding(0) var<storage, read_write> positions: array<vec2<f32>>;
+@group(0) @binding(1) var<storage, read_write> velocities: array<vec2<f32>>;
 @group(0) @binding(2) var<uniform> sim: vec4<f32>; // dt, g, damp, _
 
 @compute @workgroup_size(256)
 fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  if (i >= N) { return; }
+  if (i >= arrayLength(&positions)) { return; }
 
   let dt = sim.x; let g = sim.y; let damp = sim.z;
 
@@ -66,9 +64,8 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 // 3) Render shader (reads positions + colors)
 let fs_src = r#"
-const N: u32 = 1000000;
-@group(0) @binding(0) var<storage, read> positions: array<vec2<f32>, N>;
-@group(0) @binding(1) var<storage, read> colors: array<vec4<f32>, N>;
+@group(0) @binding(0) var<storage, read> positions: array<vec2<f32>>;
+@group(0) @binding(1) var<storage, read> colors: array<vec4<f32>>;
 
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) col: vec4<f32> };
 
@@ -89,14 +86,14 @@ fn fs_main(v: VOut) -> @location(0) vec4<f32> { return v.col; }
 let cs = Shader::new(cs_src)?;
 let fs = Shader::new(fs_src)?;
 
-// 4) Create initial storage blobs (full spans to match WGSL N)
+// 4) Create initial storage blobs. Their lengths give the arrays their sizes.
 let pos_stride = 8usize; // vec2<f32>
 let vel_stride = 8usize; // vec2<f32>
 let col_stride = 16usize; // vec4<f32>
-let n_full = 1_000_000usize; // matches WGSL N
-let mut pos = vec![0u8; pos_stride * n_full];
-let mut vel = vec![0u8; vel_stride * n_full];
-let mut col = vec![0u8; col_stride * n_full];
+let count = n as usize;
+let mut pos = vec![0u8; pos_stride * count];
+let mut vel = vec![0u8; vel_stride * count];
+let mut col = vec![0u8; col_stride * count];
 
 // seed a few visible particles and colors near the center
 let mut write_f32 = |dst: &mut [u8], idx: usize, val: f32| {
@@ -150,12 +147,12 @@ assert_eq!(image.len(), 64 * 64 * 4);
 What's happening under the hood
 
 - The compute pass updates positions/velocities in persistent storage buffers (kept by the renderer).
-- The render pass reads positions + colors and draws n instances.
+- The render pass reads positions + colors and draws n instances. Its shader never sets `positions`: both shaders declare a root of that name, so they share one buffer at one length.
 - Both passes run in the order they appear in the slice passed to render().
 
 Pitfalls / gotchas
 
-- WGSL array sizes are fixed at compile time; we allocate full‑span buffers once.
+- The bytes of each blob give its array a length, and `arrayLength` reads it in the shader. Keep the blobs the same number of items long, since the shaders index them together.
 - Use set_compute_dispatch to cover your active instance count (n).
 
 Next steps

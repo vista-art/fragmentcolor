@@ -380,8 +380,9 @@ class Renderer:
 
         `binding` names a storage root, or a field or an item of one, as a
         [`Shader::set`](https://fragmentcolor.org/api/core/shader#set) key does,
-        such as `"out.values[1]"`. A field or an item copies only the 4-byte words
-        that hold it and returns only its own bytes.
+        such as `"swarm.values[1]"`. A field or an item copies only the 4-byte words
+        that hold it and returns only its own bytes. A runtime-sized array reads back
+        at the length its buffer has, whichever shader set it.
 
         This is the only way to observe what a compute pass *wrote* into a storage
         binding. [`Shader::get`](https://fragmentcolor.org/api/core/shader) returns
@@ -394,8 +395,9 @@ class Renderer:
         it hasn't taken yet and keeps what its own passes wrote. The whole root goes
         up, over what the pass wrote, when raw bytes replace it, and when the render
         creates the buffer or recreates it at a new size, as two shaders that declare
-        the root at different sizes make it do. Two shaders that declare it at the
-        same size share one buffer. The first render of either on a buffer the other
+        the root at different sizes make it do. A new length for a runtime-sized
+        array uploads its items alone, so the fields before the array keep what the
+        pass wrote. Two shaders that declare the root at the same size share one buffer. The first render of either on a buffer the other
         created uploads each field and item it ever set.
 
         `read_storage` returns a Promise in JS, is `async` in Swift and `suspend`
@@ -437,29 +439,34 @@ class Renderer:
 
         ```python
         from fragmentcolor import Pass, Renderer, Shader
+        import struct
+        values = struct.pack("<4f", 1, 2, 3, 4)
 
         renderer = Renderer()
         target = renderer.create_texture_target([16, 16])
 
         compute = Shader(\"\"\"
-            struct Out { values: array<f32, 4> };
-            @group(0) @binding(0) var<storage, read_write> out: Out;
+            struct Swarm { gain: f32, values: array<f32> };
+            @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
             @compute @workgroup_size(1) fn main() {
-                out.values[0] = 1.0;
-                out.values[1] = 2.0;
-                out.values[2] = 3.0;
-                out.values[3] = 4.0;
+                for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+                    swarm.values[i] *= swarm.gain;
+                }
             }
 
         \"\"\")
 
-        rpass = Pass.compute("seed")
+        # `values` holds the bytes of four floats, so the array takes four items.
+        compute.set("swarm.values", values)
+        compute.set("swarm.gain", 10.0)
+
+        rpass = Pass.compute("amplify")
         rpass.set_compute_dispatch(1, 1, 1)
         rpass.add_shader(compute)
         renderer.render(rpass, target)
 
-        bytes = renderer.read_storage(compute, "out")
-        second = renderer.read_storage(compute, "out.values[1]")
+        bytes = renderer.read_storage(compute, "swarm")
+        second = renderer.read_storage(compute, "swarm.values[1]")
         ```
         """
     def render(self, renderable: _Renderable, target: TextureTarget | WindowTarget) -> None:
@@ -928,8 +935,9 @@ class Shader:
         - A vector takes exactly as many numbers as it has components. A `mat2x2`, `mat3x3`, or `mat4x4` takes 4, 9, or 16.
         - A `Texture` created by a `Renderer` binds to a texture uniform, a `texture_external` one included.
         - Raw bytes fill any key with a fixed size, in the layout the GPU reads: a whole uniform, storage-buffer or push-constant root, or a field or an item of one. Pass a byte slice in Rust, a `Uint8Array` in JavaScript, `bytes` (or a `bytearray` or `memoryview`) in Python, `Data` in Swift, or a `ByteArray` in Kotlin. The byte count must equal the key's size, and any other length throws. The key keeps its declared type, so a later `set` or `get` with numbers works as before.
+        - Raw bytes also give a runtime-sized storage array, `array<T>`, its length. Pass whole items to the root, or to the array inside it, as in `"swarm.values"`. 64 bytes hold four items of an `array<vec4<f32>>`. A partial item throws, and so does an empty array, since WebGPU binds one item at least. An item key such as `"swarm.values[3]"` reaches the items the array holds and never makes it longer.
 
-        Setting a field or an item of a storage root uploads only its bytes at the next render that binds the root, so the rest of the root keeps what a compute pass wrote there. Several Renderers can draw one shader: each uploads only the sets it hasn't taken yet and keeps what its own passes wrote. Uploads cover whole 4-byte words, so setting one `f16` also writes the `f16` that shares its word, from the shader's copy. Raw bytes on a field upload only that field, raw bytes on the root upload all of it, and so does a render that creates the root's buffer.
+        Setting a field or an item of a storage root uploads only its bytes at the next render that binds the root, so the rest of the root keeps what a compute pass wrote there. Several Renderers can draw one shader: each uploads only the sets it hasn't taken yet and keeps what its own passes wrote. Uploads cover whole 4-byte words, so setting one `f16` also writes the `f16` that shares its word, from the shader's copy. Raw bytes on a field upload only that field, raw bytes on the root upload all of it, and so does a render that creates the root's buffer. Raw bytes on a runtime-sized array upload every item, and the fields before it keep what a compute pass wrote, at a new length too.
 
         Example:
 
