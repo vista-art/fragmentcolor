@@ -53,8 +53,8 @@ importers:
         specifier: '>=6.0.2 <7.0.0'
         version: 6.0.2
       fragmentcolor:
-        specifier: '>=0.12.9 <1.0.0'
-        version: 0.12.9
+        specifier: '>=0.12.10 <1.0.0'
+        version: 0.12.10
       katex:
         specifier: '>=0.19.1 <1.0.0'
         version: 0.19.1
@@ -1642,8 +1642,8 @@ packages:
     resolution: {integrity: sha512-Wp1zXWPVUPBmfoa3Cqc9ctaKuzKAV6uLstRqlR56kSjplf5uAce+qeyYym7F+PHbGTk+tCEdkCW6RD7DX/gBZw==}
     engines: {node: '>=20'}
 
-  fragmentcolor@0.12.9:
-    resolution: {integrity: sha512-VsOX4gn7Yw/K54o2VmmsRokq1mnP6gtSn6FivcDrZC8iWdx8E8hz4/NcZf1d5lan1+e9BaBSer8Ay92PvT+9Ag==}
+  fragmentcolor@0.12.10:
+    resolution: {integrity: sha512-knoaCfOMPJ2k0ydLOAyxO7cGeb4r2DLzQZiIjTWMfVGTZm+GT9PxyDzQQlk1UftPuzI2PfcG93zt0tfvhF2hFg==}
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
@@ -4586,7 +4586,7 @@ snapshots:
     dependencies:
       tiny-inflate: 1.0.3
 
-  fragmentcolor@0.12.9: {}
+  fragmentcolor@0.12.10: {}
 
   fsevents@2.3.3:
     optional: true
