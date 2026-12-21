@@ -41,8 +41,10 @@ mod mesh_attach;
 use mesh_attach::Preview;
 mod pushes;
 mod reflection;
+mod set_queue;
 use reflection::{check_samplers, hash, parse_uniforms};
 pub(crate) use reflection::{create_validator, parse_wgsl, validate_module};
+use set_queue::{PendingUpdate, SetQueue};
 mod vertex_inputs;
 use vertex_inputs::build_wgsl_from_vertex;
 
@@ -218,7 +220,8 @@ pub(crate) struct ShaderObject {
     padded: OnceLock<Option<Module>>,
     pub(crate) storage: RwLock<UniformStorage>,
     pub(crate) total_bytes: u64,
-    pub(crate) pending: DashMap<String, PendingUpdate>,
+    /// The sets made while the storage was busy. Its lock is taken last, for one call.
+    pub(crate) pending: Mutex<SetQueue>,
     pub(crate) meshes: RwLock<Vec<Arc<MeshObject>>>,
     pub(crate) alpha_mode: RwLock<AlphaMode>,
     pub(crate) double_sided: RwLock<bool>,
@@ -262,15 +265,6 @@ type Released = (
     Option<Arc<uniforms::texture_maps::MapTexture>>,
 );
 
-/// A `set` queued while the storage was busy, applied by `flush_pending`.
-#[derive(Debug, Clone)]
-pub(crate) enum PendingUpdate {
-    /// A value already shaped to the key's declared type.
-    Value(UniformData),
-    /// A loose value that could not see the key's type yet.
-    Input(UniformInput),
-}
-
 impl Default for ShaderObject {
     fn default() -> Self {
         Self::new(DEFAULT_SHADER).expect("SAFETY: DEFAULT_SHADER is a known-good built-in")
@@ -300,11 +294,10 @@ impl ShaderObject {
     /// Writes `value` under `key`, or queues it in `pending` when the storage is busy.
     fn write_slot(&self, key: &str, value: UniformData) -> Result<(), ShaderError> {
         if let Some(mut storage) = self.storage.try_write() {
-            self.pending.remove(key);
+            self.pending.lock().remove(key);
             storage.update(key, &value)?;
         } else {
-            self.pending
-                .insert(key.to_string(), PendingUpdate::Value(value));
+            self.pending.lock().push(key, PendingUpdate::Value(value));
         }
         Ok(())
     }
@@ -313,7 +306,8 @@ impl ShaderObject {
     /// and ends the refusal `push` kept for the key. A texture waits on `texture_writes`,
     /// which a texture write and a flush hold. Nothing else waits for the storage: when
     /// it's busy the update is queued, shaped when a read lock is free, so a type error
-    /// still surfaces here in the common case.
+    /// still surfaces here in the common case. A set that finds the storage free applies
+    /// the queue first, so the sets of one thread land in the order it made them.
     pub(crate) fn set_input(&self, key: &str, input: UniformInput) -> Result<(), ShaderError> {
         if self.routes_ambient(key) {
             let UniformData::Vec3(color) = input.resolve(key, &UniformData::Vec3(vec![0.0; 3]))?
@@ -336,15 +330,19 @@ impl ShaderObject {
             self.check_bind(key, id)?;
         }
         if let Some(mut storage) = self.storage.try_write() {
+            // A texture key overlaps no other key, and `writing` holds the lock a flush takes.
+            if texture.is_none() {
+                self.apply_updates(&mut storage, |_| {});
+            }
             let value = input.resolve(key, storage.shape(key)?)?;
-            self.pending.remove(key);
+            self.pending.lock().remove(key);
             storage.update(key, &value)?;
         } else {
             let update = match self.storage.try_read() {
                 Some(storage) => PendingUpdate::Value(input.resolve(key, storage.shape(key)?)?),
                 None => PendingUpdate::Input(input),
             };
-            self.pending.insert(key.to_string(), update);
+            self.pending.lock().push(key, update);
         }
         let released = texture.map(|id| self.bind_texture(key, id));
         drop(writing);
@@ -534,7 +532,7 @@ impl ShaderObject {
             padded: OnceLock::new(),
             storage,
             total_bytes,
-            pending: DashMap::new(),
+            pending: Mutex::default(),
             meshes: RwLock::new(Vec::new()),
             alpha_mode: RwLock::new(AlphaMode::default()),
             // Single-sided, glTF 2.0's default: back faces are culled, with
@@ -621,31 +619,32 @@ impl ShaderObject {
     /// Applies the queued updates when the storage is free, or leaves them queued.
     ///
     /// A caller that needs every update applied calls it until `pending` is empty.
-    /// Each update leaves the queue before it applies, so a set that lands after the flush
-    /// took its key stays queued for the next one. While it applies, it holds `texture_writes`,
-    /// so a texture setter or a new map waits for it to finish.
     pub(crate) fn flush_pending(&self) {
         self.apply_queue(|_| {});
     }
 
     /// The flush, calling `taken` with each key once its update has left the queue.
-    fn apply_queue(&self, mut taken: impl FnMut(&str)) {
-        if self.pending.is_empty() {
+    fn apply_queue(&self, taken: impl FnMut(&str)) {
+        if self.pending.lock().is_empty() {
             return;
         }
-        let Some(mut storage) = self.storage.try_write() else {
+        if let Some(mut storage) = self.storage.try_write() {
+            self.apply_updates(&mut storage, taken);
+        }
+    }
+
+    /// Applies the queued updates to `storage`, in the order they came.
+    ///
+    /// Every update leaves the queue before the first one applies, so a set that lands
+    /// meanwhile stays queued for the next flush. It holds `texture_writes` until it
+    /// ends, so a texture setter or a new map waits for it.
+    fn apply_updates(&self, storage: &mut UniformStorage, mut taken: impl FnMut(&str)) {
+        if self.pending.lock().is_empty() {
             return;
-        };
+        }
         let _writing = self.texture_writes.lock();
-        let keys: Vec<String> = self
-            .pending
-            .iter()
-            .map(|entry| entry.key().clone())
-            .collect();
-        for key in keys {
-            let Some((key, update)) = self.pending.remove(&key) else {
-                continue;
-            };
+        let updates = self.pending.lock().take();
+        for (key, update) in updates {
             taken(&key);
             let value = match update {
                 PendingUpdate::Value(value) => Ok(value),

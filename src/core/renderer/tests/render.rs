@@ -312,7 +312,7 @@ fn cs_main() {
         shader
             .set("queued_sim.counts[2]", 100u32)
             .expect("set while uploading");
-        let queued = shader.object.pending.len();
+        let queued = shader.object.pending.lock().len();
         drop(uploading);
         renderer.render(&pass, &probe).expect("second render");
 
