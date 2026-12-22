@@ -10,7 +10,7 @@ Turbo), classic ramps (Jet, Spectral, Grayscale), and parameterized
 families like Cubehelix and the Inigo Quilez cosine palette.
 
 Pull one into a composition by slug, then call it from your fragment
-stage with whatever drives `t` in your scene — UV.x for a horizontal
+stage with whatever drives `t` in your scene: `uv.x` for a horizontal
 ramp, `length(uv - 0.5)` for radial, `atan2` for conic, or any custom
 field:
 
@@ -28,8 +28,8 @@ a UV-derived `t` chosen to show the palette's character.
 
 ## cividis
 
-Matplotlib's Cividis fit — perceptually uniform and color-vision-deficient
-friendly. Driven horizontally across the frame.
+Matplotlib's Cividis fit, perceptually uniform and made for viewers with
+color blindness too. Driven horizontally across the frame.
 
 ```wgsl
 fn cividis(t: f32) -> vec3<f32>
@@ -60,7 +60,7 @@ fn grayscale(t: f32) -> vec3<f32>
 
 ## inferno
 
-Matplotlib's Inferno colormap — a perceptually uniform black-purple-red-yellow
+Matplotlib's Inferno colormap, a perceptually uniform black-purple-red-yellow
 ramp. Driven horizontally across the frame.
 
 ```wgsl
@@ -82,7 +82,7 @@ fn jet(t: f32) -> vec3<f32>
 
 ## magma
 
-Matplotlib's Magma colormap — a perceptually uniform black-purple-pink-cream
+Matplotlib's Magma colormap, a perceptually uniform black-purple-pink-cream
 ramp. Driven horizontally across the frame.
 
 ```wgsl
@@ -106,7 +106,7 @@ fn palette_iq(t: f32, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, d: vec3<f32>) ->
 
 ## plasma
 
-Matplotlib's Plasma colormap — a perceptually uniform purple-pink-yellow
+Matplotlib's Plasma colormap, a perceptually uniform purple-pink-yellow
 ramp. Driven horizontally across the frame.
 
 ```wgsl
@@ -129,7 +129,7 @@ fn spectral(t: f32) -> vec3<f32>
 
 ## turbo
 
-Polynomial fit to Google's Turbo colormap — a perceptually balanced
+Polynomial fit to Google's Turbo colormap, a perceptually balanced
 rainbow that replaces Jet for most use cases. Driven horizontally across
 the frame.
 

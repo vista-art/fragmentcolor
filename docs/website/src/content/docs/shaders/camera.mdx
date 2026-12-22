@@ -7,9 +7,9 @@ The **camera** category collects the matrix-builders and ray helpers you
 reach for when wiring 3D math into a shader: view and projection
 matrices, the four basic affine transforms, and the two unprojection
 helpers that turn a screen pixel into either a world-space ray or a
-world-space point. Each helper is a single pure WGSL function — no
-uniforms, no globals, no side effects — so you can compose them by slug
-and call them inline.
+world-space point. Each helper is a single pure WGSL function without
+uniforms, globals or side effects. Compose them by slug and call them
+inline.
 
 The previews below stage a small fixed scene (a raymarched cube, a
 ground plane, or a ray-direction visualization) and apply the helper to

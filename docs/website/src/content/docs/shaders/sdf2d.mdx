@@ -5,7 +5,7 @@ description: A catalog of 2D signed-distance functions in the FragmentColor shad
 
 A **2D signed-distance function** maps a point on the plane to a single
 `f32`: the shortest distance from that point to the surface of a shape.
-The sign tells you which side you're on — negative inside the shape,
+The sign tells you which side you're on: negative inside the shape,
 positive outside, zero exactly on the boundary. From that one number you
 can render filled shapes, hollow outlines, soft borders, drop shadows,
 boolean unions and intersections, and more, all without a vertex buffer.
@@ -27,7 +27,7 @@ let shader = Shader::new(&["sdf2d/circle", main])?;
 
 Each preview below renders the SDF on a UV grid remapped to `[-1, 1]` and
 threshold-shades the result against a flat background. Tune the parameters
-to your own scene; the registry shape is just the function.
+to your own scene.
 
 ## box
 
@@ -86,7 +86,7 @@ fn hexagon(p: vec2<f32>, r: f32) -> f32
 ## pie
 
 Pie-slice with radius `r` and full opening angle `2 * theta`, where `c` is
-`vec2<f32>(sin(theta), cos(theta))` — the sin and cos of the half-angle.
+`vec2<f32>(sin(theta), cos(theta))`, the sine and cosine of the half-angle.
 
 ```wgsl
 fn pie(p: vec2<f32>, c: vec2<f32>, r: f32) -> f32

@@ -4,12 +4,11 @@ description: A catalog of post-processing helpers in the FragmentColor shader re
 ---
 
 **Post-processing effects** run after your scene has been drawn. In
-FragmentColor they typically live in a fullscreen-triangle pass that
-samples a previously-rendered scene texture and reshapes it — darkening
-the corners, splitting RGB channels, snapping to a low-resolution grid,
-quantizing colors, sharpening edges. The registry exposes each effect as
-a single pure WGSL function so you can mix and match without committing
-to a full pipeline.
+FragmentColor you usually run them in a fullscreen-triangle pass that
+samples the texture you rendered the scene into. There you can darken the
+corners, split the RGB channels, snap to a low-resolution grid, quantize
+colors or sharpen edges. Each effect is a single pure WGSL function, and
+you can mix them without committing to a full pipeline.
 
 Pull one into a composition by slug, then call it from your fragment
 stage. The previews below apply each helper to a synthetic input image
@@ -67,8 +66,8 @@ fn film_grain(uv: vec2<f32>, seed: f32) -> f32
 
 ## gaussian_weight_1d
 
-1D Gaussian weight at offset `x` with standard deviation `sigma`. Use to
-build separable blur kernels — sample the same function at neighbor
+1D Gaussian weight at offset `x` with standard deviation `sigma`. Use it to
+build separable blur kernels: sample the same function at neighbor
 offsets, accumulate weighted samples, and divide by the summed weights.
 The preview plots the function as a vertical bar height across `x`.
 

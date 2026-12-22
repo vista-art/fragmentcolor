@@ -5,7 +5,7 @@ description: A catalog of 3D signed-distance functions in the FragmentColor shad
 
 A **3D signed-distance function** maps a point in space to a single
 `f32`: the shortest distance from that point to the surface of a solid.
-The sign tells you which side you are on — negative inside the volume,
+The sign tells you which side you are on: negative inside the volume,
 positive outside, zero exactly on the surface. With a sphere-tracer that
 steps along each ray by the current distance value, that one number is
 enough to render lit, intersected, smoothly-blended geometry without a
@@ -37,8 +37,7 @@ let shader = Shader::new(&["sdf/sphere", main])?;
 
 Each preview below renders the SDF on a 256×256 fragment with a fixed
 camera at `(0, 0, -2.5)` looking down `+z`, sphere-traces the scene, and
-applies a single Lambert light. Tune the parameters to your own scene;
-the registry shape is just the function.
+applies a single Lambert light. Tune the parameters to your own scene.
 
 ## box
 
@@ -115,7 +114,7 @@ fn octahedron(p: vec3<f32>, s: f32) -> f32
 ## op_bend
 
 Domain operator: bends space around the Z axis with bend rate `k`.
-Returns the transformed point — pass it to a primitive. The preview
+Returns the transformed point, which you pass to a primitive. The preview
 applies it to a long rounded box.
 
 ```wgsl
