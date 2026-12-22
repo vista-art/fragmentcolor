@@ -1,18 +1,16 @@
 # Scene::new
 
-Build an empty `Scene`. No `Renderer` argument, no async, nothing to await.
-The Scene's GPU resources initialize lazily when it's first rendered.
+Build an empty `Scene`. You don't need a `Renderer` yet, and there is nothing
+to await. Its GPU resources are created when you first render it.
 
-The first call to [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add)
-creates a default [Pass](https://fragmentcolor.org/api/core/pass) under the
-hood and routes the object into it. Multiple
-`SceneObjects` share that one Pass
-unless you explicitly add more via
-[`Scene::add_pass`](https://fragmentcolor.org/api/scene/scene#add_pass).
+The first call to
+[`Scene::add`](https://fragmentcolor.org/api/scene/scene#add) creates a
+default [Pass](https://fragmentcolor.org/api/core/pass) and puts the object in
+it. Multiple `SceneObjects` share that one Pass unless you explicitly add more
+via [`Scene::add_pass`](https://fragmentcolor.org/api/scene/scene#add_pass).
 
-`Scene` is `Clone` (shallow Arc-share); cloning gives another handle to
-the same underlying scene, so mutations on one clone are visible on the
-other.
+A clone of a `Scene` is another handle to the same scene. What you change
+through one shows in the other.
 
 ## Example
 

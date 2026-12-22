@@ -1,32 +1,30 @@
 # PbrMaterial::new
 
-Construct a `PbrMaterial` on FragmentColor's built-in physically-based
-shader. It starts from glTF 2.0's metallic-roughness defaults, lightly
-tweaked so a fresh material renders as a clean white surface under the
-default light rather than dark gunmetal.
+Construct a `PbrMaterial` on FragmentColor's built-in physically-based shader.
+It starts from glTF 2.0's metallic-roughness defaults, except that a fresh
+material is a clean white dielectric instead of dark gunmetal.
 
-The five glTF maps (`base_color_map`, `metallic_roughness_map`,
-`normal_map`, `occlusion_map`, `emissive_map`) start unbound; the renderer
-resolves each one to a sensible 1×1 default from its lazy texture cache the
-first time a Pass renders the material. That way the underlying shader has
-every binding it needs and the per-factor render is correct even when no map
-is attached. Set any of them through its
+The five glTF maps (`base_color_map`, `metallic_roughness_map`, `normal_map`,
+`occlusion_map`, `emissive_map`) start unbound, and the renderer binds a 1×1
+default for each one. You can render the material before you set any map. Set
+each one through its
 [`MaterialMap`](https://fragmentcolor.org/api/scene/materialmap), such as
 `material.normal_map().texture(...)`.
 
 The shader uses:
 
-- **Cook-Torrance specular** with GGX normal distribution, Smith geometry,
-  and Schlick Fresnel.
-- **Lambertian diffuse** with energy conservation against the specular
-  Fresnel and metalness.
-- **Clustered lights**: as many lights as the device allows, in the
-  read-only storage roots `lights` and `light_grid` that the renderer fills.
-  Each fragment reads only the lights whose range reaches its cluster, plus
-  every light without a range. See [Light](https://fragmentcolor.org/api/scene/light)
-  for the cost of each kind and the cap on each device, and
-  [Material](https://fragmentcolor.org/api/scene/material#lights)
-  for the layout of the roots.
+- **Cook-Torrance specular** with GGX normal distribution, Smith geometry, and
+  Schlick Fresnel.
+- **Lambertian diffuse** with energy conservation against the specular Fresnel
+  and metalness.
+- **Clustered lights**: as many lights as the device allows, in the read-only
+  storage roots `lights` and `light_grid` that the renderer fills. Each
+  fragment reads only the lights whose range reaches its cluster, plus every
+  light without a range. See
+  [Light](https://fragmentcolor.org/api/scene/light) for the cost of each kind
+  and the cap on each device, and
+  [Material](https://fragmentcolor.org/api/scene/material#lights) for the
+  layout of the roots.
 - **One camera** (uniform `camera`), and the per-Model transform via the
   instance-attribute stream.
 - **glTF 2.0 PBR-MR texture sampling**: five sampled maps (`base_color_map`,
@@ -36,7 +34,7 @@ The shader uses:
   `Rgba8Unorm` and `Bgra8Unorm` targets FragmentColor creates, which hold
   colors encoded for display, the shader encodes it as sRGB. An sRGB target
   encodes on write and a float target keeps linear light for the passes after
-  it, so both get linear light. The renderer picks per pipeline from the
+  it, and both get linear light. The renderer picks per pipeline from the
   target's format, through the shader's `override ENCODE_SRGB: bool`. A custom
   shader that declares the same override gets the same value.
 
@@ -88,8 +86,8 @@ The placeholder light lights a fresh material until the first
 [Light](https://fragmentcolor.org/api/scene/light) reaches its shader,
 and returns once no Light does.
 
-The camera and lights are the user's domain, not the material's. Pass them
-to [`Pass::add`](https://fragmentcolor.org/api/core/pass#add). The typed
+The material holds neither the camera nor the lights. Add them with
+[`Pass::add`](https://fragmentcolor.org/api/core/pass#add). The typed
 [Camera](https://fragmentcolor.org/api/scene/camera) handle seeds the
 `camera.*` uniforms and propagates later updates into the material's shader,
 and the renderer packs every Light that reaches the shader at each render.

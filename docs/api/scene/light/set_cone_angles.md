@@ -11,8 +11,7 @@ the outer the fragment receives nothing from this light. Pass equal
 values for a hard-edged spot, or pass `(0.0, π/4)` for the default
 soft 45° cone.
 
-The new values propagate live to every shader the Light has already
-been wired into; no re-attach needed.
+Every shader the Light reaches uses the new values at the next render.
 
 An angle that is NaN or an infinity returns `LightError::NotFinite`,
 which names the call and the angle, `Light::set_cone_angles: inner must be

@@ -1,8 +1,8 @@
 # Scene::set_passes
 
 Replace the scene's entire pass graph with a new ordered list. The passes
-render in vec order. This is the sugar for "load, reorder, render" when you'd
-rather hand over a fresh ordering than call
+render in vec order. Use it to load a scene, reorder its passes and render,
+when you'd rather pass a whole new order than call
 [`remove_pass`](https://fragmentcolor.org/api/scene/scene#remove_pass) and
 [`add_pass`](https://fragmentcolor.org/api/scene/scene#add_pass) one at a
 time.

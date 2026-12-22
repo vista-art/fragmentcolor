@@ -1,8 +1,8 @@
 # Light::set_color
 
-Update the linear-RGB color the light emits. Defined for every kind;
-returns `Ok(self)` for chaining. The new value propagates live to every
-shader the Light has already been wired into; no re-attach needed.
+Update the linear-RGB color the light emits. Defined for every kind; returns
+`Ok(self)` for chaining. Every shader the Light reaches uses the new value at
+the next render.
 
 A channel that is NaN or an infinity returns `LightError::NotFinite`,
 which names the call and the item, and the light keeps the color it had.

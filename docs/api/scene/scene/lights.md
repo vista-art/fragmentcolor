@@ -10,9 +10,8 @@ Each entry is an Arc-shared clone. Mutating a returned handle
 (`set_color`, `set_intensity`, `set_position`, …) reaches every shader
 the Light lights at the next render.
 
-The default-injected Light (auto-fired when the Scene first renders with
-no user-supplied Light) appears in this list too, so consumers can grab
-the default and tweak it instead of supplanting it.
+If you never add a Light, the default one appears in this list after the first
+render, where you can change it instead of replacing it.
 
 ## Example
 

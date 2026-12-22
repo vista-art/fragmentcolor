@@ -6,13 +6,13 @@ the frustum planes in view space: `left`, `right`, `bottom`, `top`, `near`,
 gameplay, isometric scenes) or for shadow-map style passes where you want
 parallel projection.
 
-Built on `glam::Mat4::orthographic_rh`, which targets wgpu's NDC depth
-range `[0, 1]`. A pass that draws models gets a depth buffer for that
-range on its own.
+The projection is right-handed and targets wgpu's NDC depth range `[0, 1]`. A
+pass that draws models gets a depth buffer for that range on its own.
 
-The view component starts at identity: eye at the world origin, looking
-down `-Z`, with `+Y` up. Chain [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at)
-to position the camera before binding it.
+The view component starts at identity: eye at the world origin, looking down
+`-Z`, with `+Y` up. Chain
+[`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) to position
+the camera before you add it.
 
 All six planes must be finite, and `left` and `right`, `bottom` and `top`,
 and `near` and `far` must differ. Planes that close the frustum to nothing

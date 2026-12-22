@@ -110,13 +110,13 @@ class Renderer:
     The [Renderer](https://fragmentcolor.org/api/core/renderer) is the main entry point for
     [FragmentColor](https://fragmentcolor.org) and normally the first object you create.
 
-    It is used to render
-    [Shaders](https://fragmentcolor.org/api/core/shader) and
-    [Passes](https://fragmentcolor.org/api/core/pass) (single passes or any iterable of them)
-    to a [Target](https://fragmentcolor.org/api/targets/target) (canvas, window, or texture).
+    Use it to render [Shaders](https://fragmentcolor.org/api/core/shader) and
+    [Passes](https://fragmentcolor.org/api/core/pass) (single passes or any
+    iterable of them) to a [Target](https://fragmentcolor.org/api/targets/target)
+    (canvas, window, or texture).
 
-    The [Renderer](https://fragmentcolor.org/api/core/renderer) internals are lazily initialized
-    when the user creates a [Target](https://fragmentcolor.org/api/targets/target).
+    It opens the GPU when you create your first
+    [Target](https://fragmentcolor.org/api/targets/target).
 
     See the constructor [Renderer::new()](https://fragmentcolor.org/api/core/renderer#new)
     description below for details.
@@ -144,12 +144,10 @@ class Renderer:
         """
         Create a new [Renderer](https://fragmentcolor.org/api/core/renderer).
 
-        The renderer's GPU adapter and device are initialized lazily on the first
-        target you create, so the same `Renderer` works whether you end up
-        rendering offscreen or attaching it to a window. By the time `render()`
-        is called the GPU resources are already in place. `render` requires a
-        [Target](https://fragmentcolor.org/api/targets/target), and the only way to
-        build one is through this renderer:
+        The GPU adapter and device open when you create your first target. You use the
+        same `Renderer` whether you render offscreen or into a window. `render`
+        requires a [Target](https://fragmentcolor.org/api/targets/target), and the
+        only way to build one is through this renderer:
 
         - `renderer.create_target(Window)` for an on-screen target, or
         - `renderer.create_texture_target([w, h])` for offscreen rendering.
@@ -231,7 +229,7 @@ class Renderer:
 
         ## Raw pixels or an encoded image
 
-        When you pass a `size`, the bytes are treated as raw pixels in the chosen format. Without a size, the bytes (or the file/URL contents) are decoded as PNG, JPEG, BMP, HDR, etc. A size applies to bytes only: a path, a URL, a KTX2 file and a `Mipmap` carry their own, so a size with one is an `InvalidInput` error, raised before any file read or fetch. An empty byte list, path or URL holds nothing to read, and is an `InvalidInput` error too.
+        When you pass a `size`, the bytes are treated as raw pixels in the chosen format. Without a size, the bytes (or the file/URL contents) are decoded as PNG, JPEG, BMP, HDR, etc. A size applies to bytes only: a path, a URL, a KTX2 file and a `Mipmap` carry their own, and a size with one is an `InvalidInput` error, raised before any file read or fetch. An empty byte list, path or URL holds nothing to read, and is an `InvalidInput` error too.
 
         ## Invalid sizes
 
@@ -250,11 +248,11 @@ class Renderer:
         ## Per-language shapes
 
         - **Rust:** `create_texture(input)`. `input` accepts bare bytes, `(bytes, [w, h])`, `(bytes, format)`, `(bytes, options)`, a path or a URL string, alone or as `(path, format)` or `(path, options)`, a `Texture`, a `Mipmap`, alone or as `(chain, options)`, or a KTX2 input. A string that starts with `http://` or `https://` is a URL; any other string is a path.
-        - **JS:** `await renderer.createTexture(input, options?)`. `input` is `Uint8Array` / `ArrayBuffer` / URL string / CSS selector / `HTMLImageElement` / `HTMLCanvasElement` / `OffscreenCanvas` / `ImageData` / a `Texture` / a `Mipmap`. `options` is `{ size?, format?, mipmaps?, sampler?, usage? }`; when `size` is set, `input` is read as raw pixel bytes. `ImageData` and canvases bring their own size and RGBA pixels, so their options may repeat that size and pick an 8-bit RGBA or BGRA format, and anything else throws. The options object takes the size under `size`, and a `width` or `height` beside another option throws. A `Texture` keeps the options it was created with, so options beside one throw an `InvalidInputError`.
+        - **JS:** `await renderer.createTexture(input, options?)`. `input` is `Uint8Array` / `ArrayBuffer` / URL string / CSS selector / `HTMLImageElement` / `HTMLCanvasElement` / `OffscreenCanvas` / `ImageData` / a `Texture` / a `Mipmap`. `options` is `{ size?, format?, mipmaps?, sampler?, usage? }`; when `size` is set, `input` is read as raw pixel bytes. `ImageData` and canvases bring their own size and RGBA pixels. Their options may repeat that size and pick an 8-bit RGBA or BGRA format, and anything else throws. The options object takes the size under `size`, and a `width` or `height` beside another option throws. A `Texture` keeps the options it was created with, and options beside one throw an `InvalidInputError`.
         - **Python:** `renderer.create_texture(input, size=None, format=None, mipmaps=None, sampler=None, usage=None)`. `input` is `bytes` / `bytearray` / `memoryview` / a list or tuple of ints / a path or URL `str` / `os.PathLike` / uint8 numpy `ndarray[H, W, C]` / `Texture` / `Mipmap`. Numpy arrays fill in `size` for you, and a `size` that differs from the array's raises `InvalidInputError`, as does any keyword beside a `Texture`, which keeps the options it was created with. An array is raw bytes in the named format: one whose channels match the format's bytes per pixel uploads as it is, such as an `(H, W)` array as `R8Unorm` or a 4-channel array as `Bgra8Unorm` with no swap, and one with 1 or 3 channels gains an opaque alpha for an 8-bit RGBA or BGRA format. Any other shape raises `InvalidInputError`.
         - **Swift / Kotlin:** `try await renderer.createTexture(bytes)`, `createTexture(bytes, format)`, `createTexture(bytes, [w, h])`, `createTexture(bytes, size)`, `createTexture(bytes, options)`, `createTexture(path)`, `createTexture(path, format)`, `createTexture(path, options)`, `createTexture(chain)` or `createTexture(chain, options)`. Bytes are `Data`, `[UInt8]` or `[Int]` in Swift and `ByteArray` or `List<Int>` in Kotlin, in every bytes form, and an `Int` outside 0 to 255 throws. The bytes forms without `options` also take an optional `usage`.
 
-        ## How the discriminator works
+        ## How each form is read
 
         | Form | Treatment |
         |------|-----------|
@@ -263,7 +261,7 @@ class Renderer:
         | `(bytes, format)` / options with `format` set | Encoded image reinterpreted as `format` (e.g. `Rgba8Unorm` for normal-map data, `R16Unorm` for 16-bit grayscale, `Rgba32Float` for full float precision). |
         | `path` / `URL` | File or HTTP fetch, then decoded. A size with it is an error. |
         | `Mipmap` | Pre-built CPU mip chain; GPU-only upload, in the format it was built in. Build via [Mipmap::build](https://fragmentcolor.org/api/texture/mipmap#build) on a worker thread. A `format` option may pick that format's sRGB twin, which reads the same bytes, and any other format is an `InvalidInput` error that names `create_texture`. |
-        | `Texture` | Returned as it is. It keeps the options it was created with, so any option beside it is an `InvalidInput` error that names the call. |
+        | `Texture` | Returned as it is. It keeps the options it was created with, and any option beside it is an `InvalidInput` error that names the call. |
         | `Ktx2Bytes` / `Ktx2Path` / `Ktx2Url` | KTX2 container (BC / ETC2 / ASTC / uncompressed), found by its identifier in plain bytes or a plain path too; the file's declared format and pre-baked mip chain win. A `format` option may pick that format's sRGB twin, which reads the same bytes, and any other format is an `InvalidInput` error that names `create_texture`. |
 
         ## Mipmaps
@@ -276,7 +274,7 @@ class Renderer:
 
         ## Channel order and formats
 
-        A decoded image, an `ImageData` or a canvas holds RGBA by definition, so it uploads into `Bgra8Unorm` blue first and its colors sample right. Every path that takes an `ImageData` or a canvas does this: `createTexture`, the Material texture setters, `Texture.write` and `writeRegion`, `Mipmap.build` and the `createStorageTexture` seed. Raw bytes, a NumPy array among them, are texels in the named format and upload as given, never swapped.
+        A decoded image, an `ImageData` or a canvas holds RGBA by definition. It uploads into `Bgra8Unorm` blue first, and its colors sample right. Every path that takes an `ImageData` or a canvas does this: `createTexture`, the Material texture setters, `Texture.write` and `writeRegion`, `Mipmap.build` and the `createStorageTexture` seed. Raw bytes, a NumPy array among them, are texels in the named format and upload as given, never swapped.
 
         A decoded image fills the 8-bit and 16-bit color formats and `Rgba16Float` or `Rgba32Float`. Any other format, such as `Rgba32Uint`, `R32Uint`, `R32Float` or `Depth32Float`, is an `InvalidInput` error: pass raw bytes with a size for an integer or `R32Float` texture, and draw into a depth texture.
 
@@ -475,11 +473,11 @@ class Renderer:
         """
         Renders the given object to the given [Target](https://fragmentcolor.org/api/targets/target).
 
-        `renderable` can be a `Shader`, a `Pass`, a `Mesh`, a `Scene`, or any iterable of `Pass` (`Vec<Pass>`, `&[Pass]`, `&[&Pass]`). Passes in an iterable render in order, each after the passes it [requires](https://fragmentcolor.org/api/core/pass#require). A render runs each pass once, at the first place a list, a `Scene` or a `require` puts it, so with `b.require(&a)`, `render(&vec![a, b])`, `render(&vec![b])` and `render(&b)` all run `a`, then `b`.
+        `renderable` can be a `Shader`, a `Pass`, a `Mesh`, a `Scene`, or any iterable of `Pass` (`Vec<Pass>`, `&[Pass]`, `&[&Pass]`). Passes in an iterable render in order, each after the passes it [requires](https://fragmentcolor.org/api/core/pass#require). A render runs each pass once, at the first place a list, a `Scene` or a `require` puts it. With `b.require(&a)`, the calls `render(&vec![a, b])`, `render(&vec![b])` and `render(&b)` all run `a`, then `b`.
 
         ## Meshes
 
-        A shader that reads `@location` vertex inputs needs a mesh. Without one, `render` returns `ShaderError::InvalidKey` naming the input. The inputs are the `@location` arguments of the vertex entry point and the `@location` members of its struct arguments, and each one reads the mesh attribute of its own name. The checks on the shader and its textures come first, so an input past `max_vertex_attributes` returns `RendererError::LimitError` instead.
+        A shader that reads `@location` vertex inputs needs a mesh. Without one, `render` returns `ShaderError::InvalidKey` naming the input. The inputs are the `@location` arguments of the vertex entry point and the `@location` members of its struct arguments, and each one reads the mesh attribute of its own name. An input past `max_vertex_attributes` returns `RendererError::LimitError` instead, because the checks on the shader and its textures come first.
 
         Each mesh a shader draws is checked against the device, and a mesh past one of its limits returns `RendererError::LimitError`, as a shader does: a vertex or instance stride past `max_vertex_buffer_array_stride`, and mesh data that needs a buffer past `max_buffer_size`. Its `item` names the stride or the buffer. WebGL2 takes strides up to 255 bytes.
 
@@ -508,7 +506,7 @@ class Renderer:
 
         A `Renderer` draws only into the targets it created. A target from another `Renderer` returns `RendererError::ForeignTarget`, unless every pass is a compute pass, which draws into no target, and a pass target or texture uniform from another `Renderer` returns `RendererError::TextureNotFoundError`.
 
-        A `Material` map set from bytes, a path, a URL or a `Mipmap` belongs to no `Renderer`: each one draws it from a copy of its own. These checks come before `render` uploads a map, so a refused render changes nothing. A `Renderer` that has opened no device yet returns `RendererError::NoContext` for a target without an owner.
+        A `Material` map set from bytes, a path, a URL or a `Mipmap` belongs to no `Renderer`: each one draws it from a copy of its own. These checks come before `render` uploads a map, and a refused render changes nothing. A `Renderer` that has opened no device yet returns `RendererError::NoContext` for a target without an owner.
 
         Each pass is checked against what it draws into before it records. It needs:
 
@@ -517,7 +515,7 @@ class Renderer:
         - a [viewport](https://fragmentcolor.org/api/core/pass#set_viewport) and a [compute dispatch](https://fragmentcolor.org/api/core/pass#set_compute_dispatch) that the device takes
         - no texture that the pass both writes and reads
 
-        A render pass can't bind a texture it draws into, and no pass can read a texture one of its bindings writes, so a compute dispatch that samples a texture and stores into it returns `PassError::TextureConflict` too.
+        A render pass can't bind a texture it draws into, and no pass can read a texture one of its bindings writes. A compute dispatch that samples a texture and stores into it returns `PassError::TextureConflict` too.
 
         ## Hidden windows
 
@@ -537,9 +535,9 @@ class Renderer:
 
         ## What a failed frame shows
 
-        A frame that fails is still presented. wgpu clears an image that no valid command drew into, so after a GPU error the window usually shows a cleared frame.
+        A frame that fails is still presented. wgpu clears an image that no valid command drew into, and after a GPU error you usually see a cleared frame.
 
-        `render` records every pass before it submits any. On macOS and iOS the commands end after a compute pass whose shader binds a storage texture with atomic access, and `render` waits for the GPU to finish them before the rest go, so a readback, a later pass and the next `render` all see the pass's counts. A GPU error in a pass after that point leaves what the earlier passes drew on the image.
+        `render` records every pass before it submits any. On macOS and iOS the commands end after a compute pass whose shader binds a storage texture with atomic access, and `render` waits for the GPU to finish them before the rest go. A readback, a later pass and the next `render` all see the pass's counts. A GPU error in a pass after that point leaves what the earlier passes drew on the image.
 
         These fail before `render` takes a frame, and the window keeps its last image:
 
@@ -570,7 +568,7 @@ class Renderer:
 
         JavaScript gets the GPU's errors late, because WebGPU reports them after `render` has returned. Each error logs a `console.error` when it lands, and the next `render` still throws the first one, as an `Error` named `DeviceError`, with `kind`, `label` and `detail` properties, before doing any work. The label names a render, compute or light binning pipeline, or the frame.
 
-        `load`, `readTexture`, `readStorage`, and `getImage` on a `Texture` or `TextureTarget` wait for the frames before them to report, so they throw a frame's error even when called right after it. A call that waits throws only the error of a frame rendered before it began: the error of a frame rendered while it waits, even one rendered in the same task right after the call, stays for the next call. Only the first error to land throws, and only once; the ones that land after it, before a call takes it, only log.
+        `load`, `readTexture`, `readStorage`, and `getImage` on a `Texture` or `TextureTarget` wait for the frames before them to report, and throw a frame's error even when you call them right after it. A call that waits throws only the error of a frame rendered before it began: the error of a frame rendered while it waits, even one rendered in the same task right after the call, stays for the next call. Only the first error to land throws, and only once; the ones that land after it, before a call takes it, only log.
 
         A pipeline that failed stays in the cache until its error lands, and a frame that draws with it before then reports a frame error. Once the error lands, the pipeline leaves the cache. In a loop that renders each frame, the next `render` throws the error before doing any work, and the one after it builds the pipeline again and reports the same error.
 
@@ -598,11 +596,12 @@ class Renderer:
         - If you called `create_target(window)` (surface-backed), it matches the negotiated MSAA (e.g., 2×/4×) for that surface.
         - If you are rendering offscreen via `create_texture_target`, it defaults to 1.
 
-        This ensures the depth attachment `sample_count` matches the pass sample count.
-        A depth texture with a different `sample_count` than the pass makes `render` return
-        `RendererError::DepthSampleCountMismatch`, and one whose width or height differs from
-        the pass's color attachment returns `RendererError::DepthSizeMismatch`, before it takes
-        a frame. A window that resizes needs a depth texture of the new size, or a `resize` of this one.
+        This ensures the depth attachment `sample_count` matches the pass sample
+        count. A depth texture with a different `sample_count` than the pass makes
+        `render` return `RendererError::DepthSampleCountMismatch`, and one whose width
+        or height differs from the pass's color attachment returns
+        `RendererError::DepthSizeMismatch`, before it takes a frame. When your window
+        resizes, create one of the new size, or call `resize` on this one.
 
         Example:
 
@@ -628,7 +627,7 @@ class Renderer:
 
         `options.usage` overrides the default mask of `STORAGE_BINDING | TEXTURE_BINDING | COPY_SRC | COPY_DST`. Every binding has the same named `TextureUsage` flags, combined with `|` (`or` in Kotlin). The other bindings take the size, format, optional bytes and optional usage as separate arguments. An empty mask, or a bit outside the five `TextureUsage` flags, is the same `InvalidInput` error. So is a usage the format can't take on this device, such as `STORAGE_BINDING` on `Depth32Float` or `Rgba8UnormSrgb`, and a depth texture with a depth past 1.
 
-        `R32Uint`, `R32Sint` and `R32Float` hold one 32-bit value per texel, which reads back as 4 little-endian bytes. A compute shader reads and writes them in place through a `read_write` storage slot, which WebGPU guarantees for these three formats, so it works in the browser too. An `R32Uint` or `R32Sint` texture also binds to an `atomic` slot, such as `texture_storage_2d<r32uint, atomic>`, where [texture atomics](https://fragmentcolor.org/api/core/shader#texture-atomics) change a texel safely from many invocations at once. They need no usage flag of their own. Texture atomics run on Vulkan, DX12, and Metal from macOS 14 and iOS 17. The browser's WebGPU and GL have none, so there `Renderer::render` returns `RendererError::FeatureError` for such a shader before it takes a frame.
+        `R32Uint`, `R32Sint` and `R32Float` hold one 32-bit value per texel, which reads back as 4 little-endian bytes. A compute shader reads and writes them in place through a `read_write` storage slot, which WebGPU guarantees for these three formats, in the browser too. An `R32Uint` or `R32Sint` texture also binds to an `atomic` slot, such as `texture_storage_2d<r32uint, atomic>`, where [texture atomics](https://fragmentcolor.org/api/core/shader#texture-atomics) change a texel safely from many invocations at once. They need no usage flag of their own. Texture atomics run on Vulkan, DX12, and Metal from macOS 14 and iOS 17. The browser's WebGPU and GL have none, and there `Renderer::render` returns `RendererError::FeatureError` for such a shader before it takes a frame.
 
         Example:
 
@@ -658,7 +657,7 @@ class Renderer:
         """
     def unregister_texture(self, texture_id: SupportsIndex | TextureId) -> None:
         """
-        Remove a texture from the renderer’s registry now.
+        Remove a texture from the renderer's registry now.
 
         The renderer releases a texture on its own when the last thing holding it
         drops: every `Texture` handle, the `TextureTarget` that owns it, and each
@@ -688,8 +687,8 @@ class Renderer:
         - On the web the call yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that, also where the call is async, in Rust, Swift and Kotlin. In the standard Python build the call holds the GIL meanwhile, so other Python threads wait too. The free-threaded build lets them run, though any garbage collection that starts before the call returns pauses them all until it does.
         - Equivalent to calling [`Texture::get_image`] on the texture handle. Use this entry point when you only kept the `TextureId` around.
         - The texture must have `COPY_SRC` usage. Creation helpers like `create_storage_texture` enable it by default.
-        - GLES and WebGL2 can't copy a depth texture to a buffer, so reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
-        - A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, has no size per pixel, so reading it back is an `InvalidInput` error.
+        - GLES and WebGL2 can't copy a depth texture to a buffer, and reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
+        - A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, has no size per pixel, and reading it back is an `InvalidInput` error.
         - In JavaScript, `readTexture` first waits for the frames rendered before it to report their GPU errors and throws the first one, as [`Renderer::render`](https://fragmentcolor.org/api/core/renderer#render) describes.
 
         Example:
@@ -775,11 +774,11 @@ class Shader:
         - an `https://` URL pointing at a `.wgsl` file
         - a local file path ending in `.wgsl`, `.glsl`, `.frag`, or `.vert`
 
-        When you pass an array, parts are deduplicated by source hash and concatenated
-        in order before validation, so you can compose pure helper functions from the
-        registry with your own source. The `enable`, `requires` and `diagnostic`
-        directives a later part opens with move to the top, the only place WGSL takes
-        them, so a helper can carry the `enable` it needs.
+        Pass an array to combine helper functions from the registry with your own
+        source. The parts are deduplicated by source hash and concatenated in order
+        before validation. The `enable`, `requires` and `diagnostic` directives a
+        later part opens with move to the top, the only place WGSL takes them. A
+        helper can carry the `enable` it needs.
 
         If validation fails, the error message points at the line and column in the
         parts as written, joined in order by two line breaks. A shader that passes is
@@ -1041,12 +1040,12 @@ class Shader:
         - A shader that declares another type for an attribute an earlier shader already typed on this mesh fails to attach.
         - A vertex that sets a property named `position` fails with `ShaderError::InvalidKey`, since its position comes from `Vertex::new`.
         - A vertex or instance added after the attach must hold every attribute the shader reads, each value in the range of the type the shader declares, `f16` included. `Renderer.render` returns `MeshError::InvalidVertex` or `MeshError::InvalidInstance` naming the attribute and that type otherwise.
-        - The `@location` members of a struct argument are inputs too, each read from the attribute of its own name, so `struct VIn { @location(1) color: vec4<f32> }` reads `color`. Built-in members such as `@builtin(vertex_index)` read nothing from the mesh.
+        - The `@location` members of a struct argument are inputs too, each read from the attribute of its own name. `struct VIn { @location(1) color: vec4<f32> }` reads `color`. Built-in members such as `@builtin(vertex_index)` read nothing from the mesh.
         - A shader with no `@location` inputs, in its arguments or their members, draws fullscreen and rejects every mesh with `ShaderError::InvalidKey`.
 
         ## See also
 
-        Use Shader::validate_mesh for performing a compatibility check without attaching.
+        To check a mesh without attaching it, call `Shader::validate_mesh`.
 
         Example:
 
@@ -1257,8 +1256,8 @@ class Shader:
         """
     def alpha_mode(self, mode: AlphaMode) -> Shader:
         """
-        Set how the renderer treats the alpha channel this shader writes. It takes an `AlphaMode`
-        and returns the shader, so calls can chain.
+        Set how the renderer treats the alpha channel this shader writes. It takes an
+        `AlphaMode` and returns the shader for chaining.
 
         - `AlphaMode::Opaque` (the default): blending is off and depth writes are on.
         - `AlphaMode::Mask`: the pipeline is the opaque one. Your fragment shader does the cut-out
@@ -1276,8 +1275,9 @@ class Shader:
         never blends, such as an integer one, and an output without alpha return
         `PassError::InvalidColorTarget`.
 
-        This is pipeline state. The renderer keeps one pipeline per shader, alpha mode and
-        face setting, so a change builds a pipeline once and reuses it from then on.
+        This is pipeline state. The renderer keeps one pipeline per shader, alpha mode
+        and face setting. A new combination builds a pipeline once and reuses it from
+        then on.
 
         Example:
 
@@ -1302,14 +1302,14 @@ class Shader:
         """
     def double_sided(self, value: bool) -> Shader:
         """
-        Choose whether the renderer draws the back faces of this shader's triangles. It takes a
-        boolean and returns the shader, so calls can chain.
+        Choose whether the renderer draws the back faces of this shader's triangles.
+        It takes a boolean and returns the shader for chaining.
 
         A Shader culls back faces by default (`false`), as every material does and as
-        glTF's default is. A triangle whose vertices run counter-clockwise on screen faces
-        the viewer and draws, and one that runs clockwise faces away and costs no fragment
-        work. `Shader::default()` and the fullscreen triangles in the examples wind
-        counter-clockwise, so culling leaves them whole.
+        glTF's default is. A triangle whose vertices run counter-clockwise on screen
+        faces the viewer and draws, and one that runs clockwise faces away and costs
+        no fragment work. `Shader::default()` and the fullscreen triangles in the
+        examples wind counter-clockwise, and culling leaves them whole.
 
         Pass `true` to draw both faces, for a surface seen from both sides: a leaf or grass
         card, a flag, cloth, paper, an open mesh seen from inside, or a flat shape whose
@@ -1320,8 +1320,9 @@ class Shader:
         [PbrMaterial::double_sided](https://fragmentcolor.org/api/scene/pbrmaterial#double_sided)
         and its siblings on `UnlitMaterial` and `ToonMaterial`.
 
-        This is pipeline state. The renderer keeps one pipeline per shader, alpha mode and
-        face setting, so a change builds a pipeline once and reuses it from then on.
+        This is pipeline state. The renderer keeps one pipeline per shader, alpha mode
+        and face setting. A new combination builds a pipeline once and reuses it from
+        then on.
 
         A shader that declares `override DOUBLE_SIDED: bool` gets this setting as its value.
         The `PbrMaterial` and `ToonMaterial` shaders read it to light the outer faces of a
@@ -1398,7 +1399,7 @@ class Shader:
         It generates a minimal vertex shader that consumes `@location(0)` position and a fragment shader that returns a flat color by default.
         If a `color: vec4<f32>` property exists, the shader reads it at `@location(1)`, whatever its place among the vertex's properties, and uses it as the output.
 
-        This is intended as a fallback and for quick debugging. Canonical usage is the opposite: write your own shader and then build Meshes that match it.
+        Use it as a fallback or for quick debugging. The usual way is the opposite: write your own shader, then build Meshes that match it.
 
         It returns `Result<Shader, ShaderError>`, like `Shader::new`.
 
@@ -1416,8 +1417,8 @@ class Shader:
         """
         Build a basic WGSL shader source from the first vertex in a Mesh.
 
-        The resulting shader automatically adds the provided Mesh to its internal list of Meshes to render,
-        so the user doesn't need to call `Shader::add_mesh` manually.
+        The new shader already draws that Mesh. You don't need to call
+        `Shader::add_mesh`.
 
         This function uses the **first Vertex** to infer position dimensionality and optional properties.
 
@@ -1493,11 +1494,9 @@ class Pass:
         """
         Creates a new render Pass.
 
-        The name is required. Graphics debuggers show it as the pass label,
-        [`Scene::find_pass`](https://fragmentcolor.org/api/scene/scene#find_pass)
-        looks passes up by it, and
-        [`require`](https://fragmentcolor.org/api/core/pass#require) tells
-        dependencies apart by it.
+        The name is required. You'll see it as the pass's label in graphics debuggers,
+        and you can look the pass up by it with
+        [`Scene::find_pass`](https://fragmentcolor.org/api/scene/scene#find_pass).
 
         Example:
 
@@ -1519,8 +1518,8 @@ class Pass:
         the other kind and leaves the pass as it was.
 
         Each shader of a compute pass dispatches on its own. A shader that reads a
-        texture through one binding and writes it through another makes `render` return
-        `PassError::TextureConflict`, so read the result in a later pass.
+        texture through one binding and writes it through another makes `render`
+        return `PassError::TextureConflict`. Read the result in a later pass.
 
         Example:
 
@@ -1559,8 +1558,8 @@ class Pass:
         (RenderDoc, Xcode GPU capture) show for the pass.
 
         Names aren't required to be unique. If two passes share a name, name lookup
-        returns the first one. `require` tells passes apart by identity, so a pass can
-        require two passes of one name, or another pass of its own name.
+        returns the first one. `require` tells passes apart by identity, and a pass
+        can require two passes of one name, or another pass of its own name.
 
         Example:
 
@@ -1575,7 +1574,7 @@ class Pass:
         """
         Configures this [Pass](https://fragmentcolor.org/api/core/pass) to load the previous contents of the [Target](https://fragmentcolor.org/api/targets/target) instead of clearing it.
 
-        This is useful when layering multiple passes where the next pass should blend with the prior results.
+        Use it when you layer passes and want one to blend with what the passes before it drew.
 
         Example:
 
@@ -1682,12 +1681,12 @@ class Pass:
         the ones added afterwards, through a Model or
         [`add_shader`](https://fragmentcolor.org/api/core/pass#add_shader).
 
-        Camera and Light hold Arc-shared state, so a later `camera.look_at(...)`
-        or `light.set_color(...)` reaches those shaders with no further `add`
-        call.
+        Camera and Light hold Arc-shared state. When you call `camera.look_at(...)` or
+        `light.set_color(...)` later, those shaders see the change without another
+        `add`.
 
-        The pass holds every Light added to it, so a Light keeps lighting after
-        the caller drops its handle.
+        The pass holds every Light you add to it, and the Light keeps lighting after
+        you drop your handle.
 
         Returns `Result<&Pass, PassError>`. A Model fails at attach time when
         the Mesh layout doesn't match the Material's shader, and with
@@ -1760,7 +1759,7 @@ class Pass:
 
         The pass's shaders draw only inside this rectangle of the [Target](https://fragmentcolor.org/api/targets/target), and each shader's output scales to fill it.
 
-        The `viewport` argument accepts anything convertible into a `ScreenRegion`: an `[x, y, w, h]` array, a `(w, h)` tuple, an origin and a size as two pairs, `((x, y), (w, h))`, in each language's list or tuple form, or a `ScreenRegion` constructed explicitly. JavaScript also takes an object of `x`, `y`, `width` and `height`, such as a `DOMRect`, or of the bounds `minX`, `minY`, `maxX` and `maxY`, and Python takes a dict of the same keys. Both read each key in camelCase or snake_case, so `min_x` works as well as `minX`. An object or dict that holds neither set of keys in full is an `InvalidInputError` that names them. Pixels count from the top-left corner of the target.
+        The `viewport` argument accepts anything convertible into a `ScreenRegion`: an `[x, y, w, h]` array, a `(w, h)` tuple, an origin and a size as two pairs, `((x, y), (w, h))`, in each language's list or tuple form, or a `ScreenRegion` constructed explicitly. JavaScript also takes an object of `x`, `y`, `width` and `height`, such as a `DOMRect`, or of the bounds `minX`, `minY`, `maxX` and `maxY`, and Python takes a dict of the same keys. Both read each key in camelCase or snake_case: `min_x` works as well as `minX`. An object or dict that holds neither set of keys in full is an `InvalidInputError` that names them. Pixels count from the top-left corner of the target.
 
         A width or height of 0 is an error that leaves the pass's viewport as it was, and so is a far edge past `u32::MAX`, the largest pixel coordinate. A region whose max lies before its min, which a region built field by field, a JavaScript `{ minX, minY, maxX, maxY }` object or a Python dict of the bounds can hold, returns `ScreenRegionError::Reversed` and is never swapped back. To draw on the whole target, leave the viewport unset.
 
@@ -1841,11 +1840,11 @@ class Pass:
 
         A Pass has at most one color target. Call `set_target` again to swap it. Use this to render intermediate results (e.g., a shadow map) that later passes can sample.
 
-        The texture needs `RENDER_ATTACHMENT` usage, a color format, one mip level and one layer. A pass draws into one level of one layer, so a texture with a mip chain or with layers returns `PassError::InvalidColorTarget`, and so does a depth format. `create_texture` builds a mip chain unless `mipmaps` is false. A texture from another `Renderer`, or one that `unregister_texture` removed, makes `render` return `RendererError::TextureNotFoundError`.
+        The texture needs `RENDER_ATTACHMENT` usage, a color format, one mip level and one layer. A pass draws into one level of one layer, and a texture with a mip chain or with layers returns `PassError::InvalidColorTarget`, and so does a depth format. `create_texture` builds a mip chain unless `mipmaps` is false. A texture from another `Renderer`, or one that `unregister_texture` removed, makes `render` return `RendererError::TextureNotFoundError`.
 
         `render` checks the pass against its target before it takes a frame:
 
-        - Each shader writes at `@location(0)` the values the format takes: the same scalar type, in at least as many channels. An `Rgba32Uint` target takes `vec4<u32>`, so a shader that writes `vec4<f32>` returns `PassError::InvalidColorTarget`.
+        - Each shader writes at `@location(0)` the values the format takes: the same scalar type, in at least as many channels. An `Rgba32Uint` target takes `vec4<u32>`, and a shader that writes `vec4<f32>` returns `PassError::InvalidColorTarget`.
         - A shader with `AlphaMode::Blend` needs a format the device blends. The integer formats never blend and return the same error. `Rgba32Float` blends only on a device with float32 blending, and on any other one returns `RendererError::FeatureError`, which Python raises as `FeatureError` and Swift and Kotlin throw as `Feature`. Blending reads the alpha channel, so the shader writes a `vec4`, whatever the format holds. The device's own blending is the last check of a pass, so a pass that fails another check, such as a format that never blends or an output without alpha, gets the same error on every device.
         - The pass can't bind the texture it draws into. A shader that samples it returns `PassError::TextureConflict`. Sample it in a later pass.
 
@@ -1871,7 +1870,7 @@ class Pass:
 
         The target must be a depth `Texture` (`Depth32Float` is the canonical format) created by the same `Renderer` via [`create_depth_texture`](https://fragmentcolor.org/api/core/renderer#create_depth_texture). A `TextureTarget` always has a color format, so passing one returns an error. A depth texture from another `Renderer`, or one that `unregister_texture` removed, makes `render` return `RendererError::TextureNotFoundError`.
 
-        The depth attachment matches the pass's color attachment, which is its own target or the frame it draws into. A different width or height returns `RendererError::DepthSizeMismatch`, which names both sizes, so a window that resizes needs a depth texture of the new size, or a `resize` of the one it has. A different sample count returns `RendererError::DepthSampleCountMismatch`, so mixing 1× and 4× MSAA in the same pass fails. A shader in the pass that reads the depth texture returns `PassError::TextureConflict`. Read it in a later pass. A shader whose fragment entry point writes no color, such as `@fragment fn fs_main() {}`, fills the depth texture and leaves the color as it is.
+        The depth attachment matches the pass's color attachment, which is its own target or the frame it draws into. A different width or height returns `RendererError::DepthSizeMismatch`, which names both sizes. When your window resizes, create a depth texture of the new size, or call `resize` on the one you have. A different sample count, such as 1× next to 4× MSAA, returns `RendererError::DepthSampleCountMismatch`. A shader in the pass that reads the depth texture returns `PassError::TextureConflict`. Read it in a later pass. A shader whose fragment entry point writes no color, such as `@fragment fn fs_main() {}`, fills the depth texture and leaves the color as it is.
 
         A pass that draws a `Model` and has no depth target gets a depth buffer from the renderer. It matches the pass's color attachment in size and sample count and clears at the start of the pass. In a pass that draws models, the shaders that draw none, such as a fullscreen backdrop or an overlay, ignore depth and draw in order, with that buffer or a depth target you set. A pass without models draws without depth unless you call `set_depth_target`, and then every shader in it tests depth.
 
@@ -1936,10 +1935,10 @@ class Pass:
 
         `require` establishes a dependency: the given `dependencies` must render before `self`.
 
-        This allows you to build DAG render graphs directly from passes.
-        The graph is validated at build time and does not perform cycle checks at render time.
+        With it, you build a render graph directly from passes. Cycles are caught when
+        you call `require`, never at render time.
 
-        - A pass is the same pass by identity, never by name, so two passes that share a name are two dependencies.
+        - A pass is the same pass by identity, never by name. Two passes that share a name are two dependencies.
         - Dependencies are stored in insertion order.
         - Traversal is dependencies-first, then the current pass, with deduplication.
         - A render runs each pass once, after the passes it requires, also when a list or a `Scene` holds a pass and the passes it requires.
@@ -1972,7 +1971,7 @@ class ErrorKind:
     - `Internal`: the GPU or its driver failed for a reason of its own, such as a shader the backend compiler refuses.
     - `Memory`: the device ran out of memory.
 
-    Running out of memory or an internal failure leaves an object invalid, and each later use of that object fails validation. So when one error causes others, the error that returns is the first in the order memory, internal, validation.
+    Running out of memory or an internal failure leaves an object invalid, and each later use of that object fails validation. When one error causes others, you get the first in the order memory, internal, validation.
 
     Rust writes `ErrorKind::Memory`, JavaScript and Python `ErrorKind.Memory`, Swift `ErrorKind.memory` and Kotlin `ErrorKind.MEMORY`.
     """
@@ -2121,8 +2120,8 @@ class Mesh:
         holds every attribute that shader reads, or `Renderer.render` returns
         `MeshError::InvalidVertex` naming the attribute and the vertex.
 
-        The vertices land as one change, so a render on another thread sees all of
-        them or none, and a batch of whole triangles never draws part of one.
+        The vertices land as one change. A render on another thread sees all of them
+        or none, and a batch of whole triangles never draws part of one.
 
         Example:
 
@@ -2172,8 +2171,8 @@ class Mesh:
         Adding instances also clears any previously set instance count override
         (see `Mesh::set_instance_count`).
 
-        The instances land as one change, so a render on another thread sees all of
-        them or none.
+        The instances land as one change. A render on another thread sees all of them
+        or none.
 
         Every instance counts, even one without attributes: three empty instances
         draw the mesh three times, and the shader tells them apart with
@@ -2203,8 +2202,8 @@ class Mesh:
 
         After calling, a shader that reads no instance attributes draws the mesh once,
         unless you add instances again or call `set_instance_count`. A shader that
-        reads instance attributes needs instances that hold them, so while it holds
-        the mesh, `Renderer.render` returns `MeshError::InvalidInstance` naming the
+        reads instance attributes needs instances that hold them. While it holds the
+        mesh, `Renderer.render` returns `MeshError::InvalidInstance` naming the
         attribute until you add them again, or until the shader lets the mesh go
         through `Shader.remove_mesh`, `Shader.clear_meshes` or by dropping.
         `set_instance_count` doesn't stand in for them.
@@ -2223,9 +2222,9 @@ class Mesh:
         """
         Override how many instances to draw without providing per-instance attributes.
 
-        Use this when driving instance data from a storage buffer and indexing via
-        `@builtin(instance_index)` in the vertex shader. Common for compute-driven
-        simulations and large particle systems.
+        Use it when your instance data lives in a storage buffer that the vertex
+        shader indexes with `@builtin(instance_index)`, as in a compute simulation or
+        a large particle system.
 
         The override is automatically cleared if you later call `add_instance` /
         `add_instances` (those carry their own count) or `clear_instances`.
@@ -2256,12 +2255,11 @@ class Mesh:
         case for sharp creases and texture seams).
 
         By default the mesh dedupes vertices by full attribute equality before
-        producing an index array. That's fine for hand-built meshes, wrong for assets
-        where two corners with identical positions must stay separate because
+        producing an index array. That suits meshes you build by hand. It's wrong for
+        assets where two corners with identical positions must stay separate because
         their other attributes differ. After `set_indices`, every vertex you added
-        with `add_vertex` is packed in insertion order and the indices you supply
-        are used verbatim. Call `clear_indices` to return to the auto-derived
-        path.
+        with `add_vertex` is packed in insertion order and the indices you supply are
+        used verbatim. Call `clear_indices` to return to the auto-derived path.
 
         The list draws whole triangles of vertices the mesh holds. `Renderer.render`
         returns `MeshError::IndexRange` for an index past the last vertex, and
@@ -2314,11 +2312,11 @@ class Mesh:
 @final
 class Vertex:
     """
-    A single vertex: a required 2D or 3D position plus any per-vertex attributes your shader declares. Commonly that's `uv` and `color`, but any key the shader's vertex stage reads is fair game. Build vertices and feed them into a [Mesh](https://fragmentcolor.org/api/geometry/mesh) to draw.
+    A single vertex: a required 2D or 3D position plus any per-vertex attributes your shader declares. Commonly that's `uv` and `color`, but you can use any key the shader's vertex stage reads. Build your vertices and add them to a [Mesh](https://fragmentcolor.org/api/geometry/mesh) to draw.
 
     ## Canonical attribute names
 
-    For the channels you'll reach for most often, use the typed constants instead of bare strings. The loader, the shader, and any later glTF import all agree on names without bikeshedding:
+    The attributes you'll use most often have typed constants. They're the names the built-in shaders and the glTF loader use:
 
     Position is set via `Vertex::new(...)` and is not part of the constants table; the rest live as `&'static str` literals on `Vertex`:
 
@@ -2329,7 +2327,7 @@ class Vertex:
     | `Vertex::UV0` / `UV1` | `"uv0"` / `"uv1"` | Texture coordinates. Use the numbered form when a mesh carries multiple UV sets (typical for glTF). |
     | `Vertex::COLOR0` / `COLOR1` | `"color0"` / `"color1"` | Vertex colors. |
 
-    The constants are plain `&'static str` literals: `vertex.set(Vertex::UV0, [...])` and `vertex.set("uv0", [...])` do the same thing. Mix the two styles freely; the constants exist to prevent typos and to give the glTF loader a stable vocabulary.
+    The constants are plain `&'static str` literals: `vertex.set(Vertex::UV0, [...])` and `vertex.set("uv0", [...])` do the same thing. Mix the two styles freely. The constants are there to save you from typos.
 
     Example:
 
@@ -2372,14 +2370,13 @@ class Vertex:
         default; chain `.set(...)` to override the slots a real mesh has data for.
 
         The defaults are the values
-        [`Scene::load`](https://fragmentcolor.org/api/scene/scene#load) falls back
-        to for a glTF primitive that lacks those attributes, with two exceptions.
-        The loader computes a missing normal from the faces, where `Vertex::pbr`
-        points every normal along +Z. And the loader copies a primitive's
-        `TEXCOORD_0` into `UV1` when it has no `TEXCOORD_1`, where `Vertex::pbr`
-        keeps `UV1` at `[0, 0]` after you set `UV0`, until you set `UV1` too.
-        Useful for building PBR meshes by hand without spelling out every default
-        attribute.
+        [`Scene::load`](https://fragmentcolor.org/api/scene/scene#load) falls back to
+        for a glTF primitive that lacks those attributes, with two exceptions. The
+        loader computes a missing normal from the faces, where `Vertex::pbr` points
+        every normal along +Z. And the loader copies a primitive's `TEXCOORD_0` into
+        `UV1` when it has no `TEXCOORD_1`, where `Vertex::pbr` keeps `UV1` at `[0, 0]`
+        after you set `UV0`, until you set `UV1` too. Use it to build PBR meshes by
+        hand without spelling out every attribute.
 
         Defaults:
 
@@ -2407,7 +2404,7 @@ class Vertex:
     def set(self, key: str, value: SupportsFloat | Sequence[SupportsFloat] | npt.NDArray[Any]) -> Vertex:
         """
         Attach a property to the vertex. `set` returns a new `Vertex` with the
-        property added, so chain the calls and keep the result.
+        property added. Chain the calls and keep the result.
 
         The value is a number or a list of 1 to 4 numbers, and the shader decides
         its type when the mesh attaches. A number fills a float input unless the
@@ -2431,7 +2428,7 @@ class Vertex:
           then looks by the property's own location (instance first, then vertex).
         - The first shader that reads a property fixes its type for that mesh. A
           shader that declares another type for it fails to attach.
-        - `position` names the position `Vertex::new` sets, so no property takes it.
+        - `position` names the position `Vertex::new` sets, and no property takes it.
           A mesh with a vertex that sets `position` fails to attach with
           `ShaderError::InvalidKey`, and `Renderer.render` returns
           `MeshError::InvalidVertex` for one added later. Both name the vertex.
@@ -2465,10 +2462,9 @@ class Vertex:
         """
     def create_instance(self) -> Instance:
         """
-        Create an `Instance` that inherits this vertex's attributes. Use this
-        when you want a starting point for an instance whose per-instance values
-        mostly match the source vertex, then call `set` on the result to change
-        the fields that differ.
+        Create an `Instance` that inherits this vertex's attributes. Use it when an
+        instance mostly matches a vertex you already have, then call `set` on the
+        result to change the rest.
 
         Example:
 
@@ -2530,7 +2526,7 @@ class Instance:
     def set(self, key: str, value: SupportsFloat | Sequence[SupportsFloat] | npt.NDArray[Any]) -> Instance:
         """
         Set a per-instance attribute. `set` returns a new `Instance` with the
-        attribute added, so chain the calls and keep the result.
+        attribute added. Chain the calls and keep the result.
 
         The first `set` for a key gives it the next free instance `@location`,
         in call order; setting the same key again keeps its location.
@@ -2624,26 +2620,20 @@ class Scene:
     [Models](https://fragmentcolor.org/api/scene/model),
     [Cameras](https://fragmentcolor.org/api/scene/camera),
     [Lights](https://fragmentcolor.org/api/scene/light) (directional, point, and
-    spot are all one type), and, in Rust, any custom
-    `SceneObject`. It owns one or more
-    [Passes](https://fragmentcolor.org/api/core/pass) underneath and implements
-    `Renderable`, so you hand
-    the whole scene to the [Renderer](https://fragmentcolor.org/api/core/renderer)
-    in a single call.
+    spot are all one type), and, in Rust, any custom `SceneObject`. It owns one or
+    more [Passes](https://fragmentcolor.org/api/core/pass) underneath and
+    implements `Renderable`: you hand the whole scene to the
+    [Renderer](https://fragmentcolor.org/api/core/renderer) in a single call.
 
-    The split mirrors glTF / USD: a scene is a flat list of nodes (geometry,
-    viewpoints, lights), and the renderer is the orchestrator that walks the
-    scene and produces a frame. The `Scene` keeps the user-facing API in the
-    real-world layer; the GPU primitives (Pass, Shader, Texture) stay
-    underneath and don't leak into the call site.
+    As in glTF and USD, a scene is a flat list of nodes: geometry, viewpoints and
+    lights. You work with those, and the `Pass`, `Shader` and `Texture` objects
+    stay underneath until you want them.
 
-    ## Lazy + sync, like Shader and Pass
+    ## Lazy and synchronous
 
-    `Scene::new()` is synchronous and takes no `Renderer`. The first time a
-    `SceneObject` is added, the Scene
-    creates a default Pass to hold it. The first time the Scene is rendered, the
-    underlying GPU resources initialize on demand. This is the lazy-init pattern
-    the rest of FragmentColor follows.
+    `Scene::new()` is synchronous and takes no `Renderer`. It creates a default
+    Pass when you add the first `SceneObject`, and its GPU resources when you
+    render it for the first time. The rest of FragmentColor works the same way.
 
     ## An open, composable pass graph
 
@@ -2666,23 +2656,20 @@ class Scene:
 
     ## Default Camera + Light at render time
 
-    A Scene that only carries Models would normally render black: shaders need a
-    camera projection and at least one light for the lighting term to be
-    non-zero. To make the "hello world" path render something recognizable, the
-    Scene injects sensible defaults when the user hasn't supplied them:
+    A Scene with nothing but Models would render black, since shaders need a
+    camera and at least one light. If you don't add your own, the Scene brings
+    defaults:
 
-    - **Default Camera**: `Camera::perspective(60°, 1.0, 0.1, 100.0)` looking
-      from `[0, 0, 5]` at the origin with `+Y` up.
-    - **Default Light**: a `Light::directional` aimed at
-      `[0.0, -0.3, -1.0]` with full-white color, providing a forward-tilted
-      fill so a front-facing quad reads as lit rather than silhouetted.
+    - **Default Camera**: `Camera::perspective(60°, 1.0, 0.1, 100.0)` looking from
+      `[0, 0, 5]` at the origin with `+Y` up.
+    - **Default Light**: a `Light::directional` aimed at `[0.0, -0.3, -1.0]` with
+      full-white color, which tilts forward to light a quad that faces the camera.
 
-    These only fire when no user Camera / Light has been added; as soon as you
-    add your own, your values win. A composition caller that drives every uniform
-    from the host can suppress them with
-    [`no_defaults`](https://fragmentcolor.org/api/scene/scene#no_defaults) (or the
-    per-kind `no_default_camera` / `no_default_light`), or swap the stock values
-    out with `set_default_camera` / `set_default_light`.
+    As soon as you add your own, yours win. If you set every uniform yourself,
+    turn the defaults off with
+    [`no_defaults`](https://fragmentcolor.org/api/scene/scene#no_defaults) (or
+    only one of them, with `no_default_camera` or `no_default_light`). To choose
+    your own defaults, call `set_default_camera` and `set_default_light`.
 
     ## Depth
 
@@ -2717,19 +2704,17 @@ class Scene:
     """
     def __new__(cls) -> Scene:
         """
-        Build an empty `Scene`. No `Renderer` argument, no async, nothing to await.
-        The Scene's GPU resources initialize lazily when it's first rendered.
+        Build an empty `Scene`. You don't need a `Renderer` yet, and there is nothing
+        to await. Its GPU resources are created when you first render it.
 
-        The first call to [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add)
-        creates a default [Pass](https://fragmentcolor.org/api/core/pass) under the
-        hood and routes the object into it. Multiple
-        `SceneObjects` share that one Pass
-        unless you explicitly add more via
-        [`Scene::add_pass`](https://fragmentcolor.org/api/scene/scene#add_pass).
+        The first call to
+        [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add) creates a
+        default [Pass](https://fragmentcolor.org/api/core/pass) and puts the object in
+        it. Multiple `SceneObjects` share that one Pass unless you explicitly add more
+        via [`Scene::add_pass`](https://fragmentcolor.org/api/scene/scene#add_pass).
 
-        `Scene` is `Clone` (shallow Arc-share); cloning gives another handle to
-        the same underlying scene, so mutations on one clone are visible on the
-        other.
+        A clone of a `Scene` is another handle to the same scene. What you change
+        through one shows in the other.
 
         Example:
 
@@ -2744,18 +2729,18 @@ class Scene:
     def load(source: str | bytearray | bytes, cameras: bool = ..., lights: bool = ...) -> Scene:
         """
         Build a `Scene` from a serialized 3D file. Pass a **path** (`.gltf` or `.glb`)
-        or in-memory **`.glb` bytes** straight to `Scene::load`. The format is
-        inferred from the input, so there's nothing extra to name.
+        or in-memory **`.glb` bytes** straight to `Scene::load`. The loader finds the
+        format from the input.
 
         ## Images and Renderers
 
-        `Scene::load` is synchronous and takes no `Renderer`. Each image stays as
-        the file holds it, and every texture slot that reads it becomes a map of
-        that one source on the resulting Materials.
+        `Scene::load` is synchronous and takes no `Renderer`. Each image stays as the
+        file holds it, and every texture slot that reads it becomes a map of that one
+        source on the resulting Materials.
         [`Renderer::load`](https://fragmentcolor.org/api/core/renderer#load) decodes
-        and uploads a copy of each map into that `Renderer`, so the Scene draws with
-        every `Renderer` that loads it. On native targets the first render runs it
-        for you; on the web, await it in each `Renderer` before its first render.
+        and uploads a copy of each map into that `Renderer`, and the Scene draws with
+        every `Renderer` that loads it. On native targets the first render runs it for
+        you; on the web, await it in each `Renderer` before its first render.
 
         The materials keep each image encoded for as long as a map holds it:
         an image inside a `.glb` or a data URI keeps its file bytes, and an image in
@@ -2790,19 +2775,19 @@ class Scene:
         Each map samples the UV set its `texCoord` names, through its own
         `KHR_texture_transform`. The extension's `texCoord`, when it has one, wins
         over the texture's. A primitive without `TEXCOORD_1` takes its `TEXCOORD_0`
-        values as `UV1`, so a map on set 1 samples the same UVs as set 0 there.
-        Both material types sample two UV sets, so a texture that names `TEXCOORD_2`
-        or above returns `SceneLoadError::Invalid`, naming the texture, such as
+        values as `UV1`. A map on set 1 samples the same UVs as set 0 there. Both
+        material types sample two UV sets, and a texture that names `TEXCOORD_2` or
+        above returns `SceneLoadError::Invalid`, naming the texture, such as
         `occlusionTexture`.
 
         ## Samplers
 
         Each texture keeps its glTF sampler's filters and wrap modes, but the PBR
         material samples all five maps with one sampler. That sampler takes the
-        options of the first texture in map order, base color first, so the
-        other maps follow its wrap modes. A file whose base color texture clamps
-        while a tiled normal map repeats draws the normal map clamped, and the
-        edge texels smear across most of the surface.
+        options of the first texture in map order, base color first, and the other
+        maps follow its wrap modes. A file whose base color texture clamps while a
+        tiled normal map repeats draws the normal map clamped, and the edge texels
+        smear across most of the surface.
 
         ## Files the loader refuses
 
@@ -2940,31 +2925,32 @@ class Scene:
         onto its default [Pass](https://fragmentcolor.org/api/core/pass), which
         is created lazily on the first call.
 
-        Each kind brings its own attach behavior. A Model queues a draw with its
-        own per-instance transform. A Camera writes its uniforms into every shader
-        on the pass, including the shaders that later Models bring, and a Light
-        reaches every shader on the pass that declares the light roots, both the
-        ones already there and the ones added afterwards. Camera and Light hold
-        Arc-shared state, so a later `camera.look_at(...)` or
-        `light.set_color(...)` reaches those shaders with no further `add` call.
+        Each kind brings its own attach behavior. A Model queues a draw with its own
+        per-instance transform. A Camera writes its uniforms into every shader on the
+        pass, including the shaders that later Models bring, and a Light reaches every
+        shader on the pass that declares the light roots, both the ones already there
+        and the ones added afterwards. Camera and Light hold Arc-shared state. When
+        you call `camera.look_at(...)` or `light.set_color(...)` later, those shaders
+        see the change without another `add`.
 
-        The Scene holds every Light added to it, so `scene.add(&light)` keeps
-        lighting after the caller drops its handle.
+        The Scene holds every Light you add to it. After `scene.add(&light)`, you can
+        drop your handle.
 
-        Returns `Result<&Scene, PassError>` so Models can fail at attach time when
-        the Mesh layout doesn't match the Material's shader. A Model that fails
-        leaves the scene and its mesh as they were, so the scene renders its other
-        objects, and the mesh takes instances of its own for another shader. Cameras always
-        succeed. A Light fails with `PassError::LightCapReached { cap }` when a
-        shader on the default pass already holds as many lights as it takes on
-        this device, and a Model fails the same way when its shader would take more
-        than that. See [Light](https://fragmentcolor.org/api/scene/light) for the
-        cap on each kind of device. Chain with `?` between calls.
+        Returns `Result<&Scene, PassError>`. A Model fails when it attaches if the
+        Mesh layout doesn't match the Material's shader. A Model that fails leaves the
+        scene and its mesh as they were: the scene renders its other objects, and the
+        mesh takes instances of its own for another shader. Cameras always succeed. A
+        Light fails with `PassError::LightCapReached { cap }` when a shader on the
+        default pass already holds as many lights as it takes on this device, and a
+        Model fails the same way when its shader would take more than that. See
+        [Light](https://fragmentcolor.org/api/scene/light) for the cap on each kind of
+        device. Chain with `?` between calls.
 
-        If you add Models without adding a Camera or any Light, the Scene injects
-        sensible defaults at render time (`Camera::perspective` looking from
-        `[0, 0, 5]`, a white `Light::directional` pointing slightly off-axis) so
-        the first frame renders something recognizable. Add your own to take over.
+        If you add Models but no Camera or no Light, the Scene brings a default at
+        render time: a `Camera::perspective` looking from `[0, 0, 5]`, and a white
+        `Light::directional` pointing slightly off-axis. Your first frame shows
+        something, and your own Camera and Light replace the defaults once you add
+        them.
 
         Example:
 
@@ -2998,20 +2984,20 @@ class Scene:
         """
         Append a user-built [Pass](https://fragmentcolor.org/api/core/pass) to the
         scene's pass graph. A `Scene` owns one ordered list of passes, and `add_pass`
-        pushes onto the end. Order is the order you build it: passes render in vec
-        order, and the default pass that holds `scene.add(&model)` geometry is an
-        ordinary member of that list, slotted in at the point of your first `add`.
+        pushes onto the end. Passes render in the order you add them. The default
+        pass, which holds the geometry from `scene.add(&model)`, joins the list at
+        your first `add`.
 
-        That makes `add_pass` the hook for shadow maps, depth pre-passes, screen-space
-        backdrops, and post-effects alike. Insert before your geometry for a backdrop,
-        after it for an overlay. To inspect or reorder the result, reach for
+        Use `add_pass` for shadow maps, depth pre-passes, backdrops and post effects:
+        before your geometry for a backdrop, after it for an overlay. To inspect or
+        reorder the result, see
         [`list_passes`](https://fragmentcolor.org/api/scene/scene#list_passes),
         [`get_pass`](https://fragmentcolor.org/api/scene/scene#get_pass),
         [`remove_pass`](https://fragmentcolor.org/api/scene/scene#remove_pass), and
         [`set_passes`](https://fragmentcolor.org/api/scene/scene#set_passes).
 
-        The Pass is cloned (shallow Arc-share) when stored, so further changes you
-        make to the original handle reach the Scene's copy too.
+        The Scene keeps a handle to the same Pass, and the changes you make through
+        yours afterwards reach it too.
 
         ### Each new Pass clears by default
 
@@ -3025,8 +3011,8 @@ class Scene:
         - Or call `pass.set_clear_color([r, g, b, a])` to choose a specific clear
           value (still a clear, just a different color).
 
-        Depth clears at the start of every pass too, so `load_previous` keeps an
-        earlier pass's colors but not its depth.
+        Depth clears at the start of every pass too. `load_previous` keeps an earlier
+        pass's colors but not its depth.
 
         `Scene::add_pass` stores each pass independently. There's no automatic
         chaining of their attachments. To share a target between two passes, route
@@ -3088,9 +3074,9 @@ class Scene:
         Read one [`Pass`](https://fragmentcolor.org/api/core/pass) from the graph by
         index, in render order. Returns `None` when the index is out of range.
 
-        The returned `Pass` is an Arc-shared clone of the one the Scene renders.
-        Configuring it (`load_previous`, `set_clear_color`, `set_target`) drives the
-        live pass, no re-insert needed. To borrow the whole graph at once, use
+        The returned `Pass` is an Arc-shared clone of the one the Scene renders. When
+        you configure it (`load_previous`, `set_clear_color`, `set_target`), you
+        configure the live pass. To borrow the whole graph at once, use
         [`Scene::list_passes`](https://fragmentcolor.org/api/scene/scene#list_passes).
 
         Example:
@@ -3115,11 +3101,11 @@ class Scene:
         loader assigned), and you can read one back with
         [`Pass::name`](https://fragmentcolor.org/api/core/pass#name).
 
-        This is the name-addressed counterpart to
-        [`get_pass`](https://fragmentcolor.org/api/scene/scene#get_pass), which
-        addresses by index. Names aren't required to be unique; `find_pass` returns the
-        first match in render order. The returned `Pass` is an Arc-shared clone, so
-        configuring it drives the pass the Scene renders.
+        To find one by index instead, use
+        [`get_pass`](https://fragmentcolor.org/api/scene/scene#get_pass). Names aren't
+        required to be unique; `find_pass` returns the first match in render order.
+        The returned `Pass` is an Arc-shared clone: when you configure it, you
+        configure the pass the Scene renders.
 
         Example:
 
@@ -3138,16 +3124,16 @@ class Scene:
     def list_passes(self) -> list[Pass]:
         """
         Return a snapshot of every [`Pass`](https://fragmentcolor.org/api/core/pass)
-        in the scene, in render order. Each entry is an Arc-shared clone, so
-        configuring one (`load_previous`, `set_clear_color`, `set_viewport`,
-        `set_target`) drives the pass the Scene renders. The returned `Vec` is the
-        snapshot at call time; appending passes afterward doesn't grow it.
+        in the scene, in render order. Each entry is an Arc-shared clone: when you
+        configure one (`load_previous`, `set_clear_color`, `set_viewport`,
+        `set_target`), you configure the pass the Scene renders. The returned `Vec` is
+        a snapshot, and passes you add afterwards don't appear in it.
 
-        This is the composition hook. After
-        [`Scene::load`](https://fragmentcolor.org/api/scene/scene#load) the whole
-        pass graph is in your hands: walk it and call `load_previous` so the scene
-        composes onto a previous draw instead of clearing it, then hand the Scene to
-        the renderer alongside whatever else the frame needs.
+        Use it to combine a loaded scene with the rest of your frame. After
+        [`Scene::load`](https://fragmentcolor.org/api/scene/scene#load), walk the
+        passes and call `load_previous`, which makes the scene draw over what is
+        already there instead of clearing it. Then render the Scene next to your own
+        passes.
 
         Example:
 
@@ -3208,8 +3194,8 @@ class Scene:
     def set_passes(self, passes: Sequence[Pass]) -> None:
         """
         Replace the scene's entire pass graph with a new ordered list. The passes
-        render in vec order. This is the sugar for "load, reorder, render" when you'd
-        rather hand over a fresh ordering than call
+        render in vec order. Use it to load a scene, reorder its passes and render,
+        when you'd rather pass a whole new order than call
         [`remove_pass`](https://fragmentcolor.org/api/scene/scene#remove_pass) and
         [`add_pass`](https://fragmentcolor.org/api/scene/scene#add_pass) one at a
         time.
@@ -3238,17 +3224,18 @@ class Scene:
         """
         Turn off both default-Camera and default-Light injection. By default a Scene
         carrying Models but no Camera or Light injects a stock perspective camera and
-        a white directional light at first render, so the hello-world path shows
-        something recognizable. A composition caller that drives `view_proj` and the
-        light slots from the host doesn't want those stock values layered on top.
-        `no_defaults` leaves the pass graph exactly as built.
+        a white directional light at first render, which gives a first scene something
+        to show. When you drive `view_proj` and the lights yourself, call
+        `no_defaults` to leave the pass graph exactly as you built it.
 
-        For finer control, reach for the per-kind switches
+        To turn off only one of them, use
         [`no_default_camera`](https://fragmentcolor.org/api/scene/scene#no_default_camera)
-        and [`no_default_light`](https://fragmentcolor.org/api/scene/scene#no_default_light).
+        or
+        [`no_default_light`](https://fragmentcolor.org/api/scene/scene#no_default_light).
         To keep injection on but swap the stock values for your own, use
         [`set_default_camera`](https://fragmentcolor.org/api/scene/scene#set_default_camera)
-        and [`set_default_light`](https://fragmentcolor.org/api/scene/scene#set_default_light).
+        and
+        [`set_default_light`](https://fragmentcolor.org/api/scene/scene#set_default_light).
 
         Example:
 
@@ -3272,10 +3259,10 @@ class Scene:
         """
     def no_default_camera(self) -> Scene:
         """
-        Turn off default-Camera injection while leaving the default Light in place.
-        By default a Scene with Models but no Camera injects a stock perspective
-        camera at first render. Call this when the host supplies the view projection
-        and the stock camera would only fight for the same uniform.
+        Turn off default-Camera injection while leaving the default Light in place. By
+        default a Scene with Models but no Camera injects a stock perspective camera
+        at first render. Call this when you set the view projection yourself and the
+        stock camera would only fight for the same uniform.
 
         To turn off both kinds at once, use
         [`no_defaults`](https://fragmentcolor.org/api/scene/scene#no_defaults). To
@@ -3301,10 +3288,10 @@ class Scene:
         """
     def no_default_light(self) -> Scene:
         """
-        Turn off default-Light injection while leaving the default Camera in place.
-        By default a Scene with Models but no Light injects a white directional light
-        at first render so the geometry reads as lit. Call this when the host owns the
-        light rig and the stock light would only add to it.
+        Turn off default-Light injection while leaving the default Camera in place. By
+        default a Scene with Models but no Light injects a white directional light at
+        first render to keep the geometry from drawing black. Call this when you set
+        up the lights yourself and the stock light would only add to them.
 
         To turn off both kinds at once, use
         [`no_defaults`](https://fragmentcolor.org/api/scene/scene#no_defaults). To
@@ -3331,12 +3318,12 @@ class Scene:
     def set_default_camera(self, camera: Camera) -> Scene:
         """
         Supply your own default [`Camera`](https://fragmentcolor.org/api/scene/camera)
-        for the Scene to inject at first render in place of FC's stock perspective
-        camera. This fires only when no Camera arrived through
+        for the Scene to inject at first render in place of the stock perspective
+        camera. It applies only when you haven't added a Camera with
         [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add); an explicit
         `scene.add(&camera)` still wins.
 
-        Naming a default re-arms injection. If
+        If
         [`no_default_camera`](https://fragmentcolor.org/api/scene/scene#no_default_camera)
         ran earlier, calling `set_default_camera` turns camera injection back on with
         the camera you pass.
@@ -3362,12 +3349,12 @@ class Scene:
     def set_default_light(self, light: Light) -> Scene:
         """
         Supply your own default [`Light`](https://fragmentcolor.org/api/scene/light)
-        for the Scene to inject at first render in place of FC's stock white
-        directional light. This fires only when no Light arrived through
+        for the Scene to inject at first render in place of the stock white
+        directional light. It applies only when you haven't added a Light with
         [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add); an explicit
         `scene.add(&light)` still wins.
 
-        Naming a default re-arms injection. If
+        If
         [`no_default_light`](https://fragmentcolor.org/api/scene/scene#no_default_light)
         ran earlier, calling `set_default_light` turns light injection back on with
         the light you pass.
@@ -3392,17 +3379,14 @@ class Scene:
         """
     def ambient(self, color: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat]) -> Scene:
         """
-        Set the scene-wide ambient color. The PBR shader adds
-        `albedo * ambient` to every fragment regardless of which lights are
-        attached, so unlit faces don't read pitch-black and lit faces get a
-        subtle warm/cool fill on top of direct lighting.
+        Set the scene-wide ambient color. The PBR shader adds `albedo * ambient` to
+        every fragment regardless of which lights are attached. Faces that no light
+        reaches don't turn pitch-black, and lit faces get a subtle fill.
 
         Defaults: every Material seeded by `PbrMaterial::new()` starts with
-        `ambient = [0.03, 0.03, 0.03]` (the dim gray the PBR shader had
-        hardcoded before this knob existed). Calling `Scene::ambient` overrides
-        that for every shader the scene visits today *and* for any Models added
-        afterwards: the value is stashed on the Scene and re-stamped onto
-        shaders that join later via `Scene::add`.
+        `ambient = [0.03, 0.03, 0.03]`, a dim gray. `Scene::ambient` replaces that in
+        every shader of the scene, and in the shaders of the Models you add
+        afterwards.
 
         A shader whose `lights.ambient` can't hold the color, such as an `f16`
         ambient and a channel past ±65504, keeps the color it had, and
@@ -3418,7 +3402,7 @@ class Scene:
         raises `InvalidInputError`, Swift throws `FragmentColorError` and Kotlin
         throws `FragmentColorException`.
 
-        Returns `Ok` with a handle to the same Scene (Arc-shared) for chaining.
+        Returns `Ok` with a handle to the same Scene for chaining.
 
         Example:
 
@@ -3450,12 +3434,10 @@ class Scene:
         added to this Scene via [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add),
         including Models the loader instantiated from glTF `mesh` nodes.
 
-        Each entry is an Arc-shared clone of the original handle. Mutating one
-        of them (`set_visible`, `translate`, `set_transform`, …) propagates live
-        to every shader the Model was wired into, no re-attach needed. The
-        returned `Vec` is the *snapshot at call time*. Adding more Models after
-        the call doesn't grow this `Vec`, but the handles you already have stay
-        live.
+        Each entry is an Arc-shared clone of the original handle. When you change one
+        (`set_visible`, `translate`, `set_transform`, …), you'll see it at the next
+        render. The returned `Vec` is a snapshot, and Models you add afterwards don't
+        appear in it.
 
         Order: insertion order. Loader-produced Models appear in glTF node-walk
         order; user-added Models appear after.
@@ -3491,14 +3473,12 @@ class Scene:
         [`Scene::load`](https://fragmentcolor.org/api/scene/scene#load)).
 
         Each entry is an Arc-shared clone of the original handle.
-        `camera.look_at(...)` / `camera.set_aspect(...)` on a returned handle
-        propagates the new view + projection to every shader the Camera is wired
-        into, the same live semantics as the Camera handle you originally added.
+        `camera.look_at(...)` / `camera.set_aspect(...)` on a returned handle works as
+        it does on the handle you added: every shader the Camera reaches follows.
 
-        When the Scene rendered with a defaulted Camera (no user-supplied Camera
-        when the first render landed), the auto-injected default appears in
-        this list too, so a consumer who wants to drive the default camera per
-        frame can grab `scene.cameras().first()` and call `look_at` on it.
+        If you never add a Camera, the default one appears in this list after the
+        first render. To move it, take `scene.cameras().first()` and call `look_at` on
+        it.
 
         Example:
 
@@ -3527,9 +3507,8 @@ class Scene:
         (`set_color`, `set_intensity`, `set_position`, …) reaches every shader
         the Light lights at the next render.
 
-        The default-injected Light (auto-fired when the Scene first renders with
-        no user-supplied Light) appears in this list too, so consumers can grab
-        the default and tweak it instead of supplanting it.
+        If you never add a Light, the default one appears in this list after the first
+        render, where you can change it instead of replacing it.
 
         Example:
 
@@ -3550,9 +3529,9 @@ class Model:
     """
     A `Model` pairs a [Mesh](https://fragmentcolor.org/api/geometry/mesh) with a
     [Material](https://fragmentcolor.org/api/scene/material) and adds a per-Model
-    4×4 transform. It's the unit you actually add to a `Pass` when rendering 3D
-    content. The Mesh holds the geometry and the Material the shading, while the
-    Model places them in the world.
+    4×4 transform. It's what you add to a `Pass` to render 3D content. The Mesh
+    holds the geometry and the Material the shading, while the Model places them
+    in the world.
 
     Each `Model::new` takes ownership of the material it's given. Cloning the
     material before passing it in is cheap: a clone shares the handle and copies
@@ -3567,7 +3546,7 @@ class Model:
     instanced call. `Blend` Models draw one at a time, back to front, since
     their order matters.
 
-    For the fan-out case (one Material, many positioned items), the pattern is:
+    To draw many items with one Material, share the Mesh and the Material between their Models:
 
     ```text
     template = PbrMaterial::new().base_color(...)
@@ -3577,12 +3556,11 @@ class Model:
       pass.add(&model)
     ```
 
-    Each step runs as rarely as it can: one pipeline per shader, one set of
-    bind groups per pass and one draw per Mesh. Give every Model the same
-    `mesh.clone()` to draw them all in one call: `Mesh::clone` shares the
-    handle, so the Models share one Mesh. A transform changed after
-    `pass.add(&model)` shows up on the next render, without adding the Model
-    again.
+    Each step runs as rarely as it can: one pipeline per shader, one set of bind
+    groups per pass and one draw per Mesh. To draw every Model in one call, give
+    them all the same `mesh.clone()`, which shares the handle. If you change a
+    transform after `pass.add(&model)`, you'll see it on the next render without
+    adding the Model again.
 
     ## Methods
 
@@ -3610,28 +3588,26 @@ class Model:
         `mat4x4<f32>`.
 
         If you want several Models that share a look, clone the material before each
-        `Model::new`. A material clone shares the handle and copies nothing, so the
+        `Model::new`. A material clone shares the handle and copies nothing. The
         Models share one bind-group setup, and Models whose meshes lay out their
-        vertices alike share one pipeline. The transform belongs to
-        the Model, not to the material's shader or the Mesh, so Models can share
-        both. Models with the same material and Mesh draw in one instanced call.
+        vertices alike share one pipeline. The transform belongs to the Model, not to
+        the material's shader or the Mesh, and Models can share both. Models with the
+        same material and Mesh draw in one instanced call.
 
-        `PbrMaterial` reads six attributes from every vertex: a 3D position
-        (`vec3`), `normal` (`vec3`), `uv0` (`vec2`), `color0` (`vec4`), `uv1`
-        (`vec2`) and `tangent` (`vec4`). Each input finds its attribute by name,
-        then by the location
-        [`Vertex::set`](https://fragmentcolor.org/api/geometry/vertex#set) gave the
-        attribute, so a vertex that sets them under these names can set them in any
-        order. An attribute under another name stands in for an input when it sits
+        `PbrMaterial` reads six attributes from every vertex: a 3D position (`vec3`),
+        `normal` (`vec3`), `uv0` (`vec2`), `color0` (`vec4`), `uv1` (`vec2`) and
+        `tangent` (`vec4`). Each input finds its attribute by name, then by the
+        location [`Vertex::set`](https://fragmentcolor.org/api/geometry/vertex#set)
+        gave the attribute. A vertex that sets them under these names can set them in
+        any order. An attribute under another name stands in for an input when it sits
         at the input's location and fits its type. The shader has no default for any
-        input, so `Scene.add` and `Pass.add` refuse a Model when an input finds no
+        input. `Scene.add` and `Pass.add` refuse a Model when an input finds no
         attribute by either rule. The error names the input, or the attribute at the
         input's location when that attribute has the wrong type: a vertex that sets
         only `uv0` fails on `uv0`, which sits where `normal` is read. `Vertex::pbr`
-        sets all five after the position to neutral values, and `.set(...)`
-        replaces the ones your mesh has data for. The `model_0` to `model_3`
-        columns come from the Model, not the mesh. A `Shader` of your own can use
-        any layout.
+        sets all five after the position to neutral values, and `.set(...)` replaces
+        the ones your mesh has data for. The `model_0` to `model_3` columns come from
+        the Model, not the mesh. A `Shader` of your own can use any layout.
 
         Example:
 
@@ -3650,9 +3626,8 @@ class Model:
         """
     def mesh(self) -> Mesh:
         """
-        Borrow the Mesh the Model owns. Useful for adding more vertices or instances
-        to the geometry after construction without losing access through the Model
-        handle.
+        Borrow the Mesh the Model owns. Use it to add vertices or instances after you
+        build the Model.
 
         Example:
 
@@ -3678,8 +3653,8 @@ class Model:
     def material(self) -> PbrMaterial | Shader | ToonMaterial | UnlitMaterial:
         """
         The [Material](https://fragmentcolor.org/api/scene/material) the Model draws
-        with: the same handle `Model::new` took, so a setter on it changes every
-        Model that draws with that material.
+        with: the same handle `Model::new` took. A setter on it changes every Model
+        that draws with that material.
 
         In Rust it returns `&Material`, the enum with a variant per material type,
         such as `Material::Pbr(PbrMaterial)`, `Material::Toon(ToonMaterial)` or
@@ -3712,15 +3687,14 @@ class Model:
     def transform(self) -> list[list[float]]:
         """
         Read the Model's current 4×4 transform as its four columns of four numbers,
-        the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other language
-        (four `Float32Array`s in JavaScript).
-        Column-major order matches WGSL's `mat4x4<f32>` layout, so `transform()[3]` holds
-        the translation. The transform starts at the identity matrix and is modified by
-        `set_transform`, `translate`, `rotate`, and `scale`.
+        the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other
+        language (four `Float32Array`s in JavaScript). The order is column-major, as
+        in WGSL's `mat4x4<f32>`, and `transform()[3]` holds the translation. The
+        transform starts at the identity matrix and is modified by `set_transform`,
+        `translate`, `rotate`, and `scale`.
 
-        For the setter, see [Model::set_transform](https://fragmentcolor.org/api/scene/model#set_transform).
-        Rust doesn't allow getter/setter overloads on the same name, so the read
-        side is `transform` and the write side is `set_transform`.
+        To change it, see
+        [Model::set_transform](https://fragmentcolor.org/api/scene/model#set_transform).
 
         Example:
 
@@ -3741,14 +3715,12 @@ class Model:
         """
     def set_transform(self, matrix: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[Sequence[SupportsFloat] | npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64]] | Sequence[SupportsFloat]) -> None:
         """
-        Replace the Model's 4×4 transform wholesale, in column-major order. Useful
-        when you already have a matrix from a math library or a glTF node and want
-        to apply it directly without composing through `translate` / `rotate` /
-        `scale`.
+        Replace the Model's 4×4 transform, in column-major order. Use it when you
+        already have a matrix, from a math library or a glTF node, instead of
+        composing one with `translate`, `rotate` and `scale`.
 
-        The renderer reads the new matrix on the next render, so a Model already
-        added to a Pass or Scene moves without being added again. To read the
-        current transform, see
+        The renderer reads the new matrix on the next render, and you don't have to
+        add the Model to its Pass or Scene again. To read the current transform, see
         [Model::transform](https://fragmentcolor.org/api/scene/model#transform).
 
         A number that is NaN or an infinity returns `ModelError::NotFinite`, which
@@ -3786,9 +3758,8 @@ class Model:
     def translate(self, offset: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat]) -> None:
         """
         Move the Model by `offset` in world coordinates. Pre-multiplies the current
-        transform by a translation matrix, so the result is independent of the
-        Model's current rotation. `translate([1, 0, 0])` always moves one unit
-        along the world X axis.
+        transform by a translation matrix. Whatever the Model's rotation,
+        `translate([1, 0, 0])` moves it one unit along the world X axis.
 
         An item that is NaN or an infinity returns `ModelError::NotFinite`, which
         names the call and the item, and the Model stays where it was. The other
@@ -3824,10 +3795,9 @@ class Model:
     def rotate(self, axis: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat], radians: SupportsFloat) -> None:
         """
         Rotate the Model around `axis` (in local space) by `radians`. Post-multiplies
-        the current transform by an axis-angle rotation, so a rotated-then-translated
-        Model spins in place around its own origin rather than orbiting the world
-        origin. The axis is normalized internally, so an axis of any length but 0
-        turns the Model the same way.
+        the current transform by an axis-angle rotation: a Model you have already
+        moved spins in place around its own origin instead of orbiting the world
+        origin. An axis of any length but 0 turns the Model the same way.
 
         An axis item or an angle that is NaN or an infinity returns
         `ModelError::NotFinite`, which names the call and the item, such as
@@ -3866,14 +3836,14 @@ class Model:
     def scale(self, factor: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat]) -> None:
         """
         Scale the Model by per-axis `factor` (in local space). Post-multiplies the
-        current transform by a scale matrix, so the Model grows or shrinks around
-        its own origin without sliding through space.
+        current transform by a scale matrix. The Model grows or shrinks around its own
+        origin.
 
-        Unequal factors are fine: the built-in materials light a stretched Model
-        the way its surfaces face. A negative factor mirrors the Model, which turns
-        its faces' winding around on screen. A single-sided material then culls the
-        outer faces, so give a mirrored Model a double-sided material, which lights
-        them as the front.
+        Unequal factors are fine: the built-in materials light a stretched Model the
+        way its surfaces face. A negative factor mirrors the Model, which turns its
+        faces' winding around on screen. A single-sided material then culls the outer
+        faces. Give a mirrored Model a double-sided material, which lights them as the
+        front.
 
         A factor that is NaN or an infinity returns `ModelError::NotFinite`, which
         names the call and the item, and the Model keeps its size. The other
@@ -3910,9 +3880,7 @@ class Model:
         Read the current visibility flag. Returns `true` for newly-built Models;
         toggle with [`Model::set_visible`](https://fragmentcolor.org/api/scene/model#set_visible).
 
-        The renderer reads this every frame. Hidden Models are skipped in both
-        the opaque-batched and blend-sorted draw paths without requiring a Pass
-        rebuild.
+        The renderer reads this on every frame and skips hidden Models.
 
         Example:
 
@@ -3933,29 +3901,26 @@ class Model:
         """
     def set_visible(self, visible: bool) -> None:
         """
-        Toggle the Model in or out of the next frame. Hidden Models are skipped
-        by the renderer in both the opaque-batched and blend-sorted draw paths;
-        no Pass rebuild needed. Hiding a Model hides what its Material draws.
-        The skip holds per shader and Mesh: a shader that draws any of the pass's
-        Models skips the hidden Model's Mesh, unless a visible Model of the pass
-        draws the same Mesh through the same shader, as Models that share a Mesh
-        and a Material do. A shader of your own that draws none of the pass's Models,
-        such as an outline, still draws the Mesh when it reads no Model columns
-        (`model_0` to `model_3`). One that reads them makes `Renderer::render`
-        return `MeshError::InvalidInstance`, which names the columns it reads,
-        whether the Model is hidden or not.
+        Toggle the Model in or out of the next frame. The renderer skips hidden
+        Models, opaque or blended, and you don't have to rebuild the Pass. Hiding a
+        Model hides what its Material draws. The skip holds per shader and Mesh: a
+        shader that draws any of the pass's Models skips the hidden Model's Mesh,
+        unless a visible Model of the pass draws the same Mesh through the same
+        shader, as Models that share a Mesh and a Material do. A shader of your own
+        that draws none of the pass's Models, such as an outline, still draws the Mesh
+        when it reads no Model columns (`model_0` to `model_3`). One that reads them
+        makes `Renderer::render` return `MeshError::InvalidInstance`, which names the
+        columns it reads, whether the Model is hidden or not.
 
-        The flag is Arc-shared with `ModelEntry` (the renderer's queue), so
-        toggles take effect on the very next `Renderer::render` call. Cheap:
-        one bool flip + one entry check during the draw-queue build.
+        You'll see the change at the next `Renderer::render`, and it costs next to
+        nothing.
 
         Typical uses:
 
-        - LOD switches that hide whole sets of detail Models at a distance.
-        - Level / chapter transitions that swap which subset of a Scene
-          renders without rebuilding the Scene.
-        - Temporary hides for editor gizmos, debug helpers, or selection
-          highlights.
+        - Hide whole sets of detail Models at a distance.
+        - Swap which part of a Scene renders between levels, without rebuilding the
+          Scene.
+        - Hide editor gizmos, debug helpers, or selection highlights for a while.
 
         Example:
 
@@ -3980,27 +3945,28 @@ class Model:
 @final
 class Camera:
     """
-    A `Camera` packages the two things every 3D render needs into one object: a
-    projection (how the view frustum maps to clip space) and a view (where the
-    camera sits and what it looks at). Pass it to
-    [`Pass::add`](https://fragmentcolor.org/api/core/pass#add) to wire its
-    `camera.view_proj` and `camera.position` into every shader the pass renders;
-    the Camera holds Arc-shared state, so subsequent
-    [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) calls
-    propagate to every shader the Camera has been wired into.
+    A `Camera` holds the two things every 3D render needs: a projection (how the
+    view frustum maps to clip space) and a view (where the camera sits and what it
+    looks at). Add it with
+    [`Pass::add`](https://fragmentcolor.org/api/core/pass#add), and every shader
+    the pass renders gets its `camera.view_proj` and `camera.position`. The Camera
+    holds Arc-shared state: when you call
+    [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) later, those
+    shaders follow.
 
-    Internally a Camera carries:
+    A Camera carries:
 
-    - A `proj` matrix built by [`Camera::perspective`](https://fragmentcolor.org/api/scene/camera#perspective)
-      or [`Camera::orthographic`](https://fragmentcolor.org/api/scene/camera#orthographic).
-      Both use glam's right-handed builders (`Mat4::perspective_rh`,
-      `Mat4::orthographic_rh`), which match wgpu's NDC depth range `[0, 1]`.
+    - A `proj` matrix built by
+      [`Camera::perspective`](https://fragmentcolor.org/api/scene/camera#perspective)
+      or
+      [`Camera::orthographic`](https://fragmentcolor.org/api/scene/camera#orthographic).
+      Both are right-handed and match wgpu's NDC depth range `[0, 1]`.
     - A `view` matrix initialized to identity (eye at origin, looking down `-Z`,
-      with `+Y` up). Call [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at)
-      to position the camera in world space.
-    - The world-space `position` of the eye, kept alongside the view matrix so
-      shaders that need it (specular highlights, fresnel) don't have to invert
-      the view matrix on every frame.
+      with `+Y` up). Call
+      [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) to position
+      the camera in world space.
+    - The world-space `position` of the eye, kept beside the view matrix for
+      shaders that need it, such as those with specular highlights or fresnel.
 
     Parameters that leave no usable view return an error, and a Camera that
     already exists keeps its state. `perspective`, `orthographic`, `look_at`
@@ -4017,9 +3983,8 @@ class Camera:
     that declares neither key, such as one whose `camera` is a plain
     `mat4x4<f32>`, takes nothing from the Camera, with no error.
 
-    The Camera is the user's domain, not the Material's: a Material is "what the
-    surface looks like under any light from any viewpoint", a Camera is "which
-    viewpoint we're using right now".
+    Keep the two roles apart: a Material says what a surface looks like from any
+    viewpoint, and a Camera says which viewpoint you're using now.
 
     ## Methods
 
@@ -4039,13 +4004,13 @@ class Camera:
         vertical field of view (use `degrees.to_radians()` if you're starting from
         degrees); `aspect` is width / height; `near` and `far` clip the depth range.
 
-        Built on `glam::Mat4::perspective_rh`, which targets wgpu's NDC depth
-        range `[0, 1]`. A pass that draws models gets a depth buffer for that
-        range on its own.
+        The projection is right-handed and targets wgpu's NDC depth range `[0, 1]`. A
+        pass that draws models gets a depth buffer for that range on its own.
 
-        The view component starts at identity: eye at the world origin, looking
-        down `-Z`, with `+Y` up. Chain [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at)
-        to position the camera before binding it.
+        The view component starts at identity: eye at the world origin, looking down
+        `-Z`, with `+Y` up. Chain
+        [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) to position
+        the camera before you add it.
 
         Every value must be finite, `fovy_radians` must lie between 0 and π,
         `aspect` can't be 0, and `near` and `far` must be positive and different.
@@ -4070,13 +4035,13 @@ class Camera:
         gameplay, isometric scenes) or for shadow-map style passes where you want
         parallel projection.
 
-        Built on `glam::Mat4::orthographic_rh`, which targets wgpu's NDC depth
-        range `[0, 1]`. A pass that draws models gets a depth buffer for that
-        range on its own.
+        The projection is right-handed and targets wgpu's NDC depth range `[0, 1]`. A
+        pass that draws models gets a depth buffer for that range on its own.
 
-        The view component starts at identity: eye at the world origin, looking
-        down `-Z`, with `+Y` up. Chain [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at)
-        to position the camera before binding it.
+        The view component starts at identity: eye at the world origin, looking down
+        `-Z`, with `+Y` up. Chain
+        [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) to position
+        the camera before you add it.
 
         All six planes must be finite, and `left` and `right`, `bottom` and `top`,
         and `near` and `far` must differ. Planes that close the frustum to nothing
@@ -4094,35 +4059,30 @@ class Camera:
     def look_at(self, position: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat], target: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat], up: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat]) -> Camera:
         """
         Position the camera in world space. `position` is where the camera sits,
-        `target` is the point it aims at, and `up` is the world-space up vector
-        that orients the roll (almost always `[0, 1, 0]`). Matches `Light`'s
-        `position` vocabulary so both scene types describe "where this object is
-        in the world" the same way.
+        `target` is the point it aims at, and `up` is the world-space up vector that
+        orients the roll (almost always `[0, 1, 0]`).
 
-        Returns a handle to the same Camera (Arc-shared backing) so it chains
-        cleanly off a `perspective` or `orthographic` constructor and can be
-        called again after the Camera has been added to a Pass. The new view
-        propagates live to every Material the Pass renders.
+        Returns a handle to the same Camera. You can chain it off a `perspective` or
+        `orthographic` constructor, and call it again at any time after you add the
+        Camera to a Pass. Every Material the Pass renders uses the new view.
 
-        The vectors must be finite, `target` must differ from `position`, and
-        `up` can't be zero or lie on the line of view, forward or back. Any of
-        those leaves no way to orient the camera, so the call returns
-        `Err(CameraError::View)` and the Camera keeps its view.
+        The vectors must be finite, `target` must differ from `position`, and `up`
+        can't be zero or lie on the line of view, forward or back. Any of those leaves
+        no way to orient the camera: the call returns `Err(CameraError::View)` and the
+        Camera keeps its view.
 
-        The view is built in double precision, from a normalized `up`, and stored
-        as `f32`. So an `up` counts as on that line only when the sine of its angle
-        to it is below 1e-12, and one just off the line still gets the roll its
-        numbers describe. A top-down camera 10,000 units up, with its target offset
-        by 0.001, has a sine of 1e-7 and gets an exact roll.
+        The view is built in double precision, from a normalized `up`, and stored as
+        `f32`. An `up` counts as on that line only when the sine of its angle to it is
+        below 1e-12, and one just off the line still gets the roll its numbers
+        describe. A top-down camera 10,000 units up, with its target offset by 0.001,
+        has a sine of 1e-7 and gets an exact roll.
 
         The result is a right-handed view matrix that pairs with the right-handed
         projection produced by [`perspective`](https://fragmentcolor.org/api/scene/camera#perspective)
         and [`orthographic`](https://fragmentcolor.org/api/scene/camera#orthographic).
 
-        The world-space position is cached on the Camera and exposed via
-        [`position`](https://fragmentcolor.org/api/scene/camera#position) so
-        shaders that need it (specular highlights, fresnel) don't have to invert
-        the view matrix on every frame.
+        To read the world-space position back, call
+        [`position`](https://fragmentcolor.org/api/scene/camera#position).
 
         Example:
 
@@ -4134,20 +4094,18 @@ class Camera:
         """
     def set_aspect(self, aspect: SupportsFloat) -> Camera:
         """
-        Update the camera's aspect ratio (width / height) in place. The
-        projection matrix recomputes and propagates to every shader the Camera
-        was added to, plus the Pass-level camera snapshot the renderer reads for
-        transparency depth-sorting. No need to drop and recreate the Camera
-        handle.
+        Update the camera's aspect ratio (width / height) in place. Every shader the
+        Camera reaches gets the new projection, and so does the renderer when it sorts
+        transparent Models. You don't have to create the Camera again.
 
-        Typical use: window-resize handler. On `WindowEvent::Resized`, call
-        `camera.set_aspect(width as f32 / height as f32)` and the next frame
-        renders without distortion.
+        Call it from your window's resize handler, as
+        `camera.set_aspect(width as f32 / height as f32)`, to keep the next frame free
+        of distortion.
 
-        Returns a handle to the same Camera (Arc-shared backing) for chaining.
-        An aspect of 0, NaN or infinity returns `Err(CameraError::Aspect)` and
-        leaves the projection as it was. A minimized window reports a width or
-        height of 0, so skip the call until the window has an area again.
+        Returns a handle to the same Camera for chaining. An aspect of 0, NaN or
+        infinity returns `Err(CameraError::Aspect)` and leaves the projection as it
+        was. A minimized window reports a width or height of 0. Skip the call until
+        the window has an area again.
 
         Behavior by projection kind:
 
@@ -4173,15 +4131,13 @@ class Camera:
     def view_proj(self) -> list[list[float]]:
         """
         Read the combined `proj * view` matrix as its four columns of four numbers,
-        the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other language
-        (four `Float32Array`s in JavaScript).
-        Column-major order matches WGSL's `mat4x4<f32>` storage, so the result is ready
-        to feed directly into a Shader's `camera.view_proj` uniform via `Shader::set(...)`
-        if you need direct control. For the common
-        case, pass the Camera to
-        [`Pass::add`](https://fragmentcolor.org/api/core/pass#add). The Pass seeds
-        `camera.view_proj` + `camera.position` on every Material attached to it
-        and keeps them in sync with later updates.
+        the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other
+        language (four `Float32Array`s in JavaScript). The columns match WGSL's
+        `mat4x4<f32>` storage. If you need direct control, pass the result to
+        `Shader::set` as `camera.view_proj`. Otherwise add the Camera with
+        [`Pass::add`](https://fragmentcolor.org/api/core/pass#add), which fills
+        `camera.view_proj` and `camera.position` on every Material of the pass and
+        keeps them in sync.
 
         Example:
 
@@ -4200,11 +4156,10 @@ class Camera:
         call, or `[0, 0, 0]` if the camera has only been constructed (the default
         view is identity, with the eye at the origin).
 
-        Shaders that need the eye position (specular highlights, fresnel,
-        parallax) typically pull it from the `camera.position` uniform seeded by
-        [`Pass::add`](https://fragmentcolor.org/api/core/pass#add) when the Camera
-        is absorbed. Caching it here keeps every frame cheap (no view-matrix
-        inversion on the GPU side).
+        A shader that needs the eye position, for specular highlights, fresnel or
+        parallax, reads it from the `camera.position` uniform.
+        [`Pass::add`](https://fragmentcolor.org/api/core/pass#add) fills that uniform
+        when you add the Camera.
 
         Example:
 
@@ -4220,20 +4175,17 @@ class Camera:
 @final
 class Light:
     """
-    `Light` is the unified type covering the three glTF `KHR_lights_punctual`
-    kinds: **directional** (parallel rays for sun, sky, fill), **point**
-    (radiates from a position with inverse-square falloff: lamps, candles,
-    fireballs), and **spot** (point light constrained to a cone: flashlights,
-    headlamps, theater lighting). The kind is set once at construction via
+    A `Light` is one of the three glTF `KHR_lights_punctual` kinds:
+    **directional** (parallel rays for sun, sky, fill), **point** (radiates from a
+    position with inverse-square falloff: lamps, candles, fireballs), and **spot**
+    (point light constrained to a cone: flashlights, headlamps, theater lighting).
+    You choose the kind when you create it, with
     [`Light::directional`](https://fragmentcolor.org/api/scene/light#directional),
     [`Light::point`](https://fragmentcolor.org/api/scene/light#point), or
     [`Light::spot`](https://fragmentcolor.org/api/scene/light#spot).
 
-    The unified surface keeps the public API simple: one type, one
-    [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add) method, one
-    [`Pass::add`](https://fragmentcolor.org/api/core/pass#add) method, and one
-    binding per platform. Every setter returns `Result<Self, LightError>` for
-    chaining, and they fall into two groups:
+    Every setter returns `Result<Self, LightError>` for chaining, and they fall
+    into two groups:
 
     - **Universal**: [`set_color`](https://fragmentcolor.org/api/scene/light#set_color)
       and [`set_intensity`](https://fragmentcolor.org/api/scene/light#set_intensity)
@@ -4262,20 +4214,19 @@ class Light:
     [`outer_cone_angle`](https://fragmentcolor.org/api/scene/light#outer_cone_angle)
     return `Some` only on the kinds that carry the value, `None` otherwise.
 
-    Lights hold Arc-shared state, so a single handle can be absorbed by
-    multiple Passes, and a later setter reaches every shader the Light lights
-    at the next render.
+    Lights hold Arc-shared state. You can add one handle to several Passes, and a
+    later setter reaches every shader the Light lights at the next render.
 
     ## Lifetime
 
-    A Light lights as long as a `Scene`, a `Pass` or a handle of yours holds
-    it. Each `Pass` and each `Scene` holds the lights added to it, so
-    `scene.add(&light)` keeps lighting after the local `light` handle drops.
-    A `Model` holds no lights. When it joins a pass, its shader takes every
-    light that pass holds, and so does a shader added with
-    [`Pass::add_shader`](https://fragmentcolor.org/api/core/pass#add_shader).
-    Once the last pass, scene and handle holding a Light are gone, the
-    shaders it reached draw without it.
+    A Light lights as long as a `Scene`, a `Pass` or a handle of yours holds it.
+    Each `Pass` and each `Scene` holds the lights you add to it. After
+    `scene.add(&light)`, you can drop your `light` handle. A `Model` holds no
+    lights. When it joins a pass, its shader takes every light that pass holds,
+    and so does a shader added with
+    [`Pass::add_shader`](https://fragmentcolor.org/api/core/pass#add_shader). Once
+    the last pass, scene and handle holding a Light are gone, the shaders it
+    reached draw without it.
 
     ## Cost model
 
@@ -4285,10 +4236,10 @@ class Light:
     the lights of its own cluster. The cost of a fragment grows with the
     lights that overlap it, not with every light in the scene.
 
-    A light without a range reaches every fragment, so every fragment pays
-    for it. That covers each directional light and every point or spot light
-    left at the default range of 0. Keep those to a few suns and fill lights,
-    and give lamps, torches and other local lights a range.
+    A light without a range reaches every fragment, and every fragment pays for
+    it. That covers each directional light and every point or spot light left at
+    the default range of 0. Keep those to a few suns and fill lights, and give
+    lamps, torches and other local lights a range.
 
     A still scene sorts its lights once. Moving a light, changing its range
     or cone, or moving the camera sorts them again at the next render. A new
@@ -4297,13 +4248,13 @@ class Light:
 
     ### How many lights a shader takes
 
-    The device sets the cap. A device with compute shaders and storage
-    buffers in fragment shaders, as on WebGPU, Vulkan, Metal and DirectX 12,
-    takes as many lights as its largest storage buffer binding holds: about
-    two million at the common 128 MiB. Every OpenGL backend, WebGL2
-    included, takes the lights through a uniform block, and so does any
-    other device, so the cap is what the device's largest uniform block
-    holds, from 253 lights in 16 KiB up to 1,021.
+    The device sets the cap. A device with compute shaders and storage buffers in
+    fragment shaders, as on WebGPU, Vulkan, Metal and DirectX 12, takes as many
+    lights as its largest storage buffer binding holds: about two million at the
+    common 128 MiB. Every OpenGL backend, WebGL2 included, takes the lights
+    through a uniform block, and so does any other device. There the cap is what
+    the device's largest uniform block holds, from 253 lights in 16 KiB up to
+    1,021.
 
     Past the cap, `pass.add(&light)` returns
     `PassError::LightCapReached { cap }`, and so does adding a `Model` whose
@@ -4311,24 +4262,21 @@ class Light:
     added before the renderer opened a device are checked at render, which
     returns `RendererError::PassError` with the same error.
 
-    ### Lights bind to the shader, not the Pass
+    ### Each shader keeps its own list of lights
 
-    Each shader keeps its own list of lights, and the cap applies to that
-    list. Two Passes that share a Material, and so its shader, share its
-    lights:
+    The cap applies to each of those lists. Two Passes that share a Material, and
+    so its shader, share its lights:
 
-    - Adding the same `Light` to Pass A and Pass B lists it once on the
-      shared shader. Both Passes render with it.
-    - Adding one `Light` to Pass A and another to Pass B lists both on the
-      shared shader, so **both lights illuminate both Passes**. Think of a
-      Material as the lighting model and the Passes as views into the same
-      lit world.
+    - Adding the same `Light` to Pass A and Pass B lists it once on the shared
+      shader. Both Passes render with it.
+    - Adding one `Light` to Pass A and another to Pass B lists both on the shared
+      shader, and **both lights illuminate both Passes**. Think of a Material as
+      the lighting model and the Passes as views into the same lit world.
 
-    For independent lighting setups, build a separate material per scene
-    (each `PbrMaterial::new()` makes a new shader with its own list) or draw
-    with a shader of your own. One scene with one material
-    covers the typical case, and the shared list is what lets
-    `Scene::add(&light)` reach every Pass that renders the Scene.
+    For independent lighting setups, build a separate material per scene (each
+    `PbrMaterial::new()` makes a new shader with its own list) or draw with a
+    shader of your own. In a scene with one material you don't have to think about
+    any of this: `Scene::add(&light)` reaches every Pass that renders the Scene.
 
     ## Constructors
 
@@ -4365,10 +4313,10 @@ class Light:
         is linear-RGB intensity (`[1, 1, 1]` for full white, scaled values for
         dimmer or tinted lights).
 
-        Use this for sun / moon / fill / key lights: anything where every shaded
-        surface should receive parallel rays from a fixed direction. For positioned
-        sources, see [`Light::point`](https://fragmentcolor.org/api/scene/light#point)
-        and [`Light::spot`](https://fragmentcolor.org/api/scene/light#spot).
+        Use it for the sun, the moon, and fill or key lights, whose rays reach every
+        surface from the same direction. For positioned sources, see
+        [`Light::point`](https://fragmentcolor.org/api/scene/light#point) and
+        [`Light::spot`](https://fragmentcolor.org/api/scene/light#spot).
 
         A directional light carries no position. Calling
         [`set_position`](https://fragmentcolor.org/api/scene/light#set_position),
@@ -4403,14 +4351,14 @@ class Light:
         """
         Construct a point light. `position` is the world-space location the light
         radiates from; `color` is linear-RGB intensity (`[1, 1, 1]` for full white).
-        Falloff is inverse-square distance. Bring
-        [`set_range`](https://fragmentcolor.org/api/scene/light#set_range) in to
-        cap the influence radius, and
-        [`set_intensity`](https://fragmentcolor.org/api/scene/light#set_intensity)
-        to scale the color uniformly.
+        Falloff is inverse-square distance. Call
+        [`set_range`](https://fragmentcolor.org/api/scene/light#set_range) to cap the
+        influence radius and
+        [`set_intensity`](https://fragmentcolor.org/api/scene/light#set_intensity) to
+        scale the color.
 
-        Use this for lamps, candles, fireballs: anything where light radiates
-        outward from a fixed point. For a parallel-ray sun-like light see
+        Use it for lamps, candles or fireballs, where the light radiates from one
+        point. For a parallel-ray sun-like light see
         [`Light::directional`](https://fragmentcolor.org/api/scene/light#directional);
         for a cone-constrained beam see
         [`Light::spot`](https://fragmentcolor.org/api/scene/light#spot).
@@ -4474,16 +4422,14 @@ class Light:
         scale the radiance with
         [`set_intensity`](https://fragmentcolor.org/api/scene/light#set_intensity).
 
-        Use this for flashlights, headlamps, theater lighting, mood key-lights:
-        anything where the lit volume is a cone aimed at a target. For an
-        unconstrained point source see
-        [`Light::point`](https://fragmentcolor.org/api/scene/light#point);
-        for parallel-ray illumination see
+        Use it for flashlights, headlamps or theater lighting, where you aim a cone of
+        light at a target. For an unconstrained point source see
+        [`Light::point`](https://fragmentcolor.org/api/scene/light#point); for
+        parallel-ray illumination see
         [`Light::directional`](https://fragmentcolor.org/api/scene/light#directional).
 
-        A spot light carries every kind-specific field, so every kind-specific
-        setter (`set_position`, `set_direction`, `set_range`, `set_cone_angles`)
-        applies to it.
+        Every kind-specific setter applies to a spot light: `set_position`,
+        `set_direction`, `set_range` and `set_cone_angles`.
 
         An item of `position`, `direction` or `color` that is NaN or an infinity
         returns `LightError::NotFinite`, which names the call, vector and item,
@@ -4544,11 +4490,10 @@ class Light:
     def intensity(self) -> float:
         """
         Read the scalar intensity multiplier. Defined for every kind. The shader
-        multiplies the [`color`](https://fragmentcolor.org/api/scene/light#color)
-        by this value when accumulating the light's contribution, so doubling
-        intensity doubles every channel uniformly. Call
-        [`set_intensity`](https://fragmentcolor.org/api/scene/light#set_intensity)
-        to update it.
+        multiplies the [`color`](https://fragmentcolor.org/api/scene/light#color) by
+        this value. Doubling the intensity doubles every channel. Call
+        [`set_intensity`](https://fragmentcolor.org/api/scene/light#set_intensity) to
+        update it.
 
         Example:
 
@@ -4656,9 +4601,9 @@ class Light:
         """
     def set_color(self, color: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat]) -> Light:
         """
-        Update the linear-RGB color the light emits. Defined for every kind;
-        returns `Ok(self)` for chaining. The new value propagates live to every
-        shader the Light has already been wired into; no re-attach needed.
+        Update the linear-RGB color the light emits. Defined for every kind; returns
+        `Ok(self)` for chaining. Every shader the Light reaches uses the new value at
+        the next render.
 
         A channel that is NaN or an infinity returns `LightError::NotFinite`,
         which names the call and the item, and the light keeps the color it had.
@@ -4685,10 +4630,9 @@ class Light:
         """
         Update the scalar intensity multiplier. Defined for every kind; returns
         `Ok(self)` for chaining. The shader multiplies the
-        [`color`](https://fragmentcolor.org/api/scene/light#color) by this value
-        when accumulating, so doubling intensity doubles every channel uniformly.
-        The new value propagates live to every shader the Light has already been
-        wired into.
+        [`color`](https://fragmentcolor.org/api/scene/light#color) by this value.
+        Doubling the intensity doubles every channel. Every shader the Light reaches
+        uses the new value at the next render.
 
         NaN or an infinity returns `LightError::NotFinite`, which names the call,
         and the light keeps the intensity it had. The other languages also refuse
@@ -4711,11 +4655,10 @@ class Light:
     def set_position(self, position: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat]) -> Light:
         """
         Update the world-space position. Defined for point and spot lights only;
-        returns `Ok(self)` for chaining. Calling this on a directional light
-        returns `Err(LightError::FieldNotApplicable { kind: Directional, field:
-        "set_position" })` because directional rays carry no position. The new
-        value propagates live to every shader the Light has already been wired
-        into; no re-attach needed.
+        returns `Ok(self)` for chaining. Calling this on a directional light returns
+        `Err(LightError::FieldNotApplicable { kind: Directional, field: "set_position" })`
+        because directional rays carry no position. Every shader the Light reaches
+        uses the new value at the next render.
 
         An item that is NaN or an infinity returns `LightError::NotFinite`, which
         names the call and the item, on any kind, and the light stays where it
@@ -4736,11 +4679,10 @@ class Light:
     def set_direction(self, direction: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat]) -> Light:
         """
         Update the world-space direction. Defined for directional and spot lights
-        only; returns `Ok(self)` for chaining. Calling this on a point light
-        returns `Err(LightError::FieldNotApplicable { kind: Point, field:
-        "set_direction" })` because point sources radiate omnidirectionally. The
-        new value propagates live to every shader the Light has already been
-        wired into; no re-attach needed.
+        only; returns `Ok(self)` for chaining. Calling this on a point light returns
+        `Err(LightError::FieldNotApplicable { kind: Point, field: "set_direction" })`
+        because point sources radiate omnidirectionally. Every shader the Light
+        reaches uses the new value at the next render.
 
         An item that is NaN or an infinity returns `LightError::NotFinite`, which
         names the call and the item, on any kind, and the light keeps the
@@ -4771,9 +4713,8 @@ class Light:
         regardless of kind, and the light keeps its range.
 
         A value of `0.0` means "unlimited", matching glTF `KHR_lights_punctual`'s
-        default; positive values cut the contribution off smoothly past that
-        distance. The new value propagates live to every shader the Light has
-        already been wired into.
+        default; positive values cut the contribution off smoothly past that distance.
+        Every shader the Light reaches uses the new value at the next render.
 
         Example:
 
@@ -4797,8 +4738,7 @@ class Light:
         values for a hard-edged spot, or pass `(0.0, π/4)` for the default
         soft 45° cone.
 
-        The new values propagate live to every shader the Light has already
-        been wired into; no re-attach needed.
+        Every shader the Light reaches uses the new values at the next render.
 
         An angle that is NaN or an infinity returns `LightError::NotFinite`,
         which names the call and the angle, `Light::set_cone_angles: inner must be
@@ -4845,10 +4785,9 @@ class PbrMaterial:
 
     [`PbrMaterial::new`](https://fragmentcolor.org/api/scene/pbrmaterial#new)
     starts from glTF's defaults, as a white surface. Its maps start unbound, and
-    the renderer resolves each one to a 1×1 default the first time a Pass draws
-    the material, so the shader has every binding it needs without any further
-    setup. `PbrMaterial::new` can't fail: the shader parts it composes are
-    compiled into the library.
+    the renderer binds a 1×1 default for each one until you set it.
+    `PbrMaterial::new` can't fail: the shader parts it composes are compiled into
+    the library.
 
     A material draws on a [Mesh](https://fragmentcolor.org/api/geometry/mesh)
     through a [Model](https://fragmentcolor.org/api/scene/model), the object you
@@ -4856,11 +4795,10 @@ class PbrMaterial:
     [Material](https://fragmentcolor.org/api/scene/material). The material
     draws nothing on its own.
 
-    ## Cloning is an Arc-share, not a deep copy
+    ## Clones share one shader
 
-    `PbrMaterial` clones, and every setter's return value, point at the same
-    inner shader. Mutating one handle changes the state every other handle
-    reads:
+    The clones of a `PbrMaterial`, and the value each setter returns, all point at
+    the same shader. When you change one handle, you change them all:
 
     ```text
     let red = PbrMaterial::new().base_color([1.0, 0.0, 0.0, 1.0])?;
@@ -4868,10 +4806,7 @@ class PbrMaterial:
     same.base_color([0.0, 1.0, 0.0, 1.0])?; // both `red` and `same` now read green
     ```
 
-    The same goes for the chained setter's return: `PbrMaterial::new().metallic(...)`
-    gives you back a handle to the same shader, not a fresh copy. This is what
-    makes setters chain cheaply and lets one material drive hundreds of Models
-    without a shader for each.
+    One material can drive hundreds of Models this way, without a shader for each.
 
     When you need an independent material, build a fresh `PbrMaterial::new()`
     and set the factors and maps you care about.
@@ -4879,23 +4814,21 @@ class PbrMaterial:
     ## What lives where
 
     - **Factor uniforms** (base color, metallic, …) are stored on the shader as
-      `material.<name>` fields and read every frame. They belong to the
-      material, so the Models that share a material share these values.
+      `material.<name>` fields and read every frame. Models that share a material
+      share these values.
     - **Maps** are stored under the canonical glTF binding names
-      (`base_color_map`, `metallic_roughness_map`, `normal_map`,
-      `occlusion_map`, `emissive_map`) and sampled by the shader. Unset maps
-      resolve to the renderer's 1×1 defaults, so the shader's bind group is
-      always complete.
-    - **UV sources**: each map samples its own UV set (`UV0` or `UV1`) through
-      its own `KHR_texture_transform`. The shader keeps them in `material.uv`,
-      five entries in the order of the maps above, each with `uv_set`, `offset`,
+      (`base_color_map`, `metallic_roughness_map`, `normal_map`, `occlusion_map`,
+      `emissive_map`) and sampled by the shader. Unset maps use the renderer's 1×1
+      defaults.
+    - **UV sources**: each map samples its own UV set (`UV0` or `UV1`) through its
+      own `KHR_texture_transform`. The shader keeps them in `material.uv`, five
+      entries in the order of the maps above, each with `uv_set`, `offset`,
       `scale` and `rotation`. `MaterialMap::uv`, `MaterialMap::transform` and
       `PbrMaterial::uv_transform` set them.
     - **Per-Model transform** rides the **per-instance vertex attribute** stream
       as `model_0` to `model_3` (four `vec4<f32>` columns of a `mat4x4<f32>`, at
-      locations 3 to 6). The renderer fills it from each Model's transform at
-      draw time. It's *not* a material uniform, so Models that share one
-      material each draw with their own transform.
+      locations 3 to 6). The renderer fills it from each Model's transform at draw
+      time. Models that share one material each draw with their own transform.
 
     ## Pipeline state
 
@@ -4932,33 +4865,31 @@ class PbrMaterial:
     """
     def __new__(cls) -> PbrMaterial:
         """
-        Construct a `PbrMaterial` on FragmentColor's built-in physically-based
-        shader. It starts from glTF 2.0's metallic-roughness defaults, lightly
-        tweaked so a fresh material renders as a clean white surface under the
-        default light rather than dark gunmetal.
+        Construct a `PbrMaterial` on FragmentColor's built-in physically-based shader.
+        It starts from glTF 2.0's metallic-roughness defaults, except that a fresh
+        material is a clean white dielectric instead of dark gunmetal.
 
-        The five glTF maps (`base_color_map`, `metallic_roughness_map`,
-        `normal_map`, `occlusion_map`, `emissive_map`) start unbound; the renderer
-        resolves each one to a sensible 1×1 default from its lazy texture cache the
-        first time a Pass renders the material. That way the underlying shader has
-        every binding it needs and the per-factor render is correct even when no map
-        is attached. Set any of them through its
+        The five glTF maps (`base_color_map`, `metallic_roughness_map`, `normal_map`,
+        `occlusion_map`, `emissive_map`) start unbound, and the renderer binds a 1×1
+        default for each one. You can render the material before you set any map. Set
+        each one through its
         [`MaterialMap`](https://fragmentcolor.org/api/scene/materialmap), such as
         `material.normal_map().texture(...)`.
 
         The shader uses:
 
-        - **Cook-Torrance specular** with GGX normal distribution, Smith geometry,
-          and Schlick Fresnel.
-        - **Lambertian diffuse** with energy conservation against the specular
-          Fresnel and metalness.
-        - **Clustered lights**: as many lights as the device allows, in the
-          read-only storage roots `lights` and `light_grid` that the renderer fills.
-          Each fragment reads only the lights whose range reaches its cluster, plus
-          every light without a range. See [Light](https://fragmentcolor.org/api/scene/light)
-          for the cost of each kind and the cap on each device, and
-          [Material](https://fragmentcolor.org/api/scene/material#lights)
-          for the layout of the roots.
+        - **Cook-Torrance specular** with GGX normal distribution, Smith geometry, and
+          Schlick Fresnel.
+        - **Lambertian diffuse** with energy conservation against the specular Fresnel
+          and metalness.
+        - **Clustered lights**: as many lights as the device allows, in the read-only
+          storage roots `lights` and `light_grid` that the renderer fills. Each
+          fragment reads only the lights whose range reaches its cluster, plus every
+          light without a range. See
+          [Light](https://fragmentcolor.org/api/scene/light) for the cost of each kind
+          and the cap on each device, and
+          [Material](https://fragmentcolor.org/api/scene/material#lights) for the
+          layout of the roots.
         - **One camera** (uniform `camera`), and the per-Model transform via the
           instance-attribute stream.
         - **glTF 2.0 PBR-MR texture sampling**: five sampled maps (`base_color_map`,
@@ -4968,7 +4899,7 @@ class PbrMaterial:
           `Rgba8Unorm` and `Bgra8Unorm` targets FragmentColor creates, which hold
           colors encoded for display, the shader encodes it as sRGB. An sRGB target
           encodes on write and a float target keeps linear light for the passes after
-          it, so both get linear light. The renderer picks per pipeline from the
+          it, and both get linear light. The renderer picks per pipeline from the
           target's format, through the shader's `override ENCODE_SRGB: bool`. A custom
           shader that declares the same override gets the same value.
 
@@ -5020,8 +4951,8 @@ class PbrMaterial:
         [Light](https://fragmentcolor.org/api/scene/light) reaches its shader,
         and returns once no Light does.
 
-        The camera and lights are the user's domain, not the material's. Pass them
-        to [`Pass::add`](https://fragmentcolor.org/api/core/pass#add). The typed
+        The material holds neither the camera nor the lights. Add them with
+        [`Pass::add`](https://fragmentcolor.org/api/core/pass#add). The typed
         [Camera](https://fragmentcolor.org/api/scene/camera) handle seeds the
         `camera.*` uniforms and propagates later updates into the material's shader,
         and the renderer packs every Light that reaches the shader at each render.
@@ -5039,25 +4970,18 @@ class PbrMaterial:
         """
     def shader(self) -> Shader:
         """
-        Borrow the underlying `Shader` to drop down to direct uniform manipulation.
-        This is the escape hatch when the material's typed setters don't cover what you need
-        (custom uniforms beyond the glTF PBR field set, raw texture binds, anything
-        the [Camera](https://fragmentcolor.org/api/scene/camera) and
-        [Light](https://fragmentcolor.org/api/scene/light) helpers don't speak to).
+        Borrow the underlying `Shader`. Use it when the material's setters don't cover
+        what you need, such as a uniform of your own or a raw texture binding.
 
-        The returned reference is the same `Shader` the material is built around, so
-        changes propagate immediately to every Model that uses this material. If you
-        want a variant with different state, build a fresh
-        `PbrMaterial::new().<setters>` rather than cloning. `PbrMaterial`
-        clones share their Shader handle (Arc-clone) so mutations are visible across
-        all clones.
+        It's the same `Shader` the material draws with. A change reaches every Model
+        that uses the material, and every clone of it. For a variant with its own
+        state, build a fresh `PbrMaterial::new()` instead of cloning.
 
-        For camera + light state, prefer absorbing the typed
+        For the camera and the lights, add a
         [Camera](https://fragmentcolor.org/api/scene/camera) and
-        [Light](https://fragmentcolor.org/api/scene/light) handles into the
-        [Pass](https://fragmentcolor.org/api/core/pass) that's about to render this
-        material rather than calling `shader().set(...)` by hand. The typed
-        handles propagate updates live across every absorbed shader.
+        [Lights](https://fragmentcolor.org/api/scene/light) to the
+        [Pass](https://fragmentcolor.org/api/core/pass) that draws the material,
+        rather than setting `camera.*` by hand. They keep the shader up to date.
 
         Example:
 
@@ -5079,9 +5003,8 @@ class PbrMaterial:
         Maps to the `material.base_color` uniform on the underlying shader. Default
         is `[1, 1, 1, 1]`.
 
-        Returns a handle to the same material (Arc-shared) so calls chain. See
-        [PbrMaterial: Cloning is an Arc-share](https://fragmentcolor.org/api/scene/pbrmaterial#cloning-is-an-arc-share-not-a-deep-copy)
-        for what that means for mutation visibility.
+        Returns a handle to the same material for chaining. See [Clones share one
+        shader](https://fragmentcolor.org/api/scene/pbrmaterial#clones-share-one-shader).
 
         An item that is NaN or an infinity returns `MaterialError::NotFinite`,
         which names the call and the item, and the material keeps the value it
@@ -5107,10 +5030,9 @@ class PbrMaterial:
         default F0 of 0.04), `1` is a pure metal (F0 = `base_color`). Values in
         between linearly interpolate.
 
-        Maps to the `material.metallic` uniform. Default is `0.0` (dielectric);
-        `PbrMaterial::new` deviates from the glTF spec's `1.0` default here so the
-        out-of-the-box surface reads as a clean dielectric rather than dark gunmetal
-        under the factor-driven defaults.
+        Maps to the `material.metallic` uniform. Default is `0.0` (dielectric); glTF's
+        own default is `1.0`. `PbrMaterial::new` starts at `0.0` instead, because a
+        metal with no maps looks like dark gunmetal.
 
         NaN or an infinity returns `MaterialError::NotFinite`, which names the
         call, and the material keeps the value it had. The other languages also
@@ -5268,17 +5190,17 @@ class PbrMaterial:
         - `scale` multiplies the UV (`[1, 1]` keeps it)
         - `rotation` turns the scaled UV around the origin, in radians. A positive
           angle turns the UVs counter-clockwise in texture space, where `v` points
-          down, so the image itself turns clockwise
+          down, and the image itself turns clockwise
         - `offset` moves the result, in fractions of the texture (`[0, 0]` keeps it)
 
-        Every map starts with the identity transform: scale `[1, 1]`, rotation
-        `0` and offset `[0, 0]`.
+        Every map starts with the identity transform: scale `[1, 1]`, rotation `0` and
+        offset `[0, 0]`.
         [`MaterialMap::transform`](https://fragmentcolor.org/api/scene/materialmap#transform)
-        sets the transform of one map, so a call after `uv_transform` replaces
-        that map's transform and keeps the other four. Each map applies its
-        transform to the UV set that
-        [`MaterialMap::uv`](https://fragmentcolor.org/api/scene/materialmap#uv)
-        picks for it.
+        sets the transform of one map. A call after `uv_transform` replaces that map's
+        transform and keeps the other four. Each map applies its transform to the UV
+        set that
+        [`MaterialMap::uv`](https://fragmentcolor.org/api/scene/materialmap#uv) picks
+        for it.
 
         A number that is NaN or an infinity returns `MaterialError::NotFinite`,
         which names the part, such as `PbrMaterial::uv_transform: rotation must be
@@ -5302,40 +5224,38 @@ class PbrMaterial:
         """
     def alpha_mode(self, mode: AlphaMode) -> PbrMaterial:
         """
-        Set how the renderer interprets the alpha channel of the material's output. Mirrors the
-        glTF 2.0 `alphaMode` semantics. Pipeline state is baked into the WebGPU pipeline, so
-        different `AlphaMode` values for the same shader cache to distinct pipelines.
+        Set how the renderer interprets the alpha channel of the material's output.
+        Mirrors the glTF 2.0 `alphaMode` semantics.
 
         The three variants:
 
-        - `AlphaMode::Opaque` (default): depth-test is on, blending is off. Alpha is written
-          out but ignored by the framebuffer. Pick this for solid surfaces; it's the cheapest
-          option and the only one that lets the depth buffer fully describe the geometry.
-        - `AlphaMode::Mask`: depth-test is on, blending is off, but the fragment shader
-          `discard`s any pixel whose `material.base_color.a` falls below `material.alpha_cutoff`.
-          The classic foliage / chain-link / decal trick: keeps the perf profile of opaque
-          geometry (no order dependence, full depth writes) while letting silhouettes punch
-          out hard-edged transparency. Tune the cut-off with `PbrMaterial::alpha_cutoff`.
-        - `AlphaMode::Blend`: depth-test stays on but depth-write turns off, and the color
-          target uses standard `SrcAlpha / OneMinusSrcAlpha` over-blend. Use for glass, smoke,
-          fades, decals that need soft edges. The renderer sorts blend Models on the Pass
-          back-to-front by eye-space Z before drawing, using the Camera attached via
-          `Pass::add(&camera)`. Translucent surfaces over-blend in the right order without the
-          caller managing it. Limitation: sorts by per-Model AABB centroid (not per-fragment),
-          so self-intersecting or interpenetrating translucent meshes can still show artifacts.
-          Cross-material interleaving works correctly: translucent draws across every shader
-          in the Pass merge into one globally-sorted back-to-front pass.
-          Blending needs a color target that blends and a shader that writes a `vec4`.
-          A format that never blends, such as an integer one, and an output without alpha
-          return `PassError::InvalidColorTarget` on every device. Whether `Rgba32Float` blends
-          depends on the device: the renderer asks for float32 blending wherever the GPU offers it,
-          and a device without it returns `RendererError::FeatureError`. `Rgba16Float` and the 8-bit
-          unorm formats blend everywhere.
+        - `AlphaMode::Opaque` (default): depth-test is on, blending is off. Alpha is
+          written out but ignored by the framebuffer. Pick this for solid surfaces.
+          It's the cheapest option.
+        - `AlphaMode::Mask`: depth-test is on, blending is off, but the fragment
+          shader `discard`s any pixel whose `material.base_color.a` falls below
+          `material.alpha_cutoff`. Use it for foliage, chain-link fences or decals
+          with hard edges. It costs what opaque geometry costs and needs no sorting.
+          Tune the cut-off with `PbrMaterial::alpha_cutoff`.
+        - `AlphaMode::Blend`: depth-test stays on but depth-write turns off, and the
+          color target uses standard `SrcAlpha / OneMinusSrcAlpha` over-blend. Use for
+          glass, smoke, fades, decals that need soft edges. The renderer sorts blend
+          Models on the Pass back-to-front by eye-space Z before drawing, using the
+          Camera attached via `Pass::add(&camera)`. You don't have to order the Models
+          yourself, even when they use different materials. The sort goes by the
+          center of each Model's bounding box, and you can still see artifacts where
+          translucent meshes cross each other or themselves. Blending needs a color
+          target that blends and a shader that writes a `vec4`. A format that never
+          blends, such as an integer one, and an output without alpha return
+          `PassError::InvalidColorTarget` on every device. Whether `Rgba32Float`
+          blends depends on the device: the renderer asks for float32 blending
+          wherever the GPU offers it, and a device without it returns
+          `RendererError::FeatureError`. `Rgba16Float` and the 8-bit unorm formats
+          blend everywhere.
 
-        This is a pipeline-state flag. Changing it forces the renderer to rebuild the pipeline
-        for the affected `(shader, alpha_mode, double_sided)` key. Switching it every frame is
-        fine in practice (the second build hits the cache from then on) but avoid toggling per
-        draw call inside a frame.
+        This is pipeline state. The renderer builds a pipeline the first time you use
+        a mode with a shader, and keeps it. You can switch modes from frame to frame,
+        but avoid doing it for every draw inside one.
 
         Example:
 
@@ -5351,25 +5271,22 @@ class PbrMaterial:
         """
     def double_sided(self, value: bool) -> PbrMaterial:
         """
-        Toggle backface culling for this material's pipeline. When `true`, the renderer skips
-        its default back-face cull and draws both faces of every triangle. When `false`
-        (the default), back faces are culled, the standard CCW-winding-is-front convention.
+        Choose whether the material draws back faces. Pass `true` to draw both faces
+        of every triangle. With `false`, the default, the renderer culls back faces,
+        the ones whose vertices run clockwise on screen.
 
         Seen from behind, a face lights as the side the camera sees: the shader turns its normal
         around, and with it the tangent frame a normal map reads, as glTF asks. On a `Model`
         mirrored by a negative scale, whose outer faces wind the other way on screen, those faces
         still light as the front.
 
-        Mirrors glTF 2.0's `doubleSided`. Reach for it on thin geometry that legitimately reads
-        from both sides: a single-quad leaf card, a cloth banner, decals applied to non-closed
-        meshes, or any authored asset that comes out of a tool that didn't bother to mirror its
-        back faces. For closed solid geometry, leave it off; the culled back faces are a free
-        ~50% fragment-shader saving on every draw.
+        Mirrors glTF 2.0's `doubleSided`. Use it for thin geometry you can see from
+        both sides: a leaf card made of a single quad, a cloth banner, decals on an
+        open mesh, or an asset exported without back faces. Leave it off for closed,
+        solid geometry, where culling saves about half of the fragment work.
 
-        Like `alpha_mode`, this is a pipeline-state flag and bakes into the WebGPU pipeline.
-        The renderer caches a separate pipeline per `(shader, alpha_mode, double_sided)` key,
-        so toggling it doesn't fight the shader cache as long as you stay on a small set of
-        values.
+        Like `alpha_mode`, this is pipeline state. The renderer keeps one pipeline per
+        shader, alpha mode and face setting, and reuses it.
 
         Example:
 
@@ -5398,7 +5315,7 @@ class PbrMaterial:
         A source with no format of its own reads as sRGB in this map, as glTF's base
         color does.
 
-        Unset, this map draws a 1×1 white default, so `PbrMaterial::new()` without a
+        Unset, this map draws a 1×1 white default, and `PbrMaterial::new()` without a
         texture renders under the factor alone.
 
         Example:
@@ -5423,9 +5340,8 @@ class PbrMaterial:
         A source with no format of its own reads as linear in this map, since it
         holds data rather than color.
 
-        Unset, this map draws a 1×1 default with `(R=0, G=1, B=1, A=1)`, so the
-        multiplication passes both `material.metallic` and `material.roughness`
-        through unchanged.
+        Unset, this map draws a 1×1 default with `(R=0, G=1, B=1, A=1)`, which leaves
+        `material.metallic` and `material.roughness` as they are.
 
         Example:
 
@@ -5457,8 +5373,7 @@ class PbrMaterial:
         holds directions rather than color.
 
         Unset, this map draws a 1×1 flat tangent-space default `(128, 128, 255, 255)`,
-        so the decoded normal is `(0, 0, 1)` and the world normal passes through
-        unchanged.
+        which leaves the world normal unchanged.
 
         Example:
 
@@ -5490,8 +5405,7 @@ class PbrMaterial:
         layout, which the map's [`uv`](https://fragmentcolor.org/api/scene/materialmap#uv)
         picks.
 
-        Unset, this map draws a 1×1 white default, so the occlusion factor is `1.0`
-        and no darkening is applied.
+        Unset, this map draws a 1×1 white default, which darkens nothing.
 
         Example:
 
@@ -5522,8 +5436,8 @@ class PbrMaterial:
         A source with no format of its own reads as sRGB in this map, as glTF's
         emissive texture does.
 
-        Unset, this map draws a 1×1 white default, so the emission falls back to the
-        `material.emissive` factor as it is.
+        Unset, this map draws a 1×1 white default, which leaves the emission at the
+        `material.emissive` factor.
 
         Example:
 
@@ -5547,10 +5461,10 @@ class UnlitMaterial:
     """
     A material that draws its base color as it is, with no lighting: glTF's
     `KHR_materials_unlit`. Each fragment is `base_color` times its map's sample
-    times the vertex color, encoded for the target. Reach for it for UI,
-    sprites, models whose lighting is baked into their textures, and debug
-    views. The [glTF loader](https://fragmentcolor.org/api/scene/scene#load)
-    builds one for every material that carries `KHR_materials_unlit`.
+    times the vertex color, encoded for the target. Use it for UI, sprites, models
+    whose lighting is baked into their textures, and debug views. The [glTF
+    loader](https://fragmentcolor.org/api/scene/scene#load) builds one for every
+    material that carries `KHR_materials_unlit`.
 
     An `UnlitMaterial` has two number settings, `base_color` and
     `alpha_cutoff`, and one map, `base_color_map()`, a
@@ -5633,8 +5547,8 @@ class UnlitMaterial:
     def shader(self) -> Shader:
         """
         Borrow the underlying `Shader`, for a uniform the material's setters don't
-        cover. It is the shader the material draws with, so a change reaches every
-        Model that uses the material, and every clone of it.
+        cover. It is the shader the material draws with. A change reaches every Model
+        that uses the material, and every clone of it.
 
         For the camera, add a [Camera](https://fragmentcolor.org/api/scene/camera)
         to the [Pass](https://fragmentcolor.org/api/core/pass) that draws the
@@ -5659,7 +5573,7 @@ class UnlitMaterial:
         Maps to the `material.base_color` uniform on the underlying shader. Default
         is `[1, 1, 1, 1]`.
 
-        Returns a handle to the same material (Arc-shared), so calls chain.
+        Returns a handle to the same material for chaining.
 
         An item that is NaN or an infinity returns `MaterialError::NotFinite`,
         which names the call and the item, and the material keeps the value it
@@ -5716,7 +5630,7 @@ class UnlitMaterial:
           behind it. The renderer sorts blended Models back to front by the pass's
           Camera.
 
-        It is pipeline state, so each mode builds its own pipeline once and reuses it.
+        It is pipeline state: each mode builds its own pipeline once and reuses it.
 
         Example:
 
@@ -5754,7 +5668,7 @@ class UnlitMaterial:
         [`transform`](https://fragmentcolor.org/api/scene/materialmap#transform).
 
         A source with no format of its own reads as sRGB in this map, as glTF's base
-        color does. Unset, the map draws a 1×1 white default, so the material draws
+        color does. Unset, the map draws a 1×1 white default, and the material draws
         its base color alone.
 
         Example:
@@ -5791,16 +5705,16 @@ class ToonMaterial:
     [`PbrMaterial`](https://fragmentcolor.org/api/scene/pbrmaterial) and
     [`UnlitMaterial`](https://fragmentcolor.org/api/scene/unlitmaterial).
 
-    It reads the `camera` and `lights` roots `PbrMaterial` reads, through the
-    same light loops, so the [Lights](https://fragmentcolor.org/api/scene/light)
-    on its pass light it as they light a PBR model, at the same brightness, and
-    the scene's ambient light fills its shadows. It takes the vertex layout
+    It reads the `camera` and `lights` roots `PbrMaterial` reads, through the same
+    light loops. The [Lights](https://fragmentcolor.org/api/scene/light) on its
+    pass light it as they light a PBR model, at the same brightness, and the
+    scene's ambient light fills its shadows. It takes the vertex layout
     `PbrMaterial` takes, so a
-    [`Vertex::pbr`](https://fragmentcolor.org/api/geometry/vertex#pbr) mesh, or
-    a mesh the glTF loader built, draws with any of the three. An outline is
-    not a material setting: it needs a draw of its own. The `toon_outline`
-    example in `examples/rust` draws one as a pass after the scene, from the
-    depth and normals an earlier pass draws.
+    [`Vertex::pbr`](https://fragmentcolor.org/api/geometry/vertex#pbr) mesh, or a
+    mesh the glTF loader built, draws with any of the three. An outline is not a
+    material setting: it needs a draw of its own. The `toon_outline` example in
+    `examples/rust` draws one as a pass after the scene, from the depth and
+    normals an earlier pass draws.
 
     A material draws on a [Mesh](https://fragmentcolor.org/api/geometry/mesh)
     through a [Model](https://fragmentcolor.org/api/scene/model). `Model::new`
@@ -5890,8 +5804,8 @@ class ToonMaterial:
     def shader(self) -> Shader:
         """
         Borrow the underlying `Shader`, for a uniform the material's setters don't
-        cover. It is the shader the material draws with, so a change reaches every
-        Model that uses the material, and every clone of it.
+        cover. It is the shader the material draws with. A change reaches every Model
+        that uses the material, and every clone of it.
 
         For the camera and the lights, add a
         [Camera](https://fragmentcolor.org/api/scene/camera) and
@@ -5917,7 +5831,7 @@ class ToonMaterial:
         Maps to the `material.base_color` uniform on the underlying shader. Default
         is `[1, 1, 1, 1]`.
 
-        Returns a handle to the same material (Arc-shared), so calls chain.
+        Returns a handle to the same material for chaining.
 
         An item that is NaN or an infinity returns `MaterialError::NotFinite`,
         which names the call and the item, and the material keeps the value it
@@ -5938,18 +5852,17 @@ class ToonMaterial:
         """
     def bands(self, count: SupportsIndex) -> ToonMaterial:
         """
-        Set how many even steps each light's diffuse term takes, from the edge of
-        the shadow to a face turned straight at the light. A face at the cosine
-        `ndl` to the light gets `ceil(ndl * bands) / bands` of it, and a face turned
-        away gets none, so the scene's ambient light alone fills it. One band lights
-        every face toward the light fully, and many bands come close to smooth
-        shading.
+        Set how many even steps each light's diffuse term takes, from the edge of the
+        shadow to a face turned straight at the light. A face at the cosine `ndl` to
+        the light gets `ceil(ndl * bands) / bands` of it, and a face turned away gets
+        none, and the scene's ambient light alone fills it. One band lights every face
+        toward the light fully, and many bands come close to smooth shading.
 
         Maps to the `material.bands` uniform on the underlying shader. Default
         is `3`. A [`ramp_map()`](https://fragmentcolor.org/api/scene/toonmaterial#ramp_map)
         takes over from the bands once it holds a texture wider than one texel.
 
-        Returns a handle to the same material (Arc-shared), so calls chain.
+        Returns a handle to the same material for chaining.
 
         `0` returns `MaterialError::Bands`, such as `ToonMaterial::bands takes 1
         band or more, got 0`, and the material keeps the bands it had. JavaScript
@@ -5981,7 +5894,7 @@ class ToonMaterial:
         Maps to the `material.highlight` uniform on the underlying shader. Default
         is `[0, 0, 0]`, which adds nothing.
 
-        Returns a handle to the same material (Arc-shared), so calls chain.
+        Returns a handle to the same material for chaining.
 
         An item that is NaN or an infinity returns `MaterialError::NotFinite`,
         which names the call and the item, and the material keeps the value it
@@ -6008,7 +5921,7 @@ class ToonMaterial:
 
         Maps to the `material.highlight_size` uniform on the underlying shader.
 
-        Returns a handle to the same material (Arc-shared), so calls chain.
+        Returns a handle to the same material for chaining.
 
         NaN or an infinity returns `MaterialError::NotFinite`, which names the
         call, and the material keeps the value it had. The other languages also
@@ -6027,15 +5940,16 @@ class ToonMaterial:
         """
     def rim(self, color: npt.NDArray[numpy.floating[Any] | numpy.signedinteger[Any] | numpy.uint16 | numpy.uint32 | numpy.uint64] | Sequence[SupportsFloat]) -> ToonMaterial:
         """
-        Set the color of the rim, in linear RGB, which the material adds to the
-        faces the camera sees edge-on, along the silhouette. It needs no light, so it
-        shows in shadow too. [`rim_width`](https://fragmentcolor.org/api/scene/toonmaterial#rim_width)
-        sets how far in from the edge it reaches.
+        Set the color of the rim, in linear RGB, which the material adds to the faces
+        the camera sees edge-on, along the silhouette. It needs no light and shows in
+        shadow too.
+        [`rim_width`](https://fragmentcolor.org/api/scene/toonmaterial#rim_width) sets
+        how far in from the edge it reaches.
 
         Maps to the `material.rim` uniform on the underlying shader. Default is
         `[0, 0, 0]`, which adds nothing.
 
-        Returns a handle to the same material (Arc-shared), so calls chain.
+        Returns a handle to the same material for chaining.
 
         An item that is NaN or an infinity returns `MaterialError::NotFinite`,
         which names the call and the item, and the material keeps the value it
@@ -6062,7 +5976,7 @@ class ToonMaterial:
 
         Maps to the `material.rim_width` uniform on the underlying shader.
 
-        Returns a handle to the same material (Arc-shared), so calls chain.
+        Returns a handle to the same material for chaining.
 
         NaN or an infinity returns `MaterialError::NotFinite`, which names the
         call, and the material keeps the value it had. The other languages also
@@ -6117,7 +6031,7 @@ class ToonMaterial:
           behind it. The renderer sorts blended Models back to front by the pass's
           Camera.
 
-        It is pipeline state, so each mode builds its own pipeline once and reuses it.
+        It is pipeline state: each mode builds its own pipeline once and reuses it.
 
         Example:
 
@@ -6158,7 +6072,7 @@ class ToonMaterial:
         [`transform`](https://fragmentcolor.org/api/scene/materialmap#transform).
 
         A source with no format of its own reads as sRGB in this map, as glTF's base
-        color does. Unset, the map draws a 1×1 white default, so the material draws
+        color does. Unset, the map draws a 1×1 white default, and the material draws
         its base color alone.
 
         Example:
@@ -6184,16 +6098,16 @@ class ToonMaterial:
         - the middle colors the edge of the shadow
         - the right edge colors the faces turned straight at it
 
-        The ramp's color times the base color is that light's diffuse term, so a
+        The ramp's color times the base color is that light's diffuse term, and a
         colored ramp tints the shadows.
 
         The ramp takes over once it holds a texture wider than one texel. A texture
-        one texel wide reads as no ramp, so the bands draw, with no error. The ramp
-        samples its middle row, so a ramp one texel tall is enough. Its texture's
-        own sampler applies: set `smooth: false` for hard steps between its texels.
-        A source with no format of its own reads as sRGB, as a painted gradient is.
+        one texel wide reads as no ramp: the bands draw, with no error. The ramp
+        samples its middle row, and a ramp one texel tall is enough. Its texture's own
+        sampler applies: set `smooth: false` for hard steps between its texels. A
+        source with no format of its own reads as sRGB, as a painted gradient is.
 
-        The ramp reads the light, not the mesh's UVs, so its
+        The ramp reads the light, not the mesh's UVs. Its
         [`uv`](https://fragmentcolor.org/api/scene/materialmap#uv) and
         [`transform`](https://fragmentcolor.org/api/scene/materialmap#transform)
         return `MaterialError::NoUv`, which names the call, and change nothing.
@@ -6223,9 +6137,10 @@ class MaterialMap:
 
     A material hands out one handle per map, such as
     [`PbrMaterial::base_color_map`](https://fragmentcolor.org/api/scene/pbrmaterial#base_color_map)
-    or [`PbrMaterial::normal_map`](https://fragmentcolor.org/api/scene/pbrmaterial#normal_map).
-    You don't build a `MaterialMap` yourself. Each setter writes into the
-    material the map came from and returns the map, so the calls chain:
+    or
+    [`PbrMaterial::normal_map`](https://fragmentcolor.org/api/scene/pbrmaterial#normal_map).
+    You don't build a `MaterialMap` yourself. Each setter writes into the material
+    the map came from and returns the map for chaining:
 
     - [`texture`](https://fragmentcolor.org/api/scene/materialmap#texture) sets
       the texture, from a `Texture`, from any input `Renderer::create_texture`
@@ -6235,9 +6150,9 @@ class MaterialMap:
     - [`transform`](https://fragmentcolor.org/api/scene/materialmap#transform)
       scales, rotates and offsets the UVs.
 
-    A map clones as a handle to the same material, as the material does, so a
-    setter through any copy changes what every Model that draws with the
-    material shows.
+    A clone of a map is a handle to the same material, as a clone of the material
+    is. A setter through any copy changes every Model that draws with the
+    material.
 
     Example:
 
@@ -6271,13 +6186,13 @@ class MaterialMap:
 
         Another map, such as a loaded glTF material's `&pbr.base_color_map()`, hands over its texture. The map samples the texture the given map samples, under the same `TextureId`. A `Texture` there binds here as it is. A source stays one source, which each `Renderer` uploads once for both maps, and a `Renderer` that loaded it for the given map draws it for this one at once.
 
-        One upload can't serve two color spaces, so a map that reads its source in another one, such as a normal map given a base color map, keeps the same source and uploads a copy of its own in its own space. A format the caller picked stays, as a `Texture`'s does.
+        One upload can't serve two color spaces. A map that reads its source in another one, such as a normal map given a base color map, keeps the same source and uploads a copy of its own in its own space. A format the caller picked stays, as a `Texture`'s does.
 
         The map keeps its own UV set and transform, since `texture` sets only the texture and the sampler that comes with it. Either map set again later takes a texture of its own and leaves the other as it was. A map with no texture, which draws its 1×1 default, has none to share, and the call refuses it.
 
         ## A shared texture
 
-        A pre-built `&Texture` is the cheap way to reuse one texture across a scene full of objects. The map stores the texture's ID immediately and the GPU texture stays Arc-shared across every material that points at it. Passing the same `&shared_texture` to the maps of N materials produces one GPU upload and N shader-uniform references, without paying for N texture allocations.
+        Pass a pre-built `&Texture` to reuse one texture across a scene full of objects. With the same `&shared_texture` in the maps of N materials, you pay for one allocation and one GPU upload.
 
         The texture belongs to the `Renderer` that created it, and another `Renderer` refuses to draw it. It keeps the options it was created with, and the call refuses options beside it.
 
@@ -6305,11 +6220,11 @@ class MaterialMap:
 
         ## Color space
 
-        A source with no format of its own reads in the map's color space: sRGB in
-        the base color and emissive maps, as glTF's color textures do, and linear in
-        the maps that hold data, such as normals. A `Mipmap` or a KTX2 container
-        keeps the format it stores, and takes that sRGB reading only where its bytes
-        read the same in it, so a float chain or container stays linear.
+        A source with no format of its own reads in the map's color space: sRGB in the
+        base color and emissive maps, as glTF's color textures do, and linear in the
+        maps that hold data, such as normals. A `Mipmap` or a KTX2 container keeps the
+        format it stores, and takes that sRGB reading only where its bytes read the
+        same in it. A float chain or container stays linear.
 
         A format you pass yourself is the one it uploads in, and a `Mipmap` or KTX2
         container whose bytes can't be read in it fails the `load` with an
@@ -6317,9 +6232,9 @@ class MaterialMap:
 
         ## Default texture
 
-        Unset, a map draws a 1×1 default the renderer hands out lazily, which leaves
-        the map's factor as it is, so `PbrMaterial::new()` renders correctly without
-        a texture. Each map's page names its default.
+        Unset, a map draws a 1×1 default that leaves the map's factor as it is.
+        `PbrMaterial::new()` renders correctly without a texture. Each map's page
+        names its default.
 
         ## Memory
 
@@ -6334,7 +6249,7 @@ class MaterialMap:
 
         `renderer.create_texture` keeps nothing on the CPU, and the texture it returns
         draws in that one `Renderer`. A map that takes another map's texture holds the
-        same source, so it adds nothing to that.
+        same source and adds nothing to that.
 
         ## Errors
 
@@ -6362,16 +6277,15 @@ class MaterialMap:
         again at each later call, until the source is fixed or replaced, while the
         other maps upload.
 
-        On the web, `render` uploads nothing, so await `load` in each `Renderer`
-        before its first frame. Until then the map draws its 1×1 default. On native,
-        only a map set on another thread during a `render` meets this, for that frame.
+        On the web, `render` uploads nothing. Await `load` in each `Renderer` before
+        its first frame. Until then the map draws its 1×1 default. On native, only a
+        map set on another thread during a `render` meets this, for that frame.
 
-        For deterministic error handling, pre-build the texture eagerly:
-        `renderer.create_texture(path).await?` returns a `Texture` that has already
-        uploaded, so no `load` can fail on it later, and
-        `texture(&texture)` takes an Arc-shared reference. The
-        lazy path stays useful when the URL / path resolves at render time but the
-        caller doesn't want to await yet.
+        To handle an upload error where you load the image, create the texture
+        yourself with `renderer.create_texture(path).await?` and pass it as
+        `texture(&texture)`. It has already uploaded, and no `load` can fail on it
+        later. Pass the path or URL instead when you don't want to wait for the image
+        yet.
 
         Example:
 
@@ -6421,15 +6335,14 @@ class MaterialMap:
         `InvalidInputError` for an int below 0 or past `2**32 - 1`.
 
         [`ToonMaterial::ramp_map`](https://fragmentcolor.org/api/scene/toonmaterial#ramp_map)
-        reads the light level in place of the mesh's UVs, so its `uv` returns
+        reads the light level in place of the mesh's UVs. Its `uv` returns
         `MaterialError::NoUv`, which names the call, and changes nothing.
 
-        The PBR shader reads `UV1` from every vertex, and a mesh whose vertices
-        lack it fails to attach with an error that names `uv1`. `Vertex::pbr`
-        seeds `UV1` at `[0, 0]`, so a map on set 1 reads that one point until
-        the mesh sets its own. `Scene::load` gives a primitive without
-        `TEXCOORD_1` its `TEXCOORD_0` values as `UV1`, so set 1 reads the same UVs
-        as set 0 there.
+        The PBR shader reads `UV1` from every vertex, and a mesh whose vertices lack
+        it fails to attach with an error that names `uv1`. `Vertex::pbr` seeds `UV1`
+        at `[0, 0]`, and a map on set 1 reads that one point until the mesh sets its
+        own. `Scene::load` gives a primitive without `TEXCOORD_1` its `TEXCOORD_0`
+        values as `UV1`. Set 1 reads the same UVs as set 0 there.
 
         The map's
         [`transform`](https://fragmentcolor.org/api/scene/materialmap#transform)
@@ -6462,7 +6375,7 @@ class MaterialMap:
         - `scale` multiplies the UV (`[1, 1]` keeps it)
         - `rotation` turns the scaled UV around the origin, in radians. A positive
           angle turns the UVs counter-clockwise in texture space, where `v` points
-          down, so the image itself turns clockwise
+          down, and the image itself turns clockwise
         - `offset` moves the result, in fractions of the texture (`[0, 0]` keeps it)
 
         Every map starts with the identity transform. The transform applies to the
@@ -6472,13 +6385,13 @@ class MaterialMap:
         sets one transform on all five maps, and a `transform` after it replaces the
         transform of its map alone.
 
-        Whether a UV past 0 to 1 repeats the texture depends on the sampler. The
-        PBR shader samples all five maps with one sampler, which takes the options
-        of the first texture the material sets, in this order: base color,
+        Whether a UV past 0 to 1 repeats the texture depends on the sampler. The PBR
+        shader samples all five maps with one sampler, which takes the options of the
+        first texture the material sets, in this order: base color,
         metallic-roughness, normal, occlusion, then emissive. A map left at its 1×1
-        default doesn't count. So a material with only an occlusion map tiles it
-        with the occlusion map's own options, and one with a clamped base color
-        texture clamps a tiled normal map too.
+        default doesn't count. A material with only an occlusion map tiles it with the
+        occlusion map's own options, and one with a clamped base color texture clamps
+        a tiled normal map too.
 
         A number that is NaN or an infinity returns `MaterialError::NotFinite`,
         which names the part, such as `PbrMaterial::normal_map().transform:
@@ -6492,7 +6405,7 @@ class MaterialMap:
         `FragmentColorException`.
 
         [`ToonMaterial::ramp_map`](https://fragmentcolor.org/api/scene/toonmaterial#ramp_map)
-        reads the light level in place of the mesh's UVs, so its `transform` returns
+        reads the light level in place of the mesh's UVs. Its `transform` returns
         `MaterialError::NoUv`, which names the call, and changes nothing.
 
         Example:
@@ -6515,11 +6428,11 @@ class AlphaMode:
 @final
 class Texture:
     """
-    A GPU texture resource. Public API wrapper that holds a shareable reference to the internal TextureObject and a numeric handle used by uniforms.
+    An image on the GPU. A `Texture` is a handle you can clone and share, and its `id` is the number uniforms refer to it by.
 
-    - Construct via [Renderer::create_texture(input)](https://fragmentcolor.org/api/core/renderer#create_texture). `input` accepts bytes, `(bytes, [w, h])`, `(bytes, format)`, a path, a URL, a KTX2 container, or a prepared chain.
-    - Bind to a shader with `shader.set("key", &texture)`.
-    - The texture owns its sampler; tweak filtering and wrapping via `set_sampler_options`.
+    - Create one with [Renderer::create_texture(input)](https://fragmentcolor.org/api/core/renderer#create_texture). `input` accepts bytes, `(bytes, [w, h])`, `(bytes, format)`, a path, a URL, a KTX2 container, or a prepared chain.
+    - Bind it to a shader with `shader.set("key", &texture)`.
+    - The texture owns its sampler. Change its filtering and wrapping with `set_sampler_options`.
     - A texture a pass draws into, such as a depth texture, takes a new size with `resize`, and every clone of the handle follows.
 
     ### Downscaling
@@ -6579,11 +6492,11 @@ class Texture:
         handle, the `TextureTarget` that owns it, or a shader uniform or pass target
         that binds it. An id on its own doesn't keep the texture in the registry.
 
-        A `Material` map set from bytes, a path, a URL or a `Mipmap` keeps one id
-        in every `Renderer`, where it names the copy that `Renderer` loaded. The
-        copies go when the last map that samples them does, so only the slots of
-        those maps bind that id, and any other slot refuses it with
-        `ShaderError::ForeignMap`. To share a map's texture, pass the map to
+        A `Material` map set from bytes, a path, a URL or a `Mipmap` keeps one id in
+        every `Renderer`, where it names the copy that `Renderer` loaded. The copies
+        go when the last map that samples them does. Only the slots of those maps bind
+        that id, and any other slot refuses it with `ShaderError::ForeignMap`. To
+        share a map's texture, pass the map to
         [`MaterialMap::texture`](https://fragmentcolor.org/api/scene/materialmap#texture)
         on another map.
 
@@ -6619,9 +6532,8 @@ class Texture:
         """
     def aspect(self) -> float:
         """
-        Return the texture's `width / height` as `f32`. Useful for setting up
-        projection matrices or laying out a sprite without recomputing the ratio
-        on every frame.
+        Return the texture's `width / height` as `f32`. Use it to set up a projection
+        matrix or lay out a sprite.
 
         Example:
 
@@ -6660,19 +6572,19 @@ class Texture:
         """
     def write(self, data: _PyTextureBytes) -> None:
         """
-        Efficiently upload raw pixel data into an existing texture, such as each frame of a video or any image that changes from frame to frame.
+        Upload raw pixels into an existing texture, such as each frame of a video or any image that changes from frame to frame.
 
-        A texture from `create_texture` has a mip chain by default, and every whole write rebuilds that chain on the CPU, on the calling thread. For video and other per-frame updates, create the texture with `mipmaps: false`, so a write is a single GPU upload.
+        A texture from `create_texture` has a mip chain by default, and every whole write rebuilds that chain on the CPU, on the calling thread. For video and other per-frame updates, create the texture with `mipmaps: false`, which makes each write a single GPU upload.
 
         - Whole texture updates: use `Texture.write(&bytes)`.
         - Sub-rectangle updates or explicit data layout: use `Texture.write_region(&bytes, region)`.
-        - `bytes` holds tightly packed rows: each row is the texture width times the bytes per pixel, with no padding. Data sized exactly for rows padded to 256 bytes reads at that padded stride. For any other padding, pass the stride to `Texture.write_region`. Data of any other length is an `InvalidInput` error, so a frame of the wrong size never uploads cropped.
+        - `bytes` holds tightly packed rows: each row is the texture width times the bytes per pixel, with no padding. Data sized exactly for rows padded to 256 bytes reads at that padded stride. For any other padding, pass the stride to `Texture.write_region`. Data of any other length is an `InvalidInput` error, and a frame of the wrong size never uploads cropped.
 
         ## Notes
         - Any format with a fixed size per pixel works, from 1-byte `R8Unorm` to 16-byte `Rgba32Float`. A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, is an `InvalidInput` error.
-        - The texture must have COPY_DST usage.
-        - `create_texture` builds a mip chain by default, and a whole write rebuilds it, so the texture looks the same up close and far away.
-        - A depth texture such as `Depth32Float` takes no uploaded pixels, so writing into one is an `InvalidInput` error. Draw into it instead.
+        - The texture must have `COPY_DST` usage.
+        - `create_texture` builds a mip chain by default, and a whole write rebuilds it. The texture looks the same up close and far away.
+        - A depth texture such as `Depth32Float` takes no uploaded pixels, and writing into one is an `InvalidInput` error. Draw into it instead.
 
         Example:
 
@@ -6688,7 +6600,7 @@ class Texture:
         """
     def write_region(self, data: _PyTextureBytes, region: ScreenRegion | dict[str, Any] | Sequence[SupportsIndex] | npt.NDArray[numpy.integer[Any]] | None) -> None:
         """
-        Same as `Texture::write`, but writes into a sub-region of the texture and/or with explicit source data layout.
+        Like `Texture::write`, but into one region of the texture, or with a source data layout you choose.
 
         The `region` argument is required; use `Texture::write` to replace the whole texture. An array, tuple or `TextureRegion` with a width, height or depth of 0 is an `InvalidInput` error. It accepts anything convertible into a `TextureRegion`:
         - `[w, h]` / `(w, h)`: a `w` by `h` rectangle at origin `(0, 0, 0)`
@@ -6701,7 +6613,7 @@ class Texture:
         - See `Texture::write` for format and row layout details.
         - `bytes_per_row` (set via `.with_stride(...)`) defaults to the region width times the bytes per pixel, or to that row padded to 256 bytes when the data is exactly that size. Without it, data of any other length is an `InvalidInput` error. A larger value skips the padding at the end of each source row, and the data may then run past the region.
         - `rows_per_image` (set via `.with_rows(...)`) defaults to the region height.
-        - A texture with a mip chain, which `create_texture` builds by default, takes whole writes only, since a partial one would leave the smaller levels stale. Any other region is an `InvalidInput` error, so create a texture you update in parts with `mipmaps: false`, or from a KTX2 file with one level.
+        - A texture with a mip chain, which `create_texture` builds by default, takes whole writes only, since a partial one would leave the smaller levels stale. Any other region is an `InvalidInput` error. Create a texture you update in parts with `mipmaps: false`, or from a KTX2 file with one level.
 
         Example:
 
@@ -6722,17 +6634,21 @@ class Texture:
     def resize(self, size: _PySize) -> None:
         """
         Gives the texture a new size, with the same format, usage and sample count.
-        Every clone of the handle follows, and so do the passes and shaders that hold it,
-        so a depth texture or an offscreen image can follow a window without being created again.
-        The pixels start blank at the new size. Asking for the current size keeps the texture as it is.
+        Every clone of the handle follows, and so do the passes and shaders that hold
+        it. A depth texture or an offscreen image can follow a window this way,
+        without you creating it again. The pixels start blank at the new size. Asking
+        for the current size keeps the texture as it is.
 
-        Only a texture made to be drawn into resizes: one from `create_depth_texture`, the `texture()` of a
-        `TextureTarget`, or a texture made with `RENDER_ATTACHMENT` in its usage by `create_storage_texture`
-        or `create_texture`. A resize keeps the mip chain `create_texture` builds by default, and a pass draws
-        only into a texture of one level, so create one for `set_target` with `mipmaps` false. A texture made
-        from an image loses that image when it resizes. Resizing a target's
-        `texture()` resizes the target. Any other texture returns `TextureError::FixedSize`, and a side of
-        zero, or one past the device limit, returns `TextureError::InvalidInput`. Both keep the old size.
+        Only a texture made to be drawn into resizes: one from `create_depth_texture`,
+        the `texture()` of a `TextureTarget`, or a texture made with
+        `RENDER_ATTACHMENT` in its usage by `create_storage_texture` or
+        `create_texture`. A resize keeps the mip chain `create_texture` builds by
+        default, and a pass draws only into a texture of one level. Create one for
+        `set_target` with `mipmaps` false. A texture made from an image loses that
+        image when it resizes. Resizing a target's `texture()` resizes the target. Any
+        other texture returns `TextureError::FixedSize`, and a side of zero, or one
+        past the device limit, returns `TextureError::InvalidInput`. Both keep the old
+        size.
 
         Example:
 
@@ -6755,8 +6671,8 @@ class Texture:
         - On the web the call yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that, also where the call is async, in Rust, Swift and Kotlin. In the standard Python build the call holds the GIL meanwhile, so other Python threads wait too. The free-threaded build lets them run, though any garbage collection that starts before the call returns pauses them all until it does.
         - For multi-layer textures, layers come first in the byte layout (layer-major).
         - The texture must have `COPY_SRC` usage. Creation helpers like `create_storage_texture` enable it by default.
-        - GLES and WebGL2 can't copy a depth texture to a buffer, so reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
-        - A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, has no size per pixel, so reading it back is an `InvalidInput` error.
+        - GLES and WebGL2 can't copy a depth texture to a buffer, and reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
+        - A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, has no size per pixel, and reading it back is an `InvalidInput` error.
         - Python returns the same bytes as a uint8 NumPy array shaped `(height, width, bytes per pixel)`, with a leading layer axis for array textures. A float format reads as floats through a view: `image.view(numpy.float16)` for `Rgba16Float`, the format an HDR file decodes into, and `image.view(numpy.float32)` for `Rgba32Float` and `R32Float`. A 32-bit integer format reads through `image.view(numpy.uint32)` for `R32Uint` and `Rgba32Uint`, and `image.view(numpy.int32)` for `R32Sint` and `Rgba32Sint`.
         - In JavaScript, `getImage` first waits for the frames rendered before it to report their GPU errors and throws the first one, as [`Renderer::render`](https://fragmentcolor.org/api/core/renderer#render) describes.
 
@@ -6803,9 +6719,9 @@ class TextureFormat:
 @final
 class Mipmap:
     """
-    A `Mipmap` is a finished CPU mip chain (the base image plus every half-size copy down to 1x1) ready to upload as a [Texture](https://fragmentcolor.org/api/texture/texture). Mipmaps are what lets a sampler pick a smaller, pre-filtered copy when a textured surface shrinks in screen space; without them, minified textures shimmer and alias. FragmentColor generates the chain for you whenever you call `Renderer::create_texture(bytes)`, so you rarely need to build one by hand.
+    A `Mipmap` is a finished CPU mip chain (the base image plus every half-size copy down to 1x1) ready to upload as a [Texture](https://fragmentcolor.org/api/texture/texture). Mipmaps are what lets a sampler pick a smaller, pre-filtered copy when a textured surface shrinks in screen space; without them, minified textures shimmer and alias. FragmentColor generates the chain for you whenever you call `Renderer::create_texture(bytes)`, and you rarely need to build one by hand.
 
-    Reach for `Mipmap` when you want to drive the decode and resize work yourself: on a worker thread, in a tile-cache pipeline, or wherever you already own threading and want the renderer thread to do nothing but `queue.write_texture`. That's the whole point of the type: keep CPU prep off the renderer thread, and hand the upload a chain that's already done.
+    Reach for `Mipmap` when you want to drive the decode and resize work yourself: on a worker thread, in a tile-cache pipeline, or wherever you already own threading and want the renderer thread to do nothing but `queue.write_texture`.
 
     Typical reasons to build one explicitly:
 
@@ -6815,8 +6731,10 @@ class Mipmap:
 
     Build with [Mipmap::build(input)](https://fragmentcolor.org/api/texture/mipmap#build); the input shapes match what [Renderer::create_texture](https://fragmentcolor.org/api/core/renderer#create_texture) accepts. Whether the bytes get decoded depends on whether you pass a `size`:
 
-    - `build((bytes, format))`: encoded image (PNG, JPEG, BMP, HDR, ...). FC decodes and infers the dimensions.
-    - `build((bytes, format, size))`: raw pixel bytes already laid out for `format` at `size`. No decode.
+    - `build((bytes, format))`: encoded image (PNG, JPEG, BMP, HDR, ...).
+      FragmentColor decodes it and finds the dimensions.
+    - `build((bytes, format, size))`: raw pixel bytes already laid out for
+      `format` at `size`. No decode.
 
     Then hand the chain to `Renderer::create_texture(chain)` for the upload. The cross-language bindings expose `build(bytes, format, size?)` with `size` optional.
 
@@ -6848,12 +6766,12 @@ class Mipmap:
     @staticmethod
     def build(bytes: _PyTextureBytes, format: TextureFormat, size: _PySize | None = ...) -> Mipmap:
         """
-        Build a mip chain on the calling thread, then hand it to [Renderer::create_texture](https://fragmentcolor.org/api/core/renderer#create_texture) for a GPU-only upload. The work is pure CPU (decode if needed, then downsample to 1x1), so call it from wherever you already do heavy work: a worker thread, a thread pool, an async task, a Web Worker. The renderer thread sees only the finished chain.
+        Build a mip chain on the calling thread, then hand it to [Renderer::create_texture](https://fragmentcolor.org/api/core/renderer#create_texture) for a GPU-only upload. The work is pure CPU (decode if needed, then downsample to 1x1). Call it from wherever you already do heavy work: a worker thread, a thread pool, an async task, a Web Worker. The renderer thread sees only the finished chain.
 
-        `build(input)` takes the same input shapes as `Renderer::create_texture` and `Renderer::create_storage_texture`, so you write the call the same way regardless of which entry point you target. Whether `build` decodes the bytes depends on whether you pass a `size`:
+        `build(input)` takes the same input shapes as `Renderer::create_texture` and `Renderer::create_storage_texture`, and you write the call the same way. Whether `build` decodes the bytes depends on whether you pass a `size`:
 
-        - **Encoded path, `size` absent.** The bytes get decoded as PNG / JPEG / BMP / HDR / etc., and the chain inherits the image's dimensions. The format comes from the bytes, as in `create_texture`, so a file name without an extension works. Use this when you have an encoded blob from disk, the network, or a decoder that emits encoded data.
-        - **Raw path, `size` present.** The bytes are treated as already laid out for `format` at `size`, one layer deep and exactly that long. A file path takes its size from the file, so a path with a size is an `InvalidInput` error. Use this when your decoder already produced pixel-format-matching bytes (typical for tile-cache pipelines that fold mip generation into the same step that produced the tile).
+        - **Encoded path, `size` absent.** The bytes get decoded as PNG / JPEG / BMP / HDR / etc., and the chain inherits the image's dimensions. The format comes from the bytes, as in `create_texture`, and a file name without an extension works. Use this when you have an encoded blob from disk, the network, or a decoder that emits encoded data.
+        - **Raw path, `size` present.** The bytes are treated as already laid out for `format` at `size`, one layer deep and exactly that long. A file path takes its size from the file, and a path with a size is an `InvalidInput` error. Use this when your decoder already produced pixel-format-matching bytes (typical for tile-cache pipelines that fold mip generation into the same step that produced the tile).
 
         `build` runs synchronously and accepts only sync-friendly inputs: bytes or a file path. URL inputs (which need an async fetch), KTX2 inputs (already pre-baked), an existing chain, an existing texture, and empty inputs all return `TextureError::InvalidInput` with a message pointing at the right entry point.
 
@@ -6888,7 +6806,7 @@ class Mipmap:
         """
     def format(self) -> TextureFormat:
         """
-        Return the texture format the chain was built for: the `format` you passed to `build(...)`, with an alias such as `Rgba` returned as the concrete format it stands for, `Rgba8Unorm`. Useful when you receive a chain you didn't build yourself (passed in from another thread or stored in a cache) and need to confirm it matches the format your shader expects before uploading.
+        Return the texture format the chain was built for: the `format` you passed to `build(...)`, with an alias such as `Rgba` returned as the concrete format it stands for, `Rgba8Unorm`. Use it when you get a chain you didn't build yourself, from another thread or a cache, to check that it matches the format your shader expects before you upload it.
 
         Example:
 
@@ -6902,7 +6820,7 @@ class Mipmap:
         """
     def size(self) -> Size:
         """
-        Return the base level (level 0) dimensions as a [Size](https://fragmentcolor.org/api/texture/texture#size) with no depth, in every language. Useful when you want to know what you're about to upload without keeping a separate copy of the source dimensions around. The chain has `1 + floor(log2(max(width, height)))` levels, each one half the previous size down to 1x1.
+        Return the base level (level 0) dimensions as a [Size](https://fragmentcolor.org/api/texture/texture#size) with no depth, in every language. Use it to know what you're about to upload without keeping the source dimensions around. The chain has `1 + floor(log2(max(width, height)))` levels, each one half the previous size down to 1x1.
 
         Example:
 
@@ -6918,7 +6836,7 @@ class Mipmap:
         """
     def count(self) -> int:
         """
-        Return how many mip levels the chain holds (always at least 1). For a base size of `w x h`, that's `1 + floor(log2(max(w, h)))`. So an 8x8 source yields four levels (8, 4, 2, 1). Handy for asserting that the chain has the depth you expected before you upload, or for sizing a fixed-array view of the levels in your own code.
+        Return how many mip levels the chain holds (always at least 1). For a base size of `w x h`, that's `1 + floor(log2(max(w, h)))`. An 8x8 source gives four levels (8, 4, 2, 1). Use it to check that the chain has the depth you expected before you upload, or to size an array of the levels in your own code.
 
         Example:
 
@@ -7054,9 +6972,9 @@ class TextureTarget:
         """
         Returns the current contents of the target as a byte array in RGBA8 format.
 
-        Rows run from top to bottom with no padding, so the pixel at `(x, y)` starts at byte `(y * width + x) * 4`.
+        Rows run from top to bottom with no padding: the pixel at `(x, y)` starts at byte `(y * width + x) * 4`.
 
-        Python returns a NumPy array of shape `(height, width, 4)`, indexed `image[y, x]`. That is the layout `Renderer.create_texture` reads, so `renderer.create_texture(target.get_image())` uploads the same image.
+        Python returns a NumPy array of shape `(height, width, 4)`, indexed `image[y, x]`. That is the layout `Renderer.create_texture` reads: `renderer.create_texture(target.get_image())` uploads the same image.
 
         On the web `get_image` yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that. In the standard Python build the call holds the GIL meanwhile, so other Python threads wait too. The free-threaded build lets them run, though any garbage collection that starts before the call returns pauses them all until it does.
 
@@ -7080,9 +6998,9 @@ class TextureTarget:
     def texture(self) -> Texture:
         """
         Return a sampleable [`Texture`](https://fragmentcolor.org/api/texture/texture)
-        handle that aliases the offscreen render target's storage. Useful for
-        multi-pass pipelines: render into the `TextureTarget`, then bind the
-        returned `Texture` as a shader uniform on the next pass to read it back.
+        handle that aliases the offscreen render target's storage. To read one pass's
+        output in the next, render into the `TextureTarget`, then set the returned
+        `Texture` as a uniform on the shader that reads it.
 
         Every call returns a handle to the target's own texture, under one
         `TextureId`. The handle follows `TextureTarget::resize`, and resizing the

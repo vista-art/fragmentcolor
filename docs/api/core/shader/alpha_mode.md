@@ -1,7 +1,7 @@
 # Shader::alpha_mode
 
-Set how the renderer treats the alpha channel this shader writes. It takes an `AlphaMode`
-and returns the shader, so calls can chain.
+Set how the renderer treats the alpha channel this shader writes. It takes an
+`AlphaMode` and returns the shader for chaining.
 
 - `AlphaMode::Opaque` (the default): blending is off and depth writes are on.
 - `AlphaMode::Mask`: the pipeline is the opaque one. Your fragment shader does the cut-out
@@ -19,8 +19,9 @@ Blending needs a color target that blends and a shader that writes a `vec4`. A f
 never blends, such as an integer one, and an output without alpha return
 `PassError::InvalidColorTarget`.
 
-This is pipeline state. The renderer keeps one pipeline per shader, alpha mode and
-face setting, so a change builds a pipeline once and reuses it from then on.
+This is pipeline state. The renderer keeps one pipeline per shader, alpha mode
+and face setting. A new combination builds a pipeline once and reuses it from
+then on.
 
 ## Example
 

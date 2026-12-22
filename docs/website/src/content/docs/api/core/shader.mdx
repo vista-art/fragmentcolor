@@ -495,11 +495,11 @@ is a single string, or an array of strings, of any of these shapes:
 - an `https://` URL pointing at a `.wgsl` file
 - a local file path ending in `.wgsl`, `.glsl`, `.frag`, or `.vert`
 
-When you pass an array, parts are deduplicated by source hash and concatenated
-in order before validation, so you can compose pure helper functions from the
-registry with your own source. The `enable`, `requires` and `diagnostic`
-directives a later part opens with move to the top, the only place WGSL takes
-them, so a helper can carry the `enable` it needs.
+Pass an array to combine helper functions from the registry with your own
+source. The parts are deduplicated by source hash and concatenated in order
+before validation. The `enable`, `requires` and `diagnostic` directives a
+later part opens with move to the top, the only place WGSL takes them. A
+helper can carry the `enable` it needs.
 
 If validation fails, the error message points at the line and column in the
 parts as written, joined in order by two line breaks. A shader that passes is
@@ -1363,7 +1363,7 @@ This inspects the vertex position dimensionality (2D or 3D) and optional propert
 It generates a minimal vertex shader that consumes `@location(0)` position and a fragment shader that returns a flat color by default.
 If a `color: vec4<f32>` property exists, the shader reads it at `@location(1)`, whatever its place among the vertex's properties, and uses it as the output.
 
-This is intended as a fallback and for quick debugging. Canonical usage is the opposite: write your own shader and then build Meshes that match it.
+Use it as a fallback or for quick debugging. The usual way is the opposite: write your own shader, then build Meshes that match it.
 
 It returns `Result<Shader, ShaderError>`, like `Shader::new`.
 
@@ -1447,8 +1447,8 @@ lang="kotlin"
 
 Build a basic WGSL shader source from the first vertex in a Mesh.
 
-The resulting shader automatically adds the provided Mesh to its internal list of Meshes to render,
-so the user doesn't need to call `Shader::add_mesh` manually.
+The new shader already draws that Mesh. You don't need to call
+`Shader::add_mesh`.
 
 This function uses the **first Vertex** to infer position dimensionality and optional properties.
 
@@ -1566,12 +1566,12 @@ Attach a Mesh to this Shader. The Renderer draws every mesh attached to it, one 
 - A shader that declares another type for an attribute an earlier shader already typed on this mesh fails to attach.
 - A vertex that sets a property named `position` fails with `ShaderError::InvalidKey`, since its position comes from `Vertex::new`.
 - A vertex or instance added after the attach must hold every attribute the shader reads, each value in the range of the type the shader declares, `f16` included. `Renderer.render` returns `MeshError::InvalidVertex` or `MeshError::InvalidInstance` naming the attribute and that type otherwise.
-- The `@location` members of a struct argument are inputs too, each read from the attribute of its own name, so `struct VIn { @location(1) color: vec4<f32> }` reads `color`. Built-in members such as `@builtin(vertex_index)` read nothing from the mesh.
+- The `@location` members of a struct argument are inputs too, each read from the attribute of its own name. `struct VIn { @location(1) color: vec4<f32> }` reads `color`. Built-in members such as `@builtin(vertex_index)` read nothing from the mesh.
 - A shader with no `@location` inputs, in its arguments or their members, draws fullscreen and rejects every mesh with `ShaderError::InvalidKey`.
 
 #### See also
 
-Use Shader::validate_mesh for performing a compatibility check without attaching.
+To check a mesh without attaching it, call `Shader::validate_mesh`.
 
 #### Example
 
@@ -2697,8 +2697,8 @@ lang="kotlin"
 
 ### Shader::alpha_mode \{#alpha_mode\}
 
-Set how the renderer treats the alpha channel this shader writes. It takes an `AlphaMode`
-and returns the shader, so calls can chain.
+Set how the renderer treats the alpha channel this shader writes. It takes an
+`AlphaMode` and returns the shader for chaining.
 
 - `AlphaMode::Opaque` (the default): blending is off and depth writes are on.
 - `AlphaMode::Mask`: the pipeline is the opaque one. Your fragment shader does the cut-out
@@ -2716,8 +2716,9 @@ Blending needs a color target that blends and a shader that writes a `vec4`. A f
 never blends, such as an integer one, and an output without alpha return
 `PassError::InvalidColorTarget`.
 
-This is pipeline state. The renderer keeps one pipeline per shader, alpha mode and
-face setting, so a change builds a pipeline once and reuses it from then on.
+This is pipeline state. The renderer keeps one pipeline per shader, alpha mode
+and face setting. A new combination builds a pipeline once and reuses it from
+then on.
 
 #### Example
 
@@ -2855,14 +2856,14 @@ lang="kotlin"
 
 ### Shader::double_sided \{#double_sided\}
 
-Choose whether the renderer draws the back faces of this shader's triangles. It takes a
-boolean and returns the shader, so calls can chain.
+Choose whether the renderer draws the back faces of this shader's triangles.
+It takes a boolean and returns the shader for chaining.
 
 A Shader culls back faces by default (`false`), as every material does and as
-glTF's default is. A triangle whose vertices run counter-clockwise on screen faces
-the viewer and draws, and one that runs clockwise faces away and costs no fragment
-work. `Shader::default()` and the fullscreen triangles in the examples wind
-counter-clockwise, so culling leaves them whole.
+glTF's default is. A triangle whose vertices run counter-clockwise on screen
+faces the viewer and draws, and one that runs clockwise faces away and costs
+no fragment work. `Shader::default()` and the fullscreen triangles in the
+examples wind counter-clockwise, and culling leaves them whole.
 
 Pass `true` to draw both faces, for a surface seen from both sides: a leaf or grass
 card, a flag, cloth, paper, an open mesh seen from inside, or a flat shape whose
@@ -2873,8 +2874,9 @@ its own. The materials set the same state for their built-in shaders through
 [PbrMaterial::double_sided](/api/scene/pbrmaterial#double_sided)
 and its siblings on `UnlitMaterial` and `ToonMaterial`.
 
-This is pipeline state. The renderer keeps one pipeline per shader, alpha mode and
-face setting, so a change builds a pipeline once and reuses it from then on.
+This is pipeline state. The renderer keeps one pipeline per shader, alpha mode
+and face setting. A new combination builds a pipeline once and reuses it from
+then on.
 
 A shader that declares `override DOUBLE_SIDED: bool` gets this setting as its value.
 The `PbrMaterial` and `ToonMaterial` shaders read it to light the outer faces of a

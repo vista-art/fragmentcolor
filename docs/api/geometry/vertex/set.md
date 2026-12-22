@@ -1,7 +1,7 @@
 # Vertex::set
 
 Attach a property to the vertex. `set` returns a new `Vertex` with the
-property added, so chain the calls and keep the result.
+property added. Chain the calls and keep the result.
 
 The value is a number or a list of 1 to 4 numbers, and the shader decides
 its type when the mesh attaches. A number fills a float input unless the
@@ -25,7 +25,7 @@ Locations and mapping:
   then looks by the property's own location (instance first, then vertex).
 - The first shader that reads a property fixes its type for that mesh. A
   shader that declares another type for it fails to attach.
-- `position` names the position `Vertex::new` sets, so no property takes it.
+- `position` names the position `Vertex::new` sets, and no property takes it.
   A mesh with a vertex that sets `position` fails to attach with
   `ShaderError::InvalidKey`, and `Renderer.render` returns
   `MeshError::InvalidVertex` for one added later. Both name the vertex.

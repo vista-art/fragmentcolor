@@ -1,6 +1,6 @@
 ---
 title: UnlitMaterial
-description: "A material that draws its base color as it is, with no lighting: glTF's `KHR_materials_unlit`. Each fragment is `base_color` times its map's sample times the vertex color, encoded for the target. Reach for it for UI, sprites, models whose lighting is baked into their textures, and debug views. The [glTF loader](/api/scene/scene#load) builds one for every material that carries `KHR_materials_unlit`."
+description: "A material that draws its base color as it is, with no lighting: glTF's `KHR_materials_unlit`. Each fragment is `base_color` times its map's sample times the vertex color, encoded for the target. Use it for UI, sprites, models whose lighting is baked into their textures, and debug views. The [glTF loader](/api/scene/scene#load) builds one for every material that carries `KHR_materials_unlit`."
 category: scene
 categoryLabel: Scene
 sidebar:
@@ -13,10 +13,10 @@ import { Code, Tabs, TabItem, Aside } from "@astrojs/starlight/components";
 
 A material that draws its base color as it is, with no lighting: glTF's
 `KHR_materials_unlit`. Each fragment is `base_color` times its map's sample
-times the vertex color, encoded for the target. Reach for it for UI,
-sprites, models whose lighting is baked into their textures, and debug
-views. The [glTF loader](/api/scene/scene#load)
-builds one for every material that carries `KHR_materials_unlit`.
+times the vertex color, encoded for the target. Use it for UI, sprites, models
+whose lighting is baked into their textures, and debug views. The [glTF
+loader](/api/scene/scene#load) builds one for every
+material that carries `KHR_materials_unlit`.
 
 An `UnlitMaterial` has two number settings, `base_color` and
 `alpha_cutoff`, and one map, `base_color_map()`, a
@@ -247,7 +247,7 @@ does:
   behind it. The renderer sorts blended Models back to front by the pass's
   Camera.
 
-It is pipeline state, so each mode builds its own pipeline once and reuses it.
+It is pipeline state: each mode builds its own pipeline once and reuses it.
 
 #### Example
 
@@ -329,7 +329,7 @@ output unchanged.
 Maps to the `material.base_color` uniform on the underlying shader. Default
 is `[1, 1, 1, 1]`.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 An item that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the call and the item, and the material keeps the value it
@@ -420,7 +420,7 @@ where `uv` is the UV set the map's
 [`transform`](/api/scene/materialmap#transform).
 
 A source with no format of its own reads as sRGB in this map, as glTF's base
-color does. Unset, the map draws a 1×1 white default, so the material draws
+color does. Unset, the map draws a 1×1 white default, and the material draws
 its base color alone.
 
 #### Example
@@ -689,8 +689,8 @@ lang="kotlin"
 ### UnlitMaterial::shader \{#shader\}
 
 Borrow the underlying `Shader`, for a uniform the material's setters don't
-cover. It is the shader the material draws with, so a change reaches every
-Model that uses the material, and every clone of it.
+cover. It is the shader the material draws with. A change reaches every Model
+that uses the material, and every clone of it.
 
 For the camera, add a [Camera](/api/scene/camera)
 to the [Pass](/api/core/pass) that draws the

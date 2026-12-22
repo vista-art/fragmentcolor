@@ -27,10 +27,9 @@ which faces it draws.
 
 [`PbrMaterial::new`](/api/scene/pbrmaterial#new)
 starts from glTF's defaults, as a white surface. Its maps start unbound, and
-the renderer resolves each one to a 1×1 default the first time a Pass draws
-the material, so the shader has every binding it needs without any further
-setup. `PbrMaterial::new` can't fail: the shader parts it composes are
-compiled into the library.
+the renderer binds a 1×1 default for each one until you set it.
+`PbrMaterial::new` can't fail: the shader parts it composes are compiled into
+the library.
 
 A material draws on a [Mesh](/api/geometry/mesh)
 through a [Model](/api/scene/model), the object you
@@ -38,11 +37,10 @@ add to a `Pass`. `Model::new` takes a `PbrMaterial` as it takes any
 [Material](/api/scene/material). The material
 draws nothing on its own.
 
-## Cloning is an Arc-share, not a deep copy
+## Clones share one shader
 
-`PbrMaterial` clones, and every setter's return value, point at the same
-inner shader. Mutating one handle changes the state every other handle
-reads:
+The clones of a `PbrMaterial`, and the value each setter returns, all point at
+the same shader. When you change one handle, you change them all:
 
 ```text
 let red = PbrMaterial::new().base_color([1.0, 0.0, 0.0, 1.0])?;
@@ -50,10 +48,7 @@ let same = red.clone();
 same.base_color([0.0, 1.0, 0.0, 1.0])?; // both `red` and `same` now read green
 ```
 
-The same goes for the chained setter's return: `PbrMaterial::new().metallic(...)`
-gives you back a handle to the same shader, not a fresh copy. This is what
-makes setters chain cheaply and lets one material drive hundreds of Models
-without a shader for each.
+One material can drive hundreds of Models this way, without a shader for each.
 
 When you need an independent material, build a fresh `PbrMaterial::new()`
 and set the factors and maps you care about.
@@ -61,23 +56,21 @@ and set the factors and maps you care about.
 ## What lives where
 
 - **Factor uniforms** (base color, metallic, …) are stored on the shader as
-  `material.<name>` fields and read every frame. They belong to the
-  material, so the Models that share a material share these values.
+  `material.<name>` fields and read every frame. Models that share a material
+  share these values.
 - **Maps** are stored under the canonical glTF binding names
-  (`base_color_map`, `metallic_roughness_map`, `normal_map`,
-  `occlusion_map`, `emissive_map`) and sampled by the shader. Unset maps
-  resolve to the renderer's 1×1 defaults, so the shader's bind group is
-  always complete.
-- **UV sources**: each map samples its own UV set (`UV0` or `UV1`) through
-  its own `KHR_texture_transform`. The shader keeps them in `material.uv`,
-  five entries in the order of the maps above, each with `uv_set`, `offset`,
+  (`base_color_map`, `metallic_roughness_map`, `normal_map`, `occlusion_map`,
+  `emissive_map`) and sampled by the shader. Unset maps use the renderer's 1×1
+  defaults.
+- **UV sources**: each map samples its own UV set (`UV0` or `UV1`) through its
+  own `KHR_texture_transform`. The shader keeps them in `material.uv`, five
+  entries in the order of the maps above, each with `uv_set`, `offset`,
   `scale` and `rotation`. `MaterialMap::uv`, `MaterialMap::transform` and
   `PbrMaterial::uv_transform` set them.
 - **Per-Model transform** rides the **per-instance vertex attribute** stream
   as `model_0` to `model_3` (four `vec4<f32>` columns of a `mat4x4<f32>`, at
-  locations 3 to 6). The renderer fills it from each Model's transform at
-  draw time. It's *not* a material uniform, so Models that share one
-  material each draw with their own transform.
+  locations 3 to 6). The renderer fills it from each Model's transform at draw
+  time. Models that share one material each draw with their own transform.
 
 ## Pipeline state
 
@@ -299,40 +292,38 @@ lang="kotlin"
 
 ### PbrMaterial::alpha_mode \{#alpha_mode\}
 
-Set how the renderer interprets the alpha channel of the material's output. Mirrors the
-glTF 2.0 `alphaMode` semantics. Pipeline state is baked into the WebGPU pipeline, so
-different `AlphaMode` values for the same shader cache to distinct pipelines.
+Set how the renderer interprets the alpha channel of the material's output.
+Mirrors the glTF 2.0 `alphaMode` semantics.
 
 The three variants:
 
-- `AlphaMode::Opaque` (default): depth-test is on, blending is off. Alpha is written
-  out but ignored by the framebuffer. Pick this for solid surfaces; it's the cheapest
-  option and the only one that lets the depth buffer fully describe the geometry.
-- `AlphaMode::Mask`: depth-test is on, blending is off, but the fragment shader
-  `discard`s any pixel whose `material.base_color.a` falls below `material.alpha_cutoff`.
-  The classic foliage / chain-link / decal trick: keeps the perf profile of opaque
-  geometry (no order dependence, full depth writes) while letting silhouettes punch
-  out hard-edged transparency. Tune the cut-off with `PbrMaterial::alpha_cutoff`.
-- `AlphaMode::Blend`: depth-test stays on but depth-write turns off, and the color
-  target uses standard `SrcAlpha / OneMinusSrcAlpha` over-blend. Use for glass, smoke,
-  fades, decals that need soft edges. The renderer sorts blend Models on the Pass
-  back-to-front by eye-space Z before drawing, using the Camera attached via
-  `Pass::add(&camera)`. Translucent surfaces over-blend in the right order without the
-  caller managing it. Limitation: sorts by per-Model AABB centroid (not per-fragment),
-  so self-intersecting or interpenetrating translucent meshes can still show artifacts.
-  Cross-material interleaving works correctly: translucent draws across every shader
-  in the Pass merge into one globally-sorted back-to-front pass.
-  Blending needs a color target that blends and a shader that writes a `vec4`.
-  A format that never blends, such as an integer one, and an output without alpha
-  return `PassError::InvalidColorTarget` on every device. Whether `Rgba32Float` blends
-  depends on the device: the renderer asks for float32 blending wherever the GPU offers it,
-  and a device without it returns `RendererError::FeatureError`. `Rgba16Float` and the 8-bit
-  unorm formats blend everywhere.
+- `AlphaMode::Opaque` (default): depth-test is on, blending is off. Alpha is
+  written out but ignored by the framebuffer. Pick this for solid surfaces.
+  It's the cheapest option.
+- `AlphaMode::Mask`: depth-test is on, blending is off, but the fragment
+  shader `discard`s any pixel whose `material.base_color.a` falls below
+  `material.alpha_cutoff`. Use it for foliage, chain-link fences or decals
+  with hard edges. It costs what opaque geometry costs and needs no sorting.
+  Tune the cut-off with `PbrMaterial::alpha_cutoff`.
+- `AlphaMode::Blend`: depth-test stays on but depth-write turns off, and the
+  color target uses standard `SrcAlpha / OneMinusSrcAlpha` over-blend. Use for
+  glass, smoke, fades, decals that need soft edges. The renderer sorts blend
+  Models on the Pass back-to-front by eye-space Z before drawing, using the
+  Camera attached via `Pass::add(&camera)`. You don't have to order the Models
+  yourself, even when they use different materials. The sort goes by the
+  center of each Model's bounding box, and you can still see artifacts where
+  translucent meshes cross each other or themselves. Blending needs a color
+  target that blends and a shader that writes a `vec4`. A format that never
+  blends, such as an integer one, and an output without alpha return
+  `PassError::InvalidColorTarget` on every device. Whether `Rgba32Float`
+  blends depends on the device: the renderer asks for float32 blending
+  wherever the GPU offers it, and a device without it returns
+  `RendererError::FeatureError`. `Rgba16Float` and the 8-bit unorm formats
+  blend everywhere.
 
-This is a pipeline-state flag. Changing it forces the renderer to rebuild the pipeline
-for the affected `(shader, alpha_mode, double_sided)` key. Switching it every frame is
-fine in practice (the second build hits the cache from then on) but avoid toggling per
-draw call inside a frame.
+This is pipeline state. The renderer builds a pipeline the first time you use
+a mode with a shader, and keeps it. You can switch modes from frame to frame,
+but avoid doing it for every draw inside one.
 
 #### Example
 
@@ -436,9 +427,8 @@ output unchanged.
 Maps to the `material.base_color` uniform on the underlying shader. Default
 is `[1, 1, 1, 1]`.
 
-Returns a handle to the same material (Arc-shared) so calls chain. See
-[PbrMaterial: Cloning is an Arc-share](/api/scene/pbrmaterial#cloning-is-an-arc-share-not-a-deep-copy)
-for what that means for mutation visibility.
+Returns a handle to the same material for chaining. See [Clones share one
+shader](/api/scene/pbrmaterial#clones-share-one-shader).
 
 An item that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the call and the item, and the material keeps the value it
@@ -537,7 +527,7 @@ where `uv` is `slot_uv(material.uv[0], in.uv0, in.uv1)`: the UV set the map's
 A source with no format of its own reads as sRGB in this map, as glTF's base
 color does.
 
-Unset, this map draws a 1×1 white default, so `PbrMaterial::new()` without a
+Unset, this map draws a 1×1 white default, and `PbrMaterial::new()` without a
 texture renders under the factor alone.
 
 #### Example
@@ -626,25 +616,22 @@ lang="kotlin"
 
 ### PbrMaterial::double_sided \{#double_sided\}
 
-Toggle backface culling for this material's pipeline. When `true`, the renderer skips
-its default back-face cull and draws both faces of every triangle. When `false`
-(the default), back faces are culled, the standard CCW-winding-is-front convention.
+Choose whether the material draws back faces. Pass `true` to draw both faces
+of every triangle. With `false`, the default, the renderer culls back faces,
+the ones whose vertices run clockwise on screen.
 
 Seen from behind, a face lights as the side the camera sees: the shader turns its normal
 around, and with it the tangent frame a normal map reads, as glTF asks. On a `Model`
 mirrored by a negative scale, whose outer faces wind the other way on screen, those faces
 still light as the front.
 
-Mirrors glTF 2.0's `doubleSided`. Reach for it on thin geometry that legitimately reads
-from both sides: a single-quad leaf card, a cloth banner, decals applied to non-closed
-meshes, or any authored asset that comes out of a tool that didn't bother to mirror its
-back faces. For closed solid geometry, leave it off; the culled back faces are a free
-~50% fragment-shader saving on every draw.
+Mirrors glTF 2.0's `doubleSided`. Use it for thin geometry you can see from
+both sides: a leaf card made of a single quad, a cloth banner, decals on an
+open mesh, or an asset exported without back faces. Leave it off for closed,
+solid geometry, where culling saves about half of the fragment work.
 
-Like `alpha_mode`, this is a pipeline-state flag and bakes into the WebGPU pipeline.
-The renderer caches a separate pipeline per `(shader, alpha_mode, double_sided)` key,
-so toggling it doesn't fight the shader cache as long as you stay on a small set of
-values.
+Like `alpha_mode`, this is pipeline state. The renderer keeps one pipeline per
+shader, alpha mode and face setting, and reuses it.
 
 #### Example
 
@@ -850,8 +837,8 @@ through its own transform.
 A source with no format of its own reads as sRGB in this map, as glTF's
 emissive texture does.
 
-Unset, this map draws a 1×1 white default, so the emission falls back to the
-`material.emissive` factor as it is.
+Unset, this map draws a 1×1 white default, which leaves the emission at the
+`material.emissive` factor.
 
 #### Example
 
@@ -958,10 +945,9 @@ Set the metallic factor in `[0, 1]`. `0` is a pure dielectric (uses the
 default F0 of 0.04), `1` is a pure metal (F0 = `base_color`). Values in
 between linearly interpolate.
 
-Maps to the `material.metallic` uniform. Default is `0.0` (dielectric);
-`PbrMaterial::new` deviates from the glTF spec's `1.0` default here so the
-out-of-the-box surface reads as a clean dielectric rather than dark gunmetal
-under the factor-driven defaults.
+Maps to the `material.metallic` uniform. Default is `0.0` (dielectric); glTF's
+own default is `1.0`. `PbrMaterial::new` starts at `0.0` instead, because a
+metal with no maps looks like dark gunmetal.
 
 NaN or an infinity returns `MaterialError::NotFinite`, which names the
 call, and the material keeps the value it had. The other languages also
@@ -1051,9 +1037,8 @@ multiplied by their factors at sample time inside the PBR shader.
 A source with no format of its own reads as linear in this map, since it
 holds data rather than color.
 
-Unset, this map draws a 1×1 default with `(R=0, G=1, B=1, A=1)`, so the
-multiplication passes both `material.metallic` and `material.roughness`
-through unchanged.
+Unset, this map draws a 1×1 default with `(R=0, G=1, B=1, A=1)`, which leaves
+`material.metallic` and `material.roughness` as they are.
 
 #### Example
 
@@ -1156,33 +1141,31 @@ lang="kotlin"
 
 ### PbrMaterial::new \{#new\}
 
-Construct a `PbrMaterial` on FragmentColor's built-in physically-based
-shader. It starts from glTF 2.0's metallic-roughness defaults, lightly
-tweaked so a fresh material renders as a clean white surface under the
-default light rather than dark gunmetal.
+Construct a `PbrMaterial` on FragmentColor's built-in physically-based shader.
+It starts from glTF 2.0's metallic-roughness defaults, except that a fresh
+material is a clean white dielectric instead of dark gunmetal.
 
-The five glTF maps (`base_color_map`, `metallic_roughness_map`,
-`normal_map`, `occlusion_map`, `emissive_map`) start unbound; the renderer
-resolves each one to a sensible 1×1 default from its lazy texture cache the
-first time a Pass renders the material. That way the underlying shader has
-every binding it needs and the per-factor render is correct even when no map
-is attached. Set any of them through its
+The five glTF maps (`base_color_map`, `metallic_roughness_map`, `normal_map`,
+`occlusion_map`, `emissive_map`) start unbound, and the renderer binds a 1×1
+default for each one. You can render the material before you set any map. Set
+each one through its
 [`MaterialMap`](/api/scene/materialmap), such as
 `material.normal_map().texture(...)`.
 
 The shader uses:
 
-- **Cook-Torrance specular** with GGX normal distribution, Smith geometry,
-  and Schlick Fresnel.
-- **Lambertian diffuse** with energy conservation against the specular
-  Fresnel and metalness.
-- **Clustered lights**: as many lights as the device allows, in the
-  read-only storage roots `lights` and `light_grid` that the renderer fills.
-  Each fragment reads only the lights whose range reaches its cluster, plus
-  every light without a range. See [Light](/api/scene/light)
-  for the cost of each kind and the cap on each device, and
-  [Material](/api/scene/material#lights)
-  for the layout of the roots.
+- **Cook-Torrance specular** with GGX normal distribution, Smith geometry, and
+  Schlick Fresnel.
+- **Lambertian diffuse** with energy conservation against the specular Fresnel
+  and metalness.
+- **Clustered lights**: as many lights as the device allows, in the read-only
+  storage roots `lights` and `light_grid` that the renderer fills. Each
+  fragment reads only the lights whose range reaches its cluster, plus every
+  light without a range. See
+  [Light](/api/scene/light) for the cost of each kind
+  and the cap on each device, and
+  [Material](/api/scene/material#lights) for the
+  layout of the roots.
 - **One camera** (uniform `camera`), and the per-Model transform via the
   instance-attribute stream.
 - **glTF 2.0 PBR-MR texture sampling**: five sampled maps (`base_color_map`,
@@ -1192,7 +1175,7 @@ The shader uses:
   `Rgba8Unorm` and `Bgra8Unorm` targets FragmentColor creates, which hold
   colors encoded for display, the shader encodes it as sRGB. An sRGB target
   encodes on write and a float target keeps linear light for the passes after
-  it, so both get linear light. The renderer picks per pipeline from the
+  it, and both get linear light. The renderer picks per pipeline from the
   target's format, through the shader's `override ENCODE_SRGB: bool`. A custom
   shader that declares the same override gets the same value.
 
@@ -1244,8 +1227,8 @@ The placeholder light lights a fresh material until the first
 [Light](/api/scene/light) reaches its shader,
 and returns once no Light does.
 
-The camera and lights are the user's domain, not the material's. Pass them
-to [`Pass::add`](/api/core/pass#add). The typed
+The material holds neither the camera nor the lights. Add them with
+[`Pass::add`](/api/core/pass#add). The typed
 [Camera](/api/scene/camera) handle seeds the
 `camera.*` uniforms and propagates later updates into the material's shader,
 and the renderer packs every Light that reaches the shader at each render.
@@ -1341,8 +1324,7 @@ A source with no format of its own reads as linear in this map, since it
 holds directions rather than color.
 
 Unset, this map draws a 1×1 flat tangent-space default `(128, 128, 255, 255)`,
-so the decoded normal is `(0, 0, 1)` and the world normal passes through
-unchanged.
+which leaves the world normal unchanged.
 
 #### Example
 
@@ -1544,8 +1526,7 @@ holds data rather than color. Baked occlusion often lives on a second UV
 layout, which the map's [`uv`](/api/scene/materialmap#uv)
 picks.
 
-Unset, this map draws a 1×1 white default, so the occlusion factor is `1.0`
-and no darkening is applied.
+Unset, this map draws a 1×1 white default, which darkens nothing.
 
 #### Example
 
@@ -1826,25 +1807,18 @@ lang="kotlin"
 
 ### PbrMaterial::shader \{#shader\}
 
-Borrow the underlying `Shader` to drop down to direct uniform manipulation.
-This is the escape hatch when the material's typed setters don't cover what you need
-(custom uniforms beyond the glTF PBR field set, raw texture binds, anything
-the [Camera](/api/scene/camera) and
-[Light](/api/scene/light) helpers don't speak to).
+Borrow the underlying `Shader`. Use it when the material's setters don't cover
+what you need, such as a uniform of your own or a raw texture binding.
 
-The returned reference is the same `Shader` the material is built around, so
-changes propagate immediately to every Model that uses this material. If you
-want a variant with different state, build a fresh
-`PbrMaterial::new().<setters>` rather than cloning. `PbrMaterial`
-clones share their Shader handle (Arc-clone) so mutations are visible across
-all clones.
+It's the same `Shader` the material draws with. A change reaches every Model
+that uses the material, and every clone of it. For a variant with its own
+state, build a fresh `PbrMaterial::new()` instead of cloning.
 
-For camera + light state, prefer absorbing the typed
+For the camera and the lights, add a
 [Camera](/api/scene/camera) and
-[Light](/api/scene/light) handles into the
-[Pass](/api/core/pass) that's about to render this
-material rather than calling `shader().set(...)` by hand. The typed
-handles propagate updates live across every absorbed shader.
+[Lights](/api/scene/light) to the
+[Pass](/api/core/pass) that draws the material,
+rather than setting `camera.*` by hand. They keep the shader up to date.
 
 #### Example
 
@@ -1939,17 +1913,17 @@ describes. Each map's UV is scaled first, then rotated, then offset:
 - `scale` multiplies the UV (`[1, 1]` keeps it)
 - `rotation` turns the scaled UV around the origin, in radians. A positive
   angle turns the UVs counter-clockwise in texture space, where `v` points
-  down, so the image itself turns clockwise
+  down, and the image itself turns clockwise
 - `offset` moves the result, in fractions of the texture (`[0, 0]` keeps it)
 
-Every map starts with the identity transform: scale `[1, 1]`, rotation
-`0` and offset `[0, 0]`.
+Every map starts with the identity transform: scale `[1, 1]`, rotation `0` and
+offset `[0, 0]`.
 [`MaterialMap::transform`](/api/scene/materialmap#transform)
-sets the transform of one map, so a call after `uv_transform` replaces
-that map's transform and keeps the other four. Each map applies its
-transform to the UV set that
-[`MaterialMap::uv`](/api/scene/materialmap#uv)
-picks for it.
+sets the transform of one map. A call after `uv_transform` replaces that map's
+transform and keeps the other four. Each map applies its transform to the UV
+set that
+[`MaterialMap::uv`](/api/scene/materialmap#uv) picks
+for it.
 
 A number that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the part, such as `PbrMaterial::uv_transform: rotation must be

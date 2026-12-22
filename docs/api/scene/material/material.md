@@ -36,8 +36,8 @@ what the Model draws with:
   `model.material() as? PbrMaterial`. Swift types it as `any Material`, a
   protocol each of those four conforms to.
 
-A material is a handle. The Model holds the same material you passed it, so
-a setter on that material changes every Model that draws with it.
+A material is a handle. The Model holds the same material you passed it, and a
+setter on that material changes every Model that draws with it.
 
 ## A Shader as a material
 
@@ -79,14 +79,13 @@ itself with
 A render shader takes the [Lights](https://fragmentcolor.org/api/scene/light)
 that reach it by declaring a root named `lights`, and optionally one named
 `light_grid`, at any group and binding. The renderer fills both roots in
-render passes, so they don't appear in `list_uniforms` or `list_keys`, and
-`set` and `get` reach only `lights.ambient`.
+render passes. They don't appear in `list_uniforms` or `list_keys`, and `set`
+and `get` reach only `lights.ambient`.
 
 ### The storage layout
 
-The member names, types and offsets must match the ones below, and so must
-the struct's size, so no `@align` may raise its alignment. The struct names
-are free.
+The member names, types and offsets must match the ones below, and so must the
+struct's size: no `@align` may raise its alignment. The struct names are free.
 
 ```wgsl
 struct Light {                   // 64 bytes
@@ -198,7 +197,7 @@ fn accumulate_lights(world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
 ```
 
 A light with a range adds nothing past it, and a spot light adds nothing
-outside its outer cone, so `shade_light` must honor both for the grid to
+outside its outer cone. Your `shade_light` must honor both for the grid to
 stay exact. The `PbrMaterial` shader's `shade_light` uses the
 `KHR_lights_punctual` falloff, `(1 - (d / range)^4)` scaled by the inverse
 square distance.
@@ -208,7 +207,7 @@ square distance.
 On every OpenGL backend, WebGL2 included, and on a device without compute
 shaders or storage buffers in fragment shaders, the same source runs with
 `lights` turned into a uniform block that holds as many lights as the device
-allows, and with no grid, so `light_cell` returns `CELL_EVERY`. A shader that
+allows, and with no grid: `light_cell` returns `CELL_EVERY`. A shader that
 calls `arrayLength` on either root can't run there, and `Renderer::render`
 refuses it with `RendererError::FeatureError` before it takes a frame. Loop to
 `lights.count` instead.

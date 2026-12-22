@@ -9,8 +9,8 @@ locate a pass in a scene's graph, and it's the label graphics debuggers
 (RenderDoc, Xcode GPU capture) show for the pass.
 
 Names aren't required to be unique. If two passes share a name, name lookup
-returns the first one. `require` tells passes apart by identity, so a pass can
-require two passes of one name, or another pass of its own name.
+returns the first one. `require` tells passes apart by identity, and a pass
+can require two passes of one name, or another pass of its own name.
 
 ## Example
 

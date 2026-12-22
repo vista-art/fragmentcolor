@@ -128,9 +128,9 @@ lang="kotlin"
 ### TextureTarget::texture \{#texture\}
 
 Return a sampleable [`Texture`](/api/texture/texture)
-handle that aliases the offscreen render target's storage. Useful for
-multi-pass pipelines: render into the `TextureTarget`, then bind the
-returned `Texture` as a shader uniform on the next pass to read it back.
+handle that aliases the offscreen render target's storage. To read one pass's
+output in the next, render into the `TextureTarget`, then set the returned
+`Texture` as a uniform on the shader that reads it.
 
 Every call returns a handle to the target's own texture, under one
 `TextureId`. The handle follows `TextureTarget::resize`, and resizing the
@@ -501,9 +501,9 @@ lang="kotlin"
 
 Returns the current contents of the target as a byte array in RGBA8 format.
 
-Rows run from top to bottom with no padding, so the pixel at `(x, y)` starts at byte `(y * width + x) * 4`.
+Rows run from top to bottom with no padding: the pixel at `(x, y)` starts at byte `(y * width + x) * 4`.
 
-Python returns a NumPy array of shape `(height, width, 4)`, indexed `image[y, x]`. That is the layout `Renderer.create_texture` reads, so `renderer.create_texture(target.get_image())` uploads the same image.
+Python returns a NumPy array of shape `(height, width, 4)`, indexed `image[y, x]`. That is the layout `Renderer.create_texture` reads: `renderer.create_texture(target.get_image())` uploads the same image.
 
 On the web `get_image` yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that. In the standard Python build the call holds the GIL meanwhile, so other Python threads wait too. The free-threaded build lets them run, though any garbage collection that starts before the call returns pauses them all until it does.
 

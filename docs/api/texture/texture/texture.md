@@ -1,10 +1,10 @@
 # Texture
 
-A GPU texture resource. Public API wrapper that holds a shareable reference to the internal TextureObject and a numeric handle used by uniforms.
+An image on the GPU. A `Texture` is a handle you can clone and share, and its `id` is the number uniforms refer to it by.
 
-- Construct via [Renderer::create_texture(input)](https://fragmentcolor.org/api/core/renderer#create_texture). `input` accepts bytes, `(bytes, [w, h])`, `(bytes, format)`, a path, a URL, a KTX2 container, or a prepared chain.
-- Bind to a shader with `shader.set("key", &texture)`.
-- The texture owns its sampler; tweak filtering and wrapping via `set_sampler_options`.
+- Create one with [Renderer::create_texture(input)](https://fragmentcolor.org/api/core/renderer#create_texture). `input` accepts bytes, `(bytes, [w, h])`, `(bytes, format)`, a path, a URL, a KTX2 container, or a prepared chain.
+- Bind it to a shader with `shader.set("key", &texture)`.
+- The texture owns its sampler. Change its filtering and wrapping with `set_sampler_options`.
 - A texture a pass draws into, such as a depth texture, takes a new size with `resize`, and every clone of the handle follows.
 
 ### Downscaling

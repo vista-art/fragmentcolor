@@ -3,9 +3,7 @@
 Read the current visibility flag. Returns `true` for newly-built Models;
 toggle with [`Model::set_visible`](https://fragmentcolor.org/api/scene/model#set_visible).
 
-The renderer reads this every frame. Hidden Models are skipped in both
-the opaque-batched and blend-sorted draw paths without requiring a Pass
-rebuild.
+The renderer reads this on every frame and skips hidden Models.
 
 ## Example
 

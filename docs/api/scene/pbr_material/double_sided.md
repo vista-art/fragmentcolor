@@ -1,24 +1,21 @@
 # PbrMaterial::double_sided
 
-Toggle backface culling for this material's pipeline. When `true`, the renderer skips
-its default back-face cull and draws both faces of every triangle. When `false`
-(the default), back faces are culled, the standard CCW-winding-is-front convention.
+Choose whether the material draws back faces. Pass `true` to draw both faces
+of every triangle. With `false`, the default, the renderer culls back faces,
+the ones whose vertices run clockwise on screen.
 
 Seen from behind, a face lights as the side the camera sees: the shader turns its normal
 around, and with it the tangent frame a normal map reads, as glTF asks. On a `Model`
 mirrored by a negative scale, whose outer faces wind the other way on screen, those faces
 still light as the front.
 
-Mirrors glTF 2.0's `doubleSided`. Reach for it on thin geometry that legitimately reads
-from both sides: a single-quad leaf card, a cloth banner, decals applied to non-closed
-meshes, or any authored asset that comes out of a tool that didn't bother to mirror its
-back faces. For closed solid geometry, leave it off; the culled back faces are a free
-~50% fragment-shader saving on every draw.
+Mirrors glTF 2.0's `doubleSided`. Use it for thin geometry you can see from
+both sides: a leaf card made of a single quad, a cloth banner, decals on an
+open mesh, or an asset exported without back faces. Leave it off for closed,
+solid geometry, where culling saves about half of the fragment work.
 
-Like `alpha_mode`, this is a pipeline-state flag and bakes into the WebGPU pipeline.
-The renderer caches a separate pipeline per `(shader, alpha_mode, double_sided)` key,
-so toggling it doesn't fight the shader cache as long as you stay on a small set of
-values.
+Like `alpha_mode`, this is pipeline state. The renderer keeps one pipeline per
+shader, alpha mode and face setting, and reuses it.
 
 ## Example
 

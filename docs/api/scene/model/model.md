@@ -2,9 +2,9 @@
 
 A `Model` pairs a [Mesh](https://fragmentcolor.org/api/geometry/mesh) with a
 [Material](https://fragmentcolor.org/api/scene/material) and adds a per-Model
-4×4 transform. It's the unit you actually add to a `Pass` when rendering 3D
-content. The Mesh holds the geometry and the Material the shading, while the
-Model places them in the world.
+4×4 transform. It's what you add to a `Pass` to render 3D content. The Mesh
+holds the geometry and the Material the shading, while the Model places them
+in the world.
 
 Each `Model::new` takes ownership of the material it's given. Cloning the
 material before passing it in is cheap: a clone shares the handle and copies
@@ -19,7 +19,7 @@ the same Shader and Mesh into one instance buffer and draws them in one
 instanced call. `Blend` Models draw one at a time, back to front, since
 their order matters.
 
-For the fan-out case (one Material, many positioned items), the pattern is:
+To draw many items with one Material, share the Mesh and the Material between their Models:
 
 ```text
 template = PbrMaterial::new().base_color(...)
@@ -29,12 +29,11 @@ for each item:
   pass.add(&model)
 ```
 
-Each step runs as rarely as it can: one pipeline per shader, one set of
-bind groups per pass and one draw per Mesh. Give every Model the same
-`mesh.clone()` to draw them all in one call: `Mesh::clone` shares the
-handle, so the Models share one Mesh. A transform changed after
-`pass.add(&model)` shows up on the next render, without adding the Model
-again.
+Each step runs as rarely as it can: one pipeline per shader, one set of bind
+groups per pass and one draw per Mesh. To draw every Model in one call, give
+them all the same `mesh.clone()`, which shares the handle. If you change a
+transform after `pass.add(&model)`, you'll see it on the next render without
+adding the Model again.
 
 ## Methods
 

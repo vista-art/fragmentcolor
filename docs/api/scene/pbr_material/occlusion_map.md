@@ -12,8 +12,7 @@ holds data rather than color. Baked occlusion often lives on a second UV
 layout, which the map's [`uv`](https://fragmentcolor.org/api/scene/materialmap#uv)
 picks.
 
-Unset, this map draws a 1×1 white default, so the occlusion factor is `1.0`
-and no darkening is applied.
+Unset, this map draws a 1×1 white default, which darkens nothing.
 
 ## Example
 

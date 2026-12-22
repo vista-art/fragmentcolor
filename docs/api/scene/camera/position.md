@@ -5,11 +5,10 @@ the most recent [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at)
 call, or `[0, 0, 0]` if the camera has only been constructed (the default
 view is identity, with the eye at the origin).
 
-Shaders that need the eye position (specular highlights, fresnel,
-parallax) typically pull it from the `camera.position` uniform seeded by
-[`Pass::add`](https://fragmentcolor.org/api/core/pass#add) when the Camera
-is absorbed. Caching it here keeps every frame cheap (no view-matrix
-inversion on the GPU side).
+A shader that needs the eye position, for specular highlights, fresnel or
+parallax, reads it from the `camera.position` uniform.
+[`Pass::add`](https://fragmentcolor.org/api/core/pass#add) fills that uniform
+when you add the Camera.
 
 ## Example
 

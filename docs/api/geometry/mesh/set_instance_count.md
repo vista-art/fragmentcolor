@@ -2,9 +2,9 @@
 
 Override how many instances to draw without providing per-instance attributes.
 
-Use this when driving instance data from a storage buffer and indexing via
-`@builtin(instance_index)` in the vertex shader. Common for compute-driven
-simulations and large particle systems.
+Use it when your instance data lives in a storage buffer that the vertex
+shader indexes with `@builtin(instance_index)`, as in a compute simulation or
+a large particle system.
 
 The override is automatically cleared if you later call `add_instance` /
 `add_instances` (those carry their own count) or `clear_instances`.

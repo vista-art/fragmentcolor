@@ -7,17 +7,17 @@ describes. Each map's UV is scaled first, then rotated, then offset:
 - `scale` multiplies the UV (`[1, 1]` keeps it)
 - `rotation` turns the scaled UV around the origin, in radians. A positive
   angle turns the UVs counter-clockwise in texture space, where `v` points
-  down, so the image itself turns clockwise
+  down, and the image itself turns clockwise
 - `offset` moves the result, in fractions of the texture (`[0, 0]` keeps it)
 
-Every map starts with the identity transform: scale `[1, 1]`, rotation
-`0` and offset `[0, 0]`.
+Every map starts with the identity transform: scale `[1, 1]`, rotation `0` and
+offset `[0, 0]`.
 [`MaterialMap::transform`](https://fragmentcolor.org/api/scene/materialmap#transform)
-sets the transform of one map, so a call after `uv_transform` replaces
-that map's transform and keeps the other four. Each map applies its
-transform to the UV set that
-[`MaterialMap::uv`](https://fragmentcolor.org/api/scene/materialmap#uv)
-picks for it.
+sets the transform of one map. A call after `uv_transform` replaces that map's
+transform and keeps the other four. Each map applies its transform to the UV
+set that
+[`MaterialMap::uv`](https://fragmentcolor.org/api/scene/materialmap#uv) picks
+for it.
 
 A number that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the part, such as `PbrMaterial::uv_transform: rotation must be

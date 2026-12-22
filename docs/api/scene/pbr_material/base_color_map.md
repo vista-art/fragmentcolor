@@ -12,7 +12,7 @@ where `uv` is `slot_uv(material.uv[0], in.uv0, in.uv1)`: the UV set the map's
 A source with no format of its own reads as sRGB in this map, as glTF's base
 color does.
 
-Unset, this map draws a 1×1 white default, so `PbrMaterial::new()` without a
+Unset, this map draws a 1×1 white default, and `PbrMaterial::new()` without a
 texture renders under the factor alone.
 
 ## Example

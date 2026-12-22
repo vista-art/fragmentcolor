@@ -18,13 +18,13 @@ To share a map across Renderers, pass bytes, a path, a URL or a `Mipmap`.
 
 Another map, such as a loaded glTF material's `&pbr.base_color_map()`, hands over its texture. The map samples the texture the given map samples, under the same `TextureId`. A `Texture` there binds here as it is. A source stays one source, which each `Renderer` uploads once for both maps, and a `Renderer` that loaded it for the given map draws it for this one at once.
 
-One upload can't serve two color spaces, so a map that reads its source in another one, such as a normal map given a base color map, keeps the same source and uploads a copy of its own in its own space. A format the caller picked stays, as a `Texture`'s does.
+One upload can't serve two color spaces. A map that reads its source in another one, such as a normal map given a base color map, keeps the same source and uploads a copy of its own in its own space. A format the caller picked stays, as a `Texture`'s does.
 
 The map keeps its own UV set and transform, since `texture` sets only the texture and the sampler that comes with it. Either map set again later takes a texture of its own and leaves the other as it was. A map with no texture, which draws its 1×1 default, has none to share, and the call refuses it.
 
 ## A shared texture
 
-A pre-built `&Texture` is the cheap way to reuse one texture across a scene full of objects. The map stores the texture's ID immediately and the GPU texture stays Arc-shared across every material that points at it. Passing the same `&shared_texture` to the maps of N materials produces one GPU upload and N shader-uniform references, without paying for N texture allocations.
+Pass a pre-built `&Texture` to reuse one texture across a scene full of objects. With the same `&shared_texture` in the maps of N materials, you pay for one allocation and one GPU upload.
 
 The texture belongs to the `Renderer` that created it, and another `Renderer` refuses to draw it. It keeps the options it was created with, and the call refuses options beside it.
 
@@ -52,11 +52,11 @@ in Python, with no options, and spells the other inputs the way its
 
 ## Color space
 
-A source with no format of its own reads in the map's color space: sRGB in
-the base color and emissive maps, as glTF's color textures do, and linear in
-the maps that hold data, such as normals. A `Mipmap` or a KTX2 container
-keeps the format it stores, and takes that sRGB reading only where its bytes
-read the same in it, so a float chain or container stays linear.
+A source with no format of its own reads in the map's color space: sRGB in the
+base color and emissive maps, as glTF's color textures do, and linear in the
+maps that hold data, such as normals. A `Mipmap` or a KTX2 container keeps the
+format it stores, and takes that sRGB reading only where its bytes read the
+same in it. A float chain or container stays linear.
 
 A format you pass yourself is the one it uploads in, and a `Mipmap` or KTX2
 container whose bytes can't be read in it fails the `load` with an
@@ -64,9 +64,9 @@ container whose bytes can't be read in it fails the `load` with an
 
 ## Default texture
 
-Unset, a map draws a 1×1 default the renderer hands out lazily, which leaves
-the map's factor as it is, so `PbrMaterial::new()` renders correctly without
-a texture. Each map's page names its default.
+Unset, a map draws a 1×1 default that leaves the map's factor as it is.
+`PbrMaterial::new()` renders correctly without a texture. Each map's page
+names its default.
 
 ## Memory
 
@@ -81,7 +81,7 @@ depends on the source:
 
 `renderer.create_texture` keeps nothing on the CPU, and the texture it returns
 draws in that one `Renderer`. A map that takes another map's texture holds the
-same source, so it adds nothing to that.
+same source and adds nothing to that.
 
 ## Errors
 
@@ -109,16 +109,15 @@ or the native render that runs it. That `Renderer` keeps no copy and tries
 again at each later call, until the source is fixed or replaced, while the
 other maps upload.
 
-On the web, `render` uploads nothing, so await `load` in each `Renderer`
-before its first frame. Until then the map draws its 1×1 default. On native,
-only a map set on another thread during a `render` meets this, for that frame.
+On the web, `render` uploads nothing. Await `load` in each `Renderer` before
+its first frame. Until then the map draws its 1×1 default. On native, only a
+map set on another thread during a `render` meets this, for that frame.
 
-For deterministic error handling, pre-build the texture eagerly:
-`renderer.create_texture(path).await?` returns a `Texture` that has already
-uploaded, so no `load` can fail on it later, and
-`texture(&texture)` takes an Arc-shared reference. The
-lazy path stays useful when the URL / path resolves at render time but the
-caller doesn't want to await yet.
+To handle an upload error where you load the image, create the texture
+yourself with `renderer.create_texture(path).await?` and pass it as
+`texture(&texture)`. It has already uploaded, and no `load` can fail on it
+later. Pass the path or URL instead when you don't want to wait for the image
+yet.
 
 ## Example: sharing one texture across many materials
 

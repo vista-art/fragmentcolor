@@ -1,9 +1,8 @@
 # Vertex::create_instance
 
-Create an `Instance` that inherits this vertex's attributes. Use this
-when you want a starting point for an instance whose per-instance values
-mostly match the source vertex, then call `set` on the result to change
-the fields that differ.
+Create an `Instance` that inherits this vertex's attributes. Use it when an
+instance mostly matches a vertex you already have, then call `set` on the
+result to change the rest.
 
 ## Example
 

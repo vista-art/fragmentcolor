@@ -10,11 +10,12 @@ The created depth texture inherits the renderer's current sample count:
 - If you called `create_target(window)` (surface-backed), it matches the negotiated MSAA (e.g., 2×/4×) for that surface.
 - If you are rendering offscreen via `create_texture_target`, it defaults to 1.
 
-This ensures the depth attachment `sample_count` matches the pass sample count.
-A depth texture with a different `sample_count` than the pass makes `render` return
-`RendererError::DepthSampleCountMismatch`, and one whose width or height differs from
-the pass's color attachment returns `RendererError::DepthSizeMismatch`, before it takes
-a frame. A window that resizes needs a depth texture of the new size, or a `resize` of this one.
+This ensures the depth attachment `sample_count` matches the pass sample
+count. A depth texture with a different `sample_count` than the pass makes
+`render` return `RendererError::DepthSampleCountMismatch`, and one whose width
+or height differs from the pass's color attachment returns
+`RendererError::DepthSizeMismatch`, before it takes a frame. When your window
+resizes, create one of the new size, or call `resize` on this one.
 
 ## Example
 

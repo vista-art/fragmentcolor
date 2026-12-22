@@ -1,8 +1,8 @@
 # ToonMaterial::shader
 
 Borrow the underlying `Shader`, for a uniform the material's setters don't
-cover. It is the shader the material draws with, so a change reaches every
-Model that uses the material, and every clone of it.
+cover. It is the shader the material draws with. A change reaches every Model
+that uses the material, and every clone of it.
 
 For the camera and the lights, add a
 [Camera](https://fragmentcolor.org/api/scene/camera) and

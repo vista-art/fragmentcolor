@@ -4,26 +4,20 @@ A `Scene` is the top-level container for the real-world things you render:
 [Models](https://fragmentcolor.org/api/scene/model),
 [Cameras](https://fragmentcolor.org/api/scene/camera),
 [Lights](https://fragmentcolor.org/api/scene/light) (directional, point, and
-spot are all one type), and, in Rust, any custom
-`SceneObject`. It owns one or more
-[Passes](https://fragmentcolor.org/api/core/pass) underneath and implements
-`Renderable`, so you hand
-the whole scene to the [Renderer](https://fragmentcolor.org/api/core/renderer)
-in a single call.
+spot are all one type), and, in Rust, any custom `SceneObject`. It owns one or
+more [Passes](https://fragmentcolor.org/api/core/pass) underneath and
+implements `Renderable`: you hand the whole scene to the
+[Renderer](https://fragmentcolor.org/api/core/renderer) in a single call.
 
-The split mirrors glTF / USD: a scene is a flat list of nodes (geometry,
-viewpoints, lights), and the renderer is the orchestrator that walks the
-scene and produces a frame. The `Scene` keeps the user-facing API in the
-real-world layer; the GPU primitives (Pass, Shader, Texture) stay
-underneath and don't leak into the call site.
+As in glTF and USD, a scene is a flat list of nodes: geometry, viewpoints and
+lights. You work with those, and the `Pass`, `Shader` and `Texture` objects
+stay underneath until you want them.
 
-## Lazy + sync, like Shader and Pass
+## Lazy and synchronous
 
-`Scene::new()` is synchronous and takes no `Renderer`. The first time a
-`SceneObject` is added, the Scene
-creates a default Pass to hold it. The first time the Scene is rendered, the
-underlying GPU resources initialize on demand. This is the lazy-init pattern
-the rest of FragmentColor follows.
+`Scene::new()` is synchronous and takes no `Renderer`. It creates a default
+Pass when you add the first `SceneObject`, and its GPU resources when you
+render it for the first time. The rest of FragmentColor works the same way.
 
 ## An open, composable pass graph
 
@@ -46,23 +40,20 @@ other Pass in a frame, instead of clearing whatever it lands on.
 
 ## Default Camera + Light at render time
 
-A Scene that only carries Models would normally render black: shaders need a
-camera projection and at least one light for the lighting term to be
-non-zero. To make the "hello world" path render something recognizable, the
-Scene injects sensible defaults when the user hasn't supplied them:
+A Scene with nothing but Models would render black, since shaders need a
+camera and at least one light. If you don't add your own, the Scene brings
+defaults:
 
-- **Default Camera**: `Camera::perspective(60°, 1.0, 0.1, 100.0)` looking
-  from `[0, 0, 5]` at the origin with `+Y` up.
-- **Default Light**: a `Light::directional` aimed at
-  `[0.0, -0.3, -1.0]` with full-white color, providing a forward-tilted
-  fill so a front-facing quad reads as lit rather than silhouetted.
+- **Default Camera**: `Camera::perspective(60°, 1.0, 0.1, 100.0)` looking from
+  `[0, 0, 5]` at the origin with `+Y` up.
+- **Default Light**: a `Light::directional` aimed at `[0.0, -0.3, -1.0]` with
+  full-white color, which tilts forward to light a quad that faces the camera.
 
-These only fire when no user Camera / Light has been added; as soon as you
-add your own, your values win. A composition caller that drives every uniform
-from the host can suppress them with
-[`no_defaults`](https://fragmentcolor.org/api/scene/scene#no_defaults) (or the
-per-kind `no_default_camera` / `no_default_light`), or swap the stock values
-out with `set_default_camera` / `set_default_light`.
+As soon as you add your own, yours win. If you set every uniform yourself,
+turn the defaults off with
+[`no_defaults`](https://fragmentcolor.org/api/scene/scene#no_defaults) (or
+only one of them, with `no_default_camera` or `no_default_light`). To choose
+your own defaults, call `set_default_camera` and `set_default_light`.
 
 ## Depth
 

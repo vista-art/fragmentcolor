@@ -8,7 +8,7 @@ faces turned more than about 78 degrees from the camera.
 
 Maps to the `material.rim_width` uniform on the underlying shader.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 NaN or an infinity returns `MaterialError::NotFinite`, which names the
 call, and the material keeps the value it had. The other languages also

@@ -1,15 +1,14 @@
 # Model::transform
 
 Read the Model's current 4×4 transform as its four columns of four numbers,
-the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other language
-(four `Float32Array`s in JavaScript).
-Column-major order matches WGSL's `mat4x4<f32>` layout, so `transform()[3]` holds
-the translation. The transform starts at the identity matrix and is modified by
-`set_transform`, `translate`, `rotate`, and `scale`.
+the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other
+language (four `Float32Array`s in JavaScript). The order is column-major, as
+in WGSL's `mat4x4<f32>`, and `transform()[3]` holds the translation. The
+transform starts at the identity matrix and is modified by `set_transform`,
+`translate`, `rotate`, and `scale`.
 
-For the setter, see [Model::set_transform](https://fragmentcolor.org/api/scene/model#set_transform).
-Rust doesn't allow getter/setter overloads on the same name, so the read
-side is `transform` and the write side is `set_transform`.
+To change it, see
+[Model::set_transform](https://fragmentcolor.org/api/scene/model#set_transform).
 
 ## Example
 

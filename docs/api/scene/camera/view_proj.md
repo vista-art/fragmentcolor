@@ -1,15 +1,13 @@
 # Camera::view_proj
 
 Read the combined `proj * view` matrix as its four columns of four numbers,
-the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other language
-(four `Float32Array`s in JavaScript).
-Column-major order matches WGSL's `mat4x4<f32>` storage, so the result is ready
-to feed directly into a Shader's `camera.view_proj` uniform via `Shader::set(...)`
-if you need direct control. For the common
-case, pass the Camera to
-[`Pass::add`](https://fragmentcolor.org/api/core/pass#add). The Pass seeds
-`camera.view_proj` + `camera.position` on every Material attached to it
-and keeps them in sync with later updates.
+the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other
+language (four `Float32Array`s in JavaScript). The columns match WGSL's
+`mat4x4<f32>` storage. If you need direct control, pass the result to
+`Shader::set` as `camera.view_proj`. Otherwise add the Camera with
+[`Pass::add`](https://fragmentcolor.org/api/core/pass#add), which fills
+`camera.view_proj` and `camera.position` on every Material of the pass and
+keeps them in sync.
 
 ## Example
 

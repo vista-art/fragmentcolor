@@ -2,10 +2,10 @@
 
 A material that draws its base color as it is, with no lighting: glTF's
 `KHR_materials_unlit`. Each fragment is `base_color` times its map's sample
-times the vertex color, encoded for the target. Reach for it for UI,
-sprites, models whose lighting is baked into their textures, and debug
-views. The [glTF loader](https://fragmentcolor.org/api/scene/scene#load)
-builds one for every material that carries `KHR_materials_unlit`.
+times the vertex color, encoded for the target. Use it for UI, sprites, models
+whose lighting is baked into their textures, and debug views. The [glTF
+loader](https://fragmentcolor.org/api/scene/scene#load) builds one for every
+material that carries `KHR_materials_unlit`.
 
 An `UnlitMaterial` has two number settings, `base_color` and
 `alpha_cutoff`, and one map, `base_color_map()`, a

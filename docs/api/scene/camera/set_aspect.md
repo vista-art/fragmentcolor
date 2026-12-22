@@ -1,19 +1,17 @@
 # Camera::set_aspect
 
-Update the camera's aspect ratio (width / height) in place. The
-projection matrix recomputes and propagates to every shader the Camera
-was added to, plus the Pass-level camera snapshot the renderer reads for
-transparency depth-sorting. No need to drop and recreate the Camera
-handle.
+Update the camera's aspect ratio (width / height) in place. Every shader the
+Camera reaches gets the new projection, and so does the renderer when it sorts
+transparent Models. You don't have to create the Camera again.
 
-Typical use: window-resize handler. On `WindowEvent::Resized`, call
-`camera.set_aspect(width as f32 / height as f32)` and the next frame
-renders without distortion.
+Call it from your window's resize handler, as
+`camera.set_aspect(width as f32 / height as f32)`, to keep the next frame free
+of distortion.
 
-Returns a handle to the same Camera (Arc-shared backing) for chaining.
-An aspect of 0, NaN or infinity returns `Err(CameraError::Aspect)` and
-leaves the projection as it was. A minimized window reports a width or
-height of 0, so skip the call until the window has an area again.
+Returns a handle to the same Camera for chaining. An aspect of 0, NaN or
+infinity returns `Err(CameraError::Aspect)` and leaves the projection as it
+was. A minimized window reports a width or height of 0. Skip the call until
+the window has an area again.
 
 Behavior by projection kind:
 

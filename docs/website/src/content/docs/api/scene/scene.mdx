@@ -1,6 +1,6 @@
 ---
 title: Scene
-description: "A `Scene` is the top-level container for the real-world things you render: [Models](/api/scene/model), [Cameras](/api/scene/camera), [Lights](/api/scene/light) (directional, point, and spot are all one type), and, in Rust, any custom `SceneObject`. It owns one or more [Passes](/api/core/pass) underneath and implements `Renderable`, so you hand the whole scene to the [Renderer](/api/core/renderer) in a single call."
+description: "A `Scene` is the top-level container for the real-world things you render: [Models](/api/scene/model), [Cameras](/api/scene/camera), [Lights](/api/scene/light) (directional, point, and spot are all one type), and, in Rust, any custom `SceneObject`. It owns one or more [Passes](/api/core/pass) underneath and implements `Renderable`: you hand the whole scene to the [Renderer](/api/core/renderer) in a single call."
 category: scene
 categoryLabel: Scene
 sidebar:
@@ -15,26 +15,20 @@ A `Scene` is the top-level container for the real-world things you render:
 [Models](/api/scene/model),
 [Cameras](/api/scene/camera),
 [Lights](/api/scene/light) (directional, point, and
-spot are all one type), and, in Rust, any custom
-`SceneObject`. It owns one or more
-[Passes](/api/core/pass) underneath and implements
-`Renderable`, so you hand
-the whole scene to the [Renderer](/api/core/renderer)
-in a single call.
+spot are all one type), and, in Rust, any custom `SceneObject`. It owns one or
+more [Passes](/api/core/pass) underneath and
+implements `Renderable`: you hand the whole scene to the
+[Renderer](/api/core/renderer) in a single call.
 
-The split mirrors glTF / USD: a scene is a flat list of nodes (geometry,
-viewpoints, lights), and the renderer is the orchestrator that walks the
-scene and produces a frame. The `Scene` keeps the user-facing API in the
-real-world layer; the GPU primitives (Pass, Shader, Texture) stay
-underneath and don't leak into the call site.
+As in glTF and USD, a scene is a flat list of nodes: geometry, viewpoints and
+lights. You work with those, and the `Pass`, `Shader` and `Texture` objects
+stay underneath until you want them.
 
-## Lazy + sync, like Shader and Pass
+## Lazy and synchronous
 
-`Scene::new()` is synchronous and takes no `Renderer`. The first time a
-`SceneObject` is added, the Scene
-creates a default Pass to hold it. The first time the Scene is rendered, the
-underlying GPU resources initialize on demand. This is the lazy-init pattern
-the rest of FragmentColor follows.
+`Scene::new()` is synchronous and takes no `Renderer`. It creates a default
+Pass when you add the first `SceneObject`, and its GPU resources when you
+render it for the first time. The rest of FragmentColor works the same way.
 
 ## An open, composable pass graph
 
@@ -57,23 +51,20 @@ other Pass in a frame, instead of clearing whatever it lands on.
 
 ## Default Camera + Light at render time
 
-A Scene that only carries Models would normally render black: shaders need a
-camera projection and at least one light for the lighting term to be
-non-zero. To make the "hello world" path render something recognizable, the
-Scene injects sensible defaults when the user hasn't supplied them:
+A Scene with nothing but Models would render black, since shaders need a
+camera and at least one light. If you don't add your own, the Scene brings
+defaults:
 
-- **Default Camera**: `Camera::perspective(60°, 1.0, 0.1, 100.0)` looking
-  from `[0, 0, 5]` at the origin with `+Y` up.
-- **Default Light**: a `Light::directional` aimed at
-  `[0.0, -0.3, -1.0]` with full-white color, providing a forward-tilted
-  fill so a front-facing quad reads as lit rather than silhouetted.
+- **Default Camera**: `Camera::perspective(60°, 1.0, 0.1, 100.0)` looking from
+  `[0, 0, 5]` at the origin with `+Y` up.
+- **Default Light**: a `Light::directional` aimed at `[0.0, -0.3, -1.0]` with
+  full-white color, which tilts forward to light a quad that faces the camera.
 
-These only fire when no user Camera / Light has been added; as soon as you
-add your own, your values win. A composition caller that drives every uniform
-from the host can suppress them with
-[`no_defaults`](/api/scene/scene#no_defaults) (or the
-per-kind `no_default_camera` / `no_default_light`), or swap the stock values
-out with `set_default_camera` / `set_default_light`.
+As soon as you add your own, yours win. If you set every uniform yourself,
+turn the defaults off with
+[`no_defaults`](/api/scene/scene#no_defaults) (or
+only one of them, with `no_default_camera` or `no_default_light`). To choose
+your own defaults, call `set_default_camera` and `set_default_light`.
 
 ## Depth
 
@@ -91,18 +82,18 @@ To read the depth in a later pass, create a texture with `Renderer::create_depth
 ### Scene::load \{#load\}
 
 Build a `Scene` from a serialized 3D file. Pass a **path** (`.gltf` or `.glb`)
-or in-memory **`.glb` bytes** straight to `Scene::load`. The format is
-inferred from the input, so there's nothing extra to name.
+or in-memory **`.glb` bytes** straight to `Scene::load`. The loader finds the
+format from the input.
 
 #### Images and Renderers
 
-`Scene::load` is synchronous and takes no `Renderer`. Each image stays as
-the file holds it, and every texture slot that reads it becomes a map of
-that one source on the resulting Materials.
+`Scene::load` is synchronous and takes no `Renderer`. Each image stays as the
+file holds it, and every texture slot that reads it becomes a map of that one
+source on the resulting Materials.
 [`Renderer::load`](/api/core/renderer#load) decodes
-and uploads a copy of each map into that `Renderer`, so the Scene draws with
-every `Renderer` that loads it. On native targets the first render runs it
-for you; on the web, await it in each `Renderer` before its first render.
+and uploads a copy of each map into that `Renderer`, and the Scene draws with
+every `Renderer` that loads it. On native targets the first render runs it for
+you; on the web, await it in each `Renderer` before its first render.
 
 The materials keep each image encoded for as long as a map holds it:
 an image inside a `.glb` or a data URI keeps its file bytes, and an image in
@@ -137,19 +128,19 @@ cleanly and the loader ignores them.
 Each map samples the UV set its `texCoord` names, through its own
 `KHR_texture_transform`. The extension's `texCoord`, when it has one, wins
 over the texture's. A primitive without `TEXCOORD_1` takes its `TEXCOORD_0`
-values as `UV1`, so a map on set 1 samples the same UVs as set 0 there.
-Both material types sample two UV sets, so a texture that names `TEXCOORD_2`
-or above returns `SceneLoadError::Invalid`, naming the texture, such as
+values as `UV1`. A map on set 1 samples the same UVs as set 0 there. Both
+material types sample two UV sets, and a texture that names `TEXCOORD_2` or
+above returns `SceneLoadError::Invalid`, naming the texture, such as
 `occlusionTexture`.
 
 #### Samplers
 
 Each texture keeps its glTF sampler's filters and wrap modes, but the PBR
 material samples all five maps with one sampler. That sampler takes the
-options of the first texture in map order, base color first, so the
-other maps follow its wrap modes. A file whose base color texture clamps
-while a tiled normal map repeats draws the normal map clamped, and the
-edge texels smear across most of the surface.
+options of the first texture in map order, base color first, and the other
+maps follow its wrap modes. A file whose base color texture clamps while a
+tiled normal map repeats draws the normal map clamped, and the edge texels
+smear across most of the surface.
 
 #### Files the loader refuses
 
@@ -355,19 +346,17 @@ lang="kotlin" meta="collapse={2-2}"
 
 ### Scene::new \{#new\}
 
-Build an empty `Scene`. No `Renderer` argument, no async, nothing to await.
-The Scene's GPU resources initialize lazily when it's first rendered.
+Build an empty `Scene`. You don't need a `Renderer` yet, and there is nothing
+to await. Its GPU resources are created when you first render it.
 
-The first call to [`Scene::add`](/api/scene/scene#add)
-creates a default [Pass](/api/core/pass) under the
-hood and routes the object into it. Multiple
-`SceneObjects` share that one Pass
-unless you explicitly add more via
-[`Scene::add_pass`](/api/scene/scene#add_pass).
+The first call to
+[`Scene::add`](/api/scene/scene#add) creates a
+default [Pass](/api/core/pass) and puts the object in
+it. Multiple `SceneObjects` share that one Pass unless you explicitly add more
+via [`Scene::add_pass`](/api/scene/scene#add_pass).
 
-`Scene` is `Clone` (shallow Arc-share); cloning gives another handle to
-the same underlying scene, so mutations on one clone are visible on the
-other.
+A clone of a `Scene` is another handle to the same scene. What you change
+through one shows in the other.
 
 #### Example
 
@@ -454,31 +443,32 @@ bindings take the built-in kinds. The Scene routes it
 onto its default [Pass](/api/core/pass), which
 is created lazily on the first call.
 
-Each kind brings its own attach behavior. A Model queues a draw with its
-own per-instance transform. A Camera writes its uniforms into every shader
-on the pass, including the shaders that later Models bring, and a Light
-reaches every shader on the pass that declares the light roots, both the
-ones already there and the ones added afterwards. Camera and Light hold
-Arc-shared state, so a later `camera.look_at(...)` or
-`light.set_color(...)` reaches those shaders with no further `add` call.
+Each kind brings its own attach behavior. A Model queues a draw with its own
+per-instance transform. A Camera writes its uniforms into every shader on the
+pass, including the shaders that later Models bring, and a Light reaches every
+shader on the pass that declares the light roots, both the ones already there
+and the ones added afterwards. Camera and Light hold Arc-shared state. When
+you call `camera.look_at(...)` or `light.set_color(...)` later, those shaders
+see the change without another `add`.
 
-The Scene holds every Light added to it, so `scene.add(&light)` keeps
-lighting after the caller drops its handle.
+The Scene holds every Light you add to it. After `scene.add(&light)`, you can
+drop your handle.
 
-Returns `Result<&Scene, PassError>` so Models can fail at attach time when
-the Mesh layout doesn't match the Material's shader. A Model that fails
-leaves the scene and its mesh as they were, so the scene renders its other
-objects, and the mesh takes instances of its own for another shader. Cameras always
-succeed. A Light fails with `PassError::LightCapReached { cap }` when a
-shader on the default pass already holds as many lights as it takes on
-this device, and a Model fails the same way when its shader would take more
-than that. See [Light](/api/scene/light) for the
-cap on each kind of device. Chain with `?` between calls.
+Returns `Result<&Scene, PassError>`. A Model fails when it attaches if the
+Mesh layout doesn't match the Material's shader. A Model that fails leaves the
+scene and its mesh as they were: the scene renders its other objects, and the
+mesh takes instances of its own for another shader. Cameras always succeed. A
+Light fails with `PassError::LightCapReached { cap }` when a shader on the
+default pass already holds as many lights as it takes on this device, and a
+Model fails the same way when its shader would take more than that. See
+[Light](/api/scene/light) for the cap on each kind of
+device. Chain with `?` between calls.
 
-If you add Models without adding a Camera or any Light, the Scene injects
-sensible defaults at render time (`Camera::perspective` looking from
-`[0, 0, 5]`, a white `Light::directional` pointing slightly off-axis) so
-the first frame renders something recognizable. Add your own to take over.
+If you add Models but no Camera or no Light, the Scene brings a default at
+render time: a `Camera::perspective` looking from `[0, 0, 5]`, and a white
+`Light::directional` pointing slightly off-axis. Your first frame shows
+something, and your own Camera and Light replace the defaults once you add
+them.
 
 #### Example
 
@@ -786,12 +776,10 @@ Return a snapshot of every [`Model`](/api/scene/model)
 added to this Scene via [`Scene::add`](/api/scene/scene#add),
 including Models the loader instantiated from glTF `mesh` nodes.
 
-Each entry is an Arc-shared clone of the original handle. Mutating one
-of them (`set_visible`, `translate`, `set_transform`, …) propagates live
-to every shader the Model was wired into, no re-attach needed. The
-returned `Vec` is the *snapshot at call time*. Adding more Models after
-the call doesn't grow this `Vec`, but the handles you already have stay
-live.
+Each entry is an Arc-shared clone of the original handle. When you change one
+(`set_visible`, `translate`, `set_transform`, …), you'll see it at the next
+render. The returned `Vec` is a snapshot, and Models you add afterwards don't
+appear in it.
 
 Order: insertion order. Loader-produced Models appear in glTF node-walk
 order; user-added Models appear after.
@@ -938,14 +926,12 @@ including Cameras the loader instantiated from glTF `camera` nodes
 [`Scene::load`](/api/scene/scene#load)).
 
 Each entry is an Arc-shared clone of the original handle.
-`camera.look_at(...)` / `camera.set_aspect(...)` on a returned handle
-propagates the new view + projection to every shader the Camera is wired
-into, the same live semantics as the Camera handle you originally added.
+`camera.look_at(...)` / `camera.set_aspect(...)` on a returned handle works as
+it does on the handle you added: every shader the Camera reaches follows.
 
-When the Scene rendered with a defaulted Camera (no user-supplied Camera
-when the first render landed), the auto-injected default appears in
-this list too, so a consumer who wants to drive the default camera per
-frame can grab `scene.cameras().first()` and call `look_at` on it.
+If you never add a Camera, the default one appears in this list after the
+first render. To move it, take `scene.cameras().first()` and call `look_at` on
+it.
 
 #### Example
 
@@ -1069,9 +1055,8 @@ Each entry is an Arc-shared clone. Mutating a returned handle
 (`set_color`, `set_intensity`, `set_position`, …) reaches every shader
 the Light lights at the next render.
 
-The default-injected Light (auto-fired when the Scene first renders with
-no user-supplied Light) appears in this list too, so consumers can grab
-the default and tweak it instead of supplanting it.
+If you never add a Light, the default one appears in this list after the first
+render, where you can change it instead of replacing it.
 
 #### Example
 
@@ -1175,17 +1160,14 @@ lang="kotlin"
 
 ### Scene::ambient \{#ambient\}
 
-Set the scene-wide ambient color. The PBR shader adds
-`albedo * ambient` to every fragment regardless of which lights are
-attached, so unlit faces don't read pitch-black and lit faces get a
-subtle warm/cool fill on top of direct lighting.
+Set the scene-wide ambient color. The PBR shader adds `albedo * ambient` to
+every fragment regardless of which lights are attached. Faces that no light
+reaches don't turn pitch-black, and lit faces get a subtle fill.
 
 Defaults: every Material seeded by `PbrMaterial::new()` starts with
-`ambient = [0.03, 0.03, 0.03]` (the dim gray the PBR shader had
-hardcoded before this knob existed). Calling `Scene::ambient` overrides
-that for every shader the scene visits today *and* for any Models added
-afterwards: the value is stashed on the Scene and re-stamped onto
-shaders that join later via `Scene::add`.
+`ambient = [0.03, 0.03, 0.03]`, a dim gray. `Scene::ambient` replaces that in
+every shader of the scene, and in the shaders of the Models you add
+afterwards.
 
 A shader whose `lights.ambient` can't hold the color, such as an `f16`
 ambient and a channel past ±65504, keeps the color it had, and
@@ -1201,7 +1183,7 @@ other languages also refuse a channel past the 32-bit float range, such as
 raises `InvalidInputError`, Swift throws `FragmentColorError` and Kotlin
 throws `FragmentColorException`.
 
-Returns `Ok` with a handle to the same Scene (Arc-shared) for chaining.
+Returns `Ok` with a handle to the same Scene for chaining.
 
 #### Example
 
@@ -1348,20 +1330,20 @@ lang="kotlin"
 
 Append a user-built [Pass](/api/core/pass) to the
 scene's pass graph. A `Scene` owns one ordered list of passes, and `add_pass`
-pushes onto the end. Order is the order you build it: passes render in vec
-order, and the default pass that holds `scene.add(&model)` geometry is an
-ordinary member of that list, slotted in at the point of your first `add`.
+pushes onto the end. Passes render in the order you add them. The default
+pass, which holds the geometry from `scene.add(&model)`, joins the list at
+your first `add`.
 
-That makes `add_pass` the hook for shadow maps, depth pre-passes, screen-space
-backdrops, and post-effects alike. Insert before your geometry for a backdrop,
-after it for an overlay. To inspect or reorder the result, reach for
+Use `add_pass` for shadow maps, depth pre-passes, backdrops and post effects:
+before your geometry for a backdrop, after it for an overlay. To inspect or
+reorder the result, see
 [`list_passes`](/api/scene/scene#list_passes),
 [`get_pass`](/api/scene/scene#get_pass),
 [`remove_pass`](/api/scene/scene#remove_pass), and
 [`set_passes`](/api/scene/scene#set_passes).
 
-The Pass is cloned (shallow Arc-share) when stored, so further changes you
-make to the original handle reach the Scene's copy too.
+The Scene keeps a handle to the same Pass, and the changes you make through
+yours afterwards reach it too.
 
 ##### Each new Pass clears by default
 
@@ -1375,8 +1357,8 @@ downstream Pass clears the upstream Pass's output unless you opt out:
 - Or call `pass.set_clear_color([r, g, b, a])` to choose a specific clear
   value (still a clear, just a different color).
 
-Depth clears at the start of every pass too, so `load_previous` keeps an
-earlier pass's colors but not its depth.
+Depth clears at the start of every pass too. `load_previous` keeps an earlier
+pass's colors but not its depth.
 
 `Scene::add_pass` stores each pass independently. There's no automatic
 chaining of their attachments. To share a target between two passes, route
@@ -1646,9 +1628,9 @@ lang="kotlin"
 Read one [`Pass`](/api/core/pass) from the graph by
 index, in render order. Returns `None` when the index is out of range.
 
-The returned `Pass` is an Arc-shared clone of the one the Scene renders.
-Configuring it (`load_previous`, `set_clear_color`, `set_target`) drives the
-live pass, no re-insert needed. To borrow the whole graph at once, use
+The returned `Pass` is an Arc-shared clone of the one the Scene renders. When
+you configure it (`load_previous`, `set_clear_color`, `set_target`), you
+configure the live pass. To borrow the whole graph at once, use
 [`Scene::list_passes`](/api/scene/scene#list_passes).
 
 #### Example
@@ -1758,11 +1740,11 @@ by name, returning `None` when nothing matches. Names come from
 loader assigned), and you can read one back with
 [`Pass::name`](/api/core/pass#name).
 
-This is the name-addressed counterpart to
-[`get_pass`](/api/scene/scene#get_pass), which
-addresses by index. Names aren't required to be unique; `find_pass` returns the
-first match in render order. The returned `Pass` is an Arc-shared clone, so
-configuring it drives the pass the Scene renders.
+To find one by index instead, use
+[`get_pass`](/api/scene/scene#get_pass). Names aren't
+required to be unique; `find_pass` returns the first match in render order.
+The returned `Pass` is an Arc-shared clone: when you configure it, you
+configure the pass the Scene renders.
 
 #### Example
 
@@ -1866,16 +1848,16 @@ lang="kotlin"
 ### Scene::list_passes \{#list_passes\}
 
 Return a snapshot of every [`Pass`](/api/core/pass)
-in the scene, in render order. Each entry is an Arc-shared clone, so
-configuring one (`load_previous`, `set_clear_color`, `set_viewport`,
-`set_target`) drives the pass the Scene renders. The returned `Vec` is the
-snapshot at call time; appending passes afterward doesn't grow it.
+in the scene, in render order. Each entry is an Arc-shared clone: when you
+configure one (`load_previous`, `set_clear_color`, `set_viewport`,
+`set_target`), you configure the pass the Scene renders. The returned `Vec` is
+a snapshot, and passes you add afterwards don't appear in it.
 
-This is the composition hook. After
-[`Scene::load`](/api/scene/scene#load) the whole
-pass graph is in your hands: walk it and call `load_previous` so the scene
-composes onto a previous draw instead of clearing it, then hand the Scene to
-the renderer alongside whatever else the frame needs.
+Use it to combine a loaded scene with the rest of your frame. After
+[`Scene::load`](/api/scene/scene#load), walk the
+passes and call `load_previous`, which makes the scene draw over what is
+already there instead of clearing it. Then render the Scene next to your own
+passes.
 
 #### Example
 
@@ -1998,8 +1980,8 @@ lang="kotlin"
 ### Scene::set_passes \{#set_passes\}
 
 Replace the scene's entire pass graph with a new ordered list. The passes
-render in vec order. This is the sugar for "load, reorder, render" when you'd
-rather hand over a fresh ordering than call
+render in vec order. Use it to load a scene, reorder its passes and render,
+when you'd rather pass a whole new order than call
 [`remove_pass`](/api/scene/scene#remove_pass) and
 [`add_pass`](/api/scene/scene#add_pass) one at a
 time.
@@ -2117,17 +2099,18 @@ lang="kotlin"
 
 Turn off both default-Camera and default-Light injection. By default a Scene
 carrying Models but no Camera or Light injects a stock perspective camera and
-a white directional light at first render, so the hello-world path shows
-something recognizable. A composition caller that drives `view_proj` and the
-light slots from the host doesn't want those stock values layered on top.
-`no_defaults` leaves the pass graph exactly as built.
+a white directional light at first render, which gives a first scene something
+to show. When you drive `view_proj` and the lights yourself, call
+`no_defaults` to leave the pass graph exactly as you built it.
 
-For finer control, reach for the per-kind switches
+To turn off only one of them, use
 [`no_default_camera`](/api/scene/scene#no_default_camera)
-and [`no_default_light`](/api/scene/scene#no_default_light).
+or
+[`no_default_light`](/api/scene/scene#no_default_light).
 To keep injection on but swap the stock values for your own, use
 [`set_default_camera`](/api/scene/scene#set_default_camera)
-and [`set_default_light`](/api/scene/scene#set_default_light).
+and
+[`set_default_light`](/api/scene/scene#set_default_light).
 
 #### Example
 
@@ -2254,10 +2237,10 @@ lang="kotlin"
 
 ### Scene::no_default_camera \{#no_default_camera\}
 
-Turn off default-Camera injection while leaving the default Light in place.
-By default a Scene with Models but no Camera injects a stock perspective
-camera at first render. Call this when the host supplies the view projection
-and the stock camera would only fight for the same uniform.
+Turn off default-Camera injection while leaving the default Light in place. By
+default a Scene with Models but no Camera injects a stock perspective camera
+at first render. Call this when you set the view projection yourself and the
+stock camera would only fight for the same uniform.
 
 To turn off both kinds at once, use
 [`no_defaults`](/api/scene/scene#no_defaults). To
@@ -2372,10 +2355,10 @@ lang="kotlin"
 
 ### Scene::no_default_light \{#no_default_light\}
 
-Turn off default-Light injection while leaving the default Camera in place.
-By default a Scene with Models but no Light injects a white directional light
-at first render so the geometry reads as lit. Call this when the host owns the
-light rig and the stock light would only add to it.
+Turn off default-Light injection while leaving the default Camera in place. By
+default a Scene with Models but no Light injects a white directional light at
+first render to keep the geometry from drawing black. Call this when you set
+up the lights yourself and the stock light would only add to them.
 
 To turn off both kinds at once, use
 [`no_defaults`](/api/scene/scene#no_defaults). To
@@ -2491,12 +2474,12 @@ lang="kotlin"
 ### Scene::set_default_camera \{#set_default_camera\}
 
 Supply your own default [`Camera`](/api/scene/camera)
-for the Scene to inject at first render in place of FC's stock perspective
-camera. This fires only when no Camera arrived through
+for the Scene to inject at first render in place of the stock perspective
+camera. It applies only when you haven't added a Camera with
 [`Scene::add`](/api/scene/scene#add); an explicit
 `scene.add(&camera)` still wins.
 
-Naming a default re-arms injection. If
+If
 [`no_default_camera`](/api/scene/scene#no_default_camera)
 ran earlier, calling `set_default_camera` turns camera injection back on with
 the camera you pass.
@@ -2616,12 +2599,12 @@ lang="kotlin"
 ### Scene::set_default_light \{#set_default_light\}
 
 Supply your own default [`Light`](/api/scene/light)
-for the Scene to inject at first render in place of FC's stock white
-directional light. This fires only when no Light arrived through
+for the Scene to inject at first render in place of the stock white
+directional light. It applies only when you haven't added a Light with
 [`Scene::add`](/api/scene/scene#add); an explicit
 `scene.add(&light)` still wins.
 
-Naming a default re-arms injection. If
+If
 [`no_default_light`](/api/scene/scene#no_default_light)
 ran earlier, calling `set_default_light` turns light injection back on with
 the light you pass.

@@ -1,24 +1,17 @@
 # PbrMaterial::shader
 
-Borrow the underlying `Shader` to drop down to direct uniform manipulation.
-This is the escape hatch when the material's typed setters don't cover what you need
-(custom uniforms beyond the glTF PBR field set, raw texture binds, anything
-the [Camera](https://fragmentcolor.org/api/scene/camera) and
-[Light](https://fragmentcolor.org/api/scene/light) helpers don't speak to).
+Borrow the underlying `Shader`. Use it when the material's setters don't cover
+what you need, such as a uniform of your own or a raw texture binding.
 
-The returned reference is the same `Shader` the material is built around, so
-changes propagate immediately to every Model that uses this material. If you
-want a variant with different state, build a fresh
-`PbrMaterial::new().<setters>` rather than cloning. `PbrMaterial`
-clones share their Shader handle (Arc-clone) so mutations are visible across
-all clones.
+It's the same `Shader` the material draws with. A change reaches every Model
+that uses the material, and every clone of it. For a variant with its own
+state, build a fresh `PbrMaterial::new()` instead of cloning.
 
-For camera + light state, prefer absorbing the typed
+For the camera and the lights, add a
 [Camera](https://fragmentcolor.org/api/scene/camera) and
-[Light](https://fragmentcolor.org/api/scene/light) handles into the
-[Pass](https://fragmentcolor.org/api/core/pass) that's about to render this
-material rather than calling `shader().set(...)` by hand. The typed
-handles propagate updates live across every absorbed shader.
+[Lights](https://fragmentcolor.org/api/scene/light) to the
+[Pass](https://fragmentcolor.org/api/core/pass) that draws the material,
+rather than setting `camera.*` by hand. They keep the shader up to date.
 
 ## Example
 

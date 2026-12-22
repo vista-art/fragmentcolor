@@ -1,7 +1,7 @@
 # Instance::set
 
 Set a per-instance attribute. `set` returns a new `Instance` with the
-attribute added, so chain the calls and keep the result.
+attribute added. Chain the calls and keep the result.
 
 The first `set` for a key gives it the next free instance `@location`,
 in call order; setting the same key again keeps its location.

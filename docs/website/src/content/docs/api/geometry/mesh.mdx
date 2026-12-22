@@ -381,8 +381,8 @@ As with `add_vertex`, a vertex added after the mesh attaches to a shader
 holds every attribute that shader reads, or `Renderer.render` returns
 `MeshError::InvalidVertex` naming the attribute and the vertex.
 
-The vertices land as one change, so a render on another thread sees all of
-them or none, and a batch of whole triangles never draws part of one.
+The vertices land as one change. A render on another thread sees all of them
+or none, and a batch of whole triangles never draws part of one.
 
 #### Example
 
@@ -566,8 +566,8 @@ vertices are reused for every instance.
 Adding instances also clears any previously set instance count override
 (see `Mesh::set_instance_count`).
 
-The instances land as one change, so a render on another thread sees all of
-them or none.
+The instances land as one change. A render on another thread sees all of them
+or none.
 
 Every instance counts, even one without attributes: three empty instances
 draw the mesh three times, and the shader tells them apart with
@@ -674,8 +674,8 @@ Specifically, this:
 
 After calling, a shader that reads no instance attributes draws the mesh once,
 unless you add instances again or call `set_instance_count`. A shader that
-reads instance attributes needs instances that hold them, so while it holds
-the mesh, `Renderer.render` returns `MeshError::InvalidInstance` naming the
+reads instance attributes needs instances that hold them. While it holds the
+mesh, `Renderer.render` returns `MeshError::InvalidInstance` naming the
 attribute until you add them again, or until the shader lets the mesh go
 through `Shader.remove_mesh`, `Shader.clear_meshes` or by dropping.
 `set_instance_count` doesn't stand in for them.
@@ -763,9 +763,9 @@ lang="kotlin"
 
 Override how many instances to draw without providing per-instance attributes.
 
-Use this when driving instance data from a storage buffer and indexing via
-`@builtin(instance_index)` in the vertex shader. Common for compute-driven
-simulations and large particle systems.
+Use it when your instance data lives in a storage buffer that the vertex
+shader indexes with `@builtin(instance_index)`, as in a compute simulation or
+a large particle system.
 
 The override is automatically cleared if you later call `add_instance` /
 `add_instances` (those carry their own count) or `clear_instances`.
@@ -873,12 +873,11 @@ positions but need to keep distinct UVs, normals, or tangents (the typical
 case for sharp creases and texture seams).
 
 By default the mesh dedupes vertices by full attribute equality before
-producing an index array. That's fine for hand-built meshes, wrong for assets
-where two corners with identical positions must stay separate because
+producing an index array. That suits meshes you build by hand. It's wrong for
+assets where two corners with identical positions must stay separate because
 their other attributes differ. After `set_indices`, every vertex you added
-with `add_vertex` is packed in insertion order and the indices you supply
-are used verbatim. Call `clear_indices` to return to the auto-derived
-path.
+with `add_vertex` is packed in insertion order and the indices you supply are
+used verbatim. Call `clear_indices` to return to the auto-derived path.
 
 The list draws whole triangles of vertices the mesh holds. `Renderer.render`
 returns `MeshError::IndexRange` for an index past the last vertex, and

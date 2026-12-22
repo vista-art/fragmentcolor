@@ -11,8 +11,8 @@ through its own transform.
 A source with no format of its own reads as sRGB in this map, as glTF's
 emissive texture does.
 
-Unset, this map draws a 1×1 white default, so the emission falls back to the
-`material.emissive` factor as it is.
+Unset, this map draws a 1×1 white default, which leaves the emission at the
+`material.emissive` factor.
 
 ## Example
 

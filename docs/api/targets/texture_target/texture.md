@@ -1,9 +1,9 @@
 # TextureTarget::texture
 
 Return a sampleable [`Texture`](https://fragmentcolor.org/api/texture/texture)
-handle that aliases the offscreen render target's storage. Useful for
-multi-pass pipelines: render into the `TextureTarget`, then bind the
-returned `Texture` as a shader uniform on the next pass to read it back.
+handle that aliases the offscreen render target's storage. To read one pass's
+output in the next, render into the `TextureTarget`, then set the returned
+`Texture` as a uniform on the shader that reads it.
 
 Every call returns a handle to the target's own texture, under one
 `TextureId`. The handle follows `TextureTarget::resize`, and resizing the

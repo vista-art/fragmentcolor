@@ -1,26 +1,27 @@
 # Camera
 
-A `Camera` packages the two things every 3D render needs into one object: a
-projection (how the view frustum maps to clip space) and a view (where the
-camera sits and what it looks at). Pass it to
-[`Pass::add`](https://fragmentcolor.org/api/core/pass#add) to wire its
-`camera.view_proj` and `camera.position` into every shader the pass renders;
-the Camera holds Arc-shared state, so subsequent
-[`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) calls
-propagate to every shader the Camera has been wired into.
+A `Camera` holds the two things every 3D render needs: a projection (how the
+view frustum maps to clip space) and a view (where the camera sits and what it
+looks at). Add it with
+[`Pass::add`](https://fragmentcolor.org/api/core/pass#add), and every shader
+the pass renders gets its `camera.view_proj` and `camera.position`. The Camera
+holds Arc-shared state: when you call
+[`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) later, those
+shaders follow.
 
-Internally a Camera carries:
+A Camera carries:
 
-- A `proj` matrix built by [`Camera::perspective`](https://fragmentcolor.org/api/scene/camera#perspective)
-  or [`Camera::orthographic`](https://fragmentcolor.org/api/scene/camera#orthographic).
-  Both use glam's right-handed builders (`Mat4::perspective_rh`,
-  `Mat4::orthographic_rh`), which match wgpu's NDC depth range `[0, 1]`.
+- A `proj` matrix built by
+  [`Camera::perspective`](https://fragmentcolor.org/api/scene/camera#perspective)
+  or
+  [`Camera::orthographic`](https://fragmentcolor.org/api/scene/camera#orthographic).
+  Both are right-handed and match wgpu's NDC depth range `[0, 1]`.
 - A `view` matrix initialized to identity (eye at origin, looking down `-Z`,
-  with `+Y` up). Call [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at)
-  to position the camera in world space.
-- The world-space `position` of the eye, kept alongside the view matrix so
-  shaders that need it (specular highlights, fresnel) don't have to invert
-  the view matrix on every frame.
+  with `+Y` up). Call
+  [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) to position
+  the camera in world space.
+- The world-space `position` of the eye, kept beside the view matrix for
+  shaders that need it, such as those with specular highlights or fresnel.
 
 Parameters that leave no usable view return an error, and a Camera that
 already exists keeps its state. `perspective`, `orthographic`, `look_at`
@@ -37,9 +38,8 @@ value of that key lands, from the Camera or from `Shader::set`. A shader
 that declares neither key, such as one whose `camera` is a plain
 `mat4x4<f32>`, takes nothing from the Camera, with no error.
 
-The Camera is the user's domain, not the Material's: a Material is "what the
-surface looks like under any light from any viewpoint", a Camera is "which
-viewpoint we're using right now".
+Keep the two roles apart: a Material says what a surface looks like from any
+viewpoint, and a Camera says which viewpoint you're using now.
 
 ## Methods
 

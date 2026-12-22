@@ -2,9 +2,9 @@
 
 Returns the current contents of the target as a byte array in RGBA8 format.
 
-Rows run from top to bottom with no padding, so the pixel at `(x, y)` starts at byte `(y * width + x) * 4`.
+Rows run from top to bottom with no padding: the pixel at `(x, y)` starts at byte `(y * width + x) * 4`.
 
-Python returns a NumPy array of shape `(height, width, 4)`, indexed `image[y, x]`. That is the layout `Renderer.create_texture` reads, so `renderer.create_texture(target.get_image())` uploads the same image.
+Python returns a NumPy array of shape `(height, width, 4)`, indexed `image[y, x]`. That is the layout `Renderer.create_texture` reads: `renderer.create_texture(target.get_image())` uploads the same image.
 
 On the web `get_image` yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that. In the standard Python build the call holds the GIL meanwhile, so other Python threads wait too. The free-threaded build lets them run, though any garbage collection that starts before the call returns pauses them all until it does.
 

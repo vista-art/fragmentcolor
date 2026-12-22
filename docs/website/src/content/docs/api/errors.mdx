@@ -14,7 +14,7 @@ A call that fails returns an error in Rust and throws one in JavaScript, Python,
 Rust returns the error type of the call, such as `RendererError` from [`Renderer::render`](/api/core/renderer#render), and each class below names the variants it covers. A variant with fields holds them by name, as `RendererError::DeviceError { kind, label, detail }` does. The other languages raise the class itself:
 
 - JavaScript throws an `Error` whose `name` is the class, such as `DeviceError`, with each field as a property.
-- Python raises the class, with each field as an attribute. Every class is a `FragmentColorError`, so `except FragmentColorError` catches them all. A few are also a builtin exception, as their entries below say.
+- Python raises the class, with each field as an attribute. Every class is a `FragmentColorError`, and `except FragmentColorError` catches them all. A few are also a builtin exception, as their entries below say.
 - Swift throws `FragmentColorError`, an enum with a case for each class. A case takes the class name without its `Error` suffix, such as `.Device`, and `.Other` stands for the base class. Each case holds the `message` and the fields, and `name` returns the class name.
 - Kotlin throws `FragmentColorException`, with a subclass for each class under Swift's case names, such as `FragmentColorException.Device`. Each one holds the `message` and the fields, and `name` returns the class name.
 
@@ -63,11 +63,11 @@ It carries three fields:
 - `label`, the step that raised it: `render pipeline`, `compute pipeline`, `light binning pipeline` or `frame`, and in Rust, Python, Swift and Kotlin also a bind group or texture view inside the frame.
 - `detail`, the device's own words about what went wrong.
 
-Running out of memory or an internal failure leaves an object invalid, and each later use of that object fails validation. So when one error causes others, the error that returns is the first in the order memory, internal, validation. Rust writes the kind as `ErrorKind::Memory`, JavaScript and Python as `ErrorKind.Memory`, Swift as `ErrorKind.memory` and Kotlin as `ErrorKind.MEMORY`.
+Running out of memory or an internal failure leaves an object invalid, and each later use of that object fails validation. When one error causes others, you get the first in the order memory, internal, validation. Rust writes the kind as `ErrorKind::Memory`, JavaScript and Python as `ErrorKind.Memory`, Swift as `ErrorKind.memory` and Kotlin as `ErrorKind.MEMORY`.
 
 The message carries all three, as in `Device error (validation) in 'frame': ...`. Swift's case is `.Device(message:kind:label:detail:)`.
 
-On the web the GPU reports an error after `render` has returned, so the next call throws it, as `Renderer::render` describes.
+On the web the GPU reports an error after `render` has returned, and the next call throws it, as `Renderer::render` describes.
 
 ### LimitError
 

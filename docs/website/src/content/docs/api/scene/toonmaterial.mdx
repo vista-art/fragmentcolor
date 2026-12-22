@@ -30,16 +30,16 @@ the faces seen edge-on. Both start black, which turns them off.
 [`PbrMaterial`](/api/scene/pbrmaterial) and
 [`UnlitMaterial`](/api/scene/unlitmaterial).
 
-It reads the `camera` and `lights` roots `PbrMaterial` reads, through the
-same light loops, so the [Lights](/api/scene/light)
-on its pass light it as they light a PBR model, at the same brightness, and
-the scene's ambient light fills its shadows. It takes the vertex layout
+It reads the `camera` and `lights` roots `PbrMaterial` reads, through the same
+light loops. The [Lights](/api/scene/light) on its
+pass light it as they light a PBR model, at the same brightness, and the
+scene's ambient light fills its shadows. It takes the vertex layout
 `PbrMaterial` takes, so a
-[`Vertex::pbr`](/api/geometry/vertex#pbr) mesh, or
-a mesh the glTF loader built, draws with any of the three. An outline is
-not a material setting: it needs a draw of its own. The `toon_outline`
-example in `examples/rust` draws one as a pass after the scene, from the
-depth and normals an earlier pass draws.
+[`Vertex::pbr`](/api/geometry/vertex#pbr) mesh, or a
+mesh the glTF loader built, draws with any of the three. An outline is not a
+material setting: it needs a draw of its own. The `toon_outline` example in
+`examples/rust` draws one as a pass after the scene, from the depth and
+normals an earlier pass draws.
 
 A material draws on a [Mesh](/api/geometry/mesh)
 through a [Model](/api/scene/model). `Model::new`
@@ -261,7 +261,7 @@ does:
   behind it. The renderer sorts blended Models back to front by the pass's
   Camera.
 
-It is pipeline state, so each mode builds its own pipeline once and reuses it.
+It is pipeline state: each mode builds its own pipeline once and reuses it.
 
 #### Example
 
@@ -336,18 +336,17 @@ lang="kotlin"
 
 ### ToonMaterial::bands \{#bands\}
 
-Set how many even steps each light's diffuse term takes, from the edge of
-the shadow to a face turned straight at the light. A face at the cosine
-`ndl` to the light gets `ceil(ndl * bands) / bands` of it, and a face turned
-away gets none, so the scene's ambient light alone fills it. One band lights
-every face toward the light fully, and many bands come close to smooth
-shading.
+Set how many even steps each light's diffuse term takes, from the edge of the
+shadow to a face turned straight at the light. A face at the cosine `ndl` to
+the light gets `ceil(ndl * bands) / bands` of it, and a face turned away gets
+none, and the scene's ambient light alone fills it. One band lights every face
+toward the light fully, and many bands come close to smooth shading.
 
 Maps to the `material.bands` uniform on the underlying shader. Default
 is `3`. A [`ramp_map()`](/api/scene/toonmaterial#ramp_map)
 takes over from the bands once it holds a texture wider than one texel.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 `0` returns `MaterialError::Bands`, such as `ToonMaterial::bands takes 1
 band or more, got 0`, and the material keeps the bands it had. JavaScript
@@ -441,7 +440,7 @@ alpha goes through the fragment output unchanged.
 Maps to the `material.base_color` uniform on the underlying shader. Default
 is `[1, 1, 1, 1]`.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 An item that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the call and the item, and the material keeps the value it
@@ -531,7 +530,7 @@ sets its texture, UV set and transform. Its sample multiplies
 [`transform`](/api/scene/materialmap#transform).
 
 A source with no format of its own reads as sRGB in this map, as glTF's base
-color does. Unset, the map draws a 1×1 white default, so the material draws
+color does. Unset, the map draws a 1×1 white default, and the material draws
 its base color alone.
 
 #### Example
@@ -712,7 +711,7 @@ falloff scale it, as they scale the diffuse term.
 Maps to the `material.highlight` uniform on the underlying shader. Default
 is `[0, 0, 0]`, which adds nothing.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 An item that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the call and the item, and the material keeps the value it
@@ -800,7 +799,7 @@ reaches about 18 degrees from the glint.
 
 Maps to the `material.highlight_size` uniform on the underlying shader.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 NaN or an infinity returns `MaterialError::NotFinite`, which names the
 call, and the material keeps the value it had. The other languages also
@@ -1013,16 +1012,16 @@ between the normal and the light, at `ndl * 0.5 + 0.5`:
 - the middle colors the edge of the shadow
 - the right edge colors the faces turned straight at it
 
-The ramp's color times the base color is that light's diffuse term, so a
+The ramp's color times the base color is that light's diffuse term, and a
 colored ramp tints the shadows.
 
 The ramp takes over once it holds a texture wider than one texel. A texture
-one texel wide reads as no ramp, so the bands draw, with no error. The ramp
-samples its middle row, so a ramp one texel tall is enough. Its texture's
-own sampler applies: set `smooth: false` for hard steps between its texels.
-A source with no format of its own reads as sRGB, as a painted gradient is.
+one texel wide reads as no ramp: the bands draw, with no error. The ramp
+samples its middle row, and a ramp one texel tall is enough. Its texture's own
+sampler applies: set `smooth: false` for hard steps between its texels. A
+source with no format of its own reads as sRGB, as a painted gradient is.
 
-The ramp reads the light, not the mesh's UVs, so its
+The ramp reads the light, not the mesh's UVs. Its
 [`uv`](/api/scene/materialmap#uv) and
 [`transform`](/api/scene/materialmap#transform)
 return `MaterialError::NoUv`, which names the call, and change nothing.
@@ -1122,15 +1121,16 @@ lang="kotlin"
 
 ### ToonMaterial::rim \{#rim\}
 
-Set the color of the rim, in linear RGB, which the material adds to the
-faces the camera sees edge-on, along the silhouette. It needs no light, so it
-shows in shadow too. [`rim_width`](/api/scene/toonmaterial#rim_width)
-sets how far in from the edge it reaches.
+Set the color of the rim, in linear RGB, which the material adds to the faces
+the camera sees edge-on, along the silhouette. It needs no light and shows in
+shadow too.
+[`rim_width`](/api/scene/toonmaterial#rim_width) sets
+how far in from the edge it reaches.
 
 Maps to the `material.rim` uniform on the underlying shader. Default is
 `[0, 0, 0]`, which adds nothing.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 An item that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the call and the item, and the material keeps the value it
@@ -1218,7 +1218,7 @@ faces turned more than about 78 degrees from the camera.
 
 Maps to the `material.rim_width` uniform on the underlying shader.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 NaN or an infinity returns `MaterialError::NotFinite`, which names the
 call, and the material keeps the value it had. The other languages also
@@ -1301,8 +1301,8 @@ lang="kotlin"
 ### ToonMaterial::shader \{#shader\}
 
 Borrow the underlying `Shader`, for a uniform the material's setters don't
-cover. It is the shader the material draws with, so a change reaches every
-Model that uses the material, and every clone of it.
+cover. It is the shader the material draws with. A change reaches every Model
+that uses the material, and every clone of it.
 
 For the camera and the lights, add a
 [Camera](/api/scene/camera) and

@@ -1,10 +1,9 @@
 # Model::rotate
 
 Rotate the Model around `axis` (in local space) by `radians`. Post-multiplies
-the current transform by an axis-angle rotation, so a rotated-then-translated
-Model spins in place around its own origin rather than orbiting the world
-origin. The axis is normalized internally, so an axis of any length but 0
-turns the Model the same way.
+the current transform by an axis-angle rotation: a Model you have already
+moved spins in place around its own origin instead of orbiting the world
+origin. An axis of any length but 0 turns the Model the same way.
 
 An axis item or an angle that is NaN or an infinity returns
 `ModelError::NotFinite`, which names the call and the item, such as

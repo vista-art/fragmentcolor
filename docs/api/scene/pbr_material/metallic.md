@@ -4,10 +4,9 @@ Set the metallic factor in `[0, 1]`. `0` is a pure dielectric (uses the
 default F0 of 0.04), `1` is a pure metal (F0 = `base_color`). Values in
 between linearly interpolate.
 
-Maps to the `material.metallic` uniform. Default is `0.0` (dielectric);
-`PbrMaterial::new` deviates from the glTF spec's `1.0` default here so the
-out-of-the-box surface reads as a clean dielectric rather than dark gunmetal
-under the factor-driven defaults.
+Maps to the `material.metallic` uniform. Default is `0.0` (dielectric); glTF's
+own default is `1.0`. `PbrMaterial::new` starts at `0.0` instead, because a
+metal with no maps looks like dark gunmetal.
 
 NaN or an infinity returns `MaterialError::NotFinite`, which names the
 call, and the material keeps the value it had. The other languages also

@@ -2,17 +2,18 @@
 
 Turn off both default-Camera and default-Light injection. By default a Scene
 carrying Models but no Camera or Light injects a stock perspective camera and
-a white directional light at first render, so the hello-world path shows
-something recognizable. A composition caller that drives `view_proj` and the
-light slots from the host doesn't want those stock values layered on top.
-`no_defaults` leaves the pass graph exactly as built.
+a white directional light at first render, which gives a first scene something
+to show. When you drive `view_proj` and the lights yourself, call
+`no_defaults` to leave the pass graph exactly as you built it.
 
-For finer control, reach for the per-kind switches
+To turn off only one of them, use
 [`no_default_camera`](https://fragmentcolor.org/api/scene/scene#no_default_camera)
-and [`no_default_light`](https://fragmentcolor.org/api/scene/scene#no_default_light).
+or
+[`no_default_light`](https://fragmentcolor.org/api/scene/scene#no_default_light).
 To keep injection on but swap the stock values for your own, use
 [`set_default_camera`](https://fragmentcolor.org/api/scene/scene#set_default_camera)
-and [`set_default_light`](https://fragmentcolor.org/api/scene/scene#set_default_light).
+and
+[`set_default_light`](https://fragmentcolor.org/api/scene/scene#set_default_light).
 
 ## Example
 

@@ -4,13 +4,13 @@ Construct a Camera with a perspective projection. `fovy_radians` is the
 vertical field of view (use `degrees.to_radians()` if you're starting from
 degrees); `aspect` is width / height; `near` and `far` clip the depth range.
 
-Built on `glam::Mat4::perspective_rh`, which targets wgpu's NDC depth
-range `[0, 1]`. A pass that draws models gets a depth buffer for that
-range on its own.
+The projection is right-handed and targets wgpu's NDC depth range `[0, 1]`. A
+pass that draws models gets a depth buffer for that range on its own.
 
-The view component starts at identity: eye at the world origin, looking
-down `-Z`, with `+Y` up. Chain [`look_at`](https://fragmentcolor.org/api/scene/camera#look_at)
-to position the camera before binding it.
+The view component starts at identity: eye at the world origin, looking down
+`-Z`, with `+Y` up. Chain
+[`look_at`](https://fragmentcolor.org/api/scene/camera#look_at) to position
+the camera before you add it.
 
 Every value must be finite, `fovy_radians` must lie between 0 and π,
 `aspect` can't be 0, and `near` and `far` must be positive and different.

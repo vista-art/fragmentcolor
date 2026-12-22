@@ -2,11 +2,11 @@
 
 Renders the given object to the given [Target](https://fragmentcolor.org/api/targets/target).
 
-`renderable` can be a `Shader`, a `Pass`, a `Mesh`, a `Scene`, or any iterable of `Pass` (`Vec<Pass>`, `&[Pass]`, `&[&Pass]`). Passes in an iterable render in order, each after the passes it [requires](https://fragmentcolor.org/api/core/pass#require). A render runs each pass once, at the first place a list, a `Scene` or a `require` puts it, so with `b.require(&a)`, `render(&vec![a, b])`, `render(&vec![b])` and `render(&b)` all run `a`, then `b`.
+`renderable` can be a `Shader`, a `Pass`, a `Mesh`, a `Scene`, or any iterable of `Pass` (`Vec<Pass>`, `&[Pass]`, `&[&Pass]`). Passes in an iterable render in order, each after the passes it [requires](https://fragmentcolor.org/api/core/pass#require). A render runs each pass once, at the first place a list, a `Scene` or a `require` puts it. With `b.require(&a)`, the calls `render(&vec![a, b])`, `render(&vec![b])` and `render(&b)` all run `a`, then `b`.
 
 ## Meshes
 
-A shader that reads `@location` vertex inputs needs a mesh. Without one, `render` returns `ShaderError::InvalidKey` naming the input. The inputs are the `@location` arguments of the vertex entry point and the `@location` members of its struct arguments, and each one reads the mesh attribute of its own name. The checks on the shader and its textures come first, so an input past `max_vertex_attributes` returns `RendererError::LimitError` instead.
+A shader that reads `@location` vertex inputs needs a mesh. Without one, `render` returns `ShaderError::InvalidKey` naming the input. The inputs are the `@location` arguments of the vertex entry point and the `@location` members of its struct arguments, and each one reads the mesh attribute of its own name. An input past `max_vertex_attributes` returns `RendererError::LimitError` instead, because the checks on the shader and its textures come first.
 
 Each mesh a shader draws is checked against the device, and a mesh past one of its limits returns `RendererError::LimitError`, as a shader does: a vertex or instance stride past `max_vertex_buffer_array_stride`, and mesh data that needs a buffer past `max_buffer_size`. Its `item` names the stride or the buffer. WebGL2 takes strides up to 255 bytes.
 
@@ -35,7 +35,7 @@ An unset PBR map slot binds its 1x1 default instead of failing, when the slot ta
 
 A `Renderer` draws only into the targets it created. A target from another `Renderer` returns `RendererError::ForeignTarget`, unless every pass is a compute pass, which draws into no target, and a pass target or texture uniform from another `Renderer` returns `RendererError::TextureNotFoundError`.
 
-A `Material` map set from bytes, a path, a URL or a `Mipmap` belongs to no `Renderer`: each one draws it from a copy of its own. These checks come before `render` uploads a map, so a refused render changes nothing. A `Renderer` that has opened no device yet returns `RendererError::NoContext` for a target without an owner.
+A `Material` map set from bytes, a path, a URL or a `Mipmap` belongs to no `Renderer`: each one draws it from a copy of its own. These checks come before `render` uploads a map, and a refused render changes nothing. A `Renderer` that has opened no device yet returns `RendererError::NoContext` for a target without an owner.
 
 Each pass is checked against what it draws into before it records. It needs:
 
@@ -44,7 +44,7 @@ Each pass is checked against what it draws into before it records. It needs:
 - a [viewport](https://fragmentcolor.org/api/core/pass#set_viewport) and a [compute dispatch](https://fragmentcolor.org/api/core/pass#set_compute_dispatch) that the device takes
 - no texture that the pass both writes and reads
 
-A render pass can't bind a texture it draws into, and no pass can read a texture one of its bindings writes, so a compute dispatch that samples a texture and stores into it returns `PassError::TextureConflict` too.
+A render pass can't bind a texture it draws into, and no pass can read a texture one of its bindings writes. A compute dispatch that samples a texture and stores into it returns `PassError::TextureConflict` too.
 
 ## Hidden windows
 
@@ -64,9 +64,9 @@ Its `kind` tells validation errors, internal errors such as a shader the backend
 
 ## What a failed frame shows
 
-A frame that fails is still presented. wgpu clears an image that no valid command drew into, so after a GPU error the window usually shows a cleared frame.
+A frame that fails is still presented. wgpu clears an image that no valid command drew into, and after a GPU error you usually see a cleared frame.
 
-`render` records every pass before it submits any. On macOS and iOS the commands end after a compute pass whose shader binds a storage texture with atomic access, and `render` waits for the GPU to finish them before the rest go, so a readback, a later pass and the next `render` all see the pass's counts. A GPU error in a pass after that point leaves what the earlier passes drew on the image.
+`render` records every pass before it submits any. On macOS and iOS the commands end after a compute pass whose shader binds a storage texture with atomic access, and `render` waits for the GPU to finish them before the rest go. A readback, a later pass and the next `render` all see the pass's counts. A GPU error in a pass after that point leaves what the earlier passes drew on the image.
 
 These fail before `render` takes a frame, and the window keeps its last image:
 
@@ -97,7 +97,7 @@ The other languages raise that last one as the base `FragmentColorError`, `Other
 
 JavaScript gets the GPU's errors late, because WebGPU reports them after `render` has returned. Each error logs a `console.error` when it lands, and the next `render` still throws the first one, as an `Error` named `DeviceError`, with `kind`, `label` and `detail` properties, before doing any work. The label names a render, compute or light binning pipeline, or the frame.
 
-`load`, `readTexture`, `readStorage`, and `getImage` on a `Texture` or `TextureTarget` wait for the frames before them to report, so they throw a frame's error even when called right after it. A call that waits throws only the error of a frame rendered before it began: the error of a frame rendered while it waits, even one rendered in the same task right after the call, stays for the next call. Only the first error to land throws, and only once; the ones that land after it, before a call takes it, only log.
+`load`, `readTexture`, `readStorage`, and `getImage` on a `Texture` or `TextureTarget` wait for the frames before them to report, and throw a frame's error even when you call them right after it. A call that waits throws only the error of a frame rendered before it began: the error of a frame rendered while it waits, even one rendered in the same task right after the call, stays for the next call. Only the first error to land throws, and only once; the ones that land after it, before a call takes it, only log.
 
 A pipeline that failed stays in the cache until its error lands, and a frame that draws with it before then reports a frame error. Once the error lands, the pipeline leaves the cache. In a loop that renders each frame, the next `render` throws the error before doing any work, and the one after it builds the pipeline again and reports the same error.
 

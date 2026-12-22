@@ -1,6 +1,6 @@
 ---
 title: Texture
-description: "A GPU texture resource. Public API wrapper that holds a shareable reference to the internal TextureObject and a numeric handle used by uniforms."
+description: "An image on the GPU. A `Texture` is a handle you can clone and share, and its `id` is the number uniforms refer to it by."
 category: texture
 categoryLabel: Texture
 sidebar:
@@ -11,11 +11,11 @@ import { Code, Tabs, TabItem, Aside } from "@astrojs/starlight/components";
 
 ## Description
 
-A GPU texture resource. Public API wrapper that holds a shareable reference to the internal TextureObject and a numeric handle used by uniforms.
+An image on the GPU. A `Texture` is a handle you can clone and share, and its `id` is the number uniforms refer to it by.
 
-- Construct via [Renderer::create_texture(input)](/api/core/renderer#create_texture). `input` accepts bytes, `(bytes, [w, h])`, `(bytes, format)`, a path, a URL, a KTX2 container, or a prepared chain.
-- Bind to a shader with `shader.set("key", &texture)`.
-- The texture owns its sampler; tweak filtering and wrapping via `set_sampler_options`.
+- Create one with [Renderer::create_texture(input)](/api/core/renderer#create_texture). `input` accepts bytes, `(bytes, [w, h])`, `(bytes, format)`, a path, a URL, a KTX2 container, or a prepared chain.
+- Bind it to a shader with `shader.set("key", &texture)`.
+- The texture owns its sampler. Change its filtering and wrapping with `set_sampler_options`.
 - A texture a pass draws into, such as a depth texture, takes a new size with `resize`, and every clone of the handle follows.
 
 ### Downscaling
@@ -209,11 +209,11 @@ the texture. It names the texture while something holds it: a `Texture`
 handle, the `TextureTarget` that owns it, or a shader uniform or pass target
 that binds it. An id on its own doesn't keep the texture in the registry.
 
-A `Material` map set from bytes, a path, a URL or a `Mipmap` keeps one id
-in every `Renderer`, where it names the copy that `Renderer` loaded. The
-copies go when the last map that samples them does, so only the slots of
-those maps bind that id, and any other slot refuses it with
-`ShaderError::ForeignMap`. To share a map's texture, pass the map to
+A `Material` map set from bytes, a path, a URL or a `Mipmap` keeps one id in
+every `Renderer`, where it names the copy that `Renderer` loaded. The copies
+go when the last map that samples them does. Only the slots of those maps bind
+that id, and any other slot refuses it with `ShaderError::ForeignMap`. To
+share a map's texture, pass the map to
 [`MaterialMap::texture`](/api/scene/materialmap#texture)
 on another map.
 
@@ -392,9 +392,8 @@ lang="kotlin"
 
 ### Texture::aspect \{#aspect\}
 
-Return the texture's `width / height` as `f32`. Useful for setting up
-projection matrices or laying out a sprite without recomputing the ratio
-on every frame.
+Return the texture's `width / height` as `f32`. Use it to set up a projection
+matrix or lay out a sprite.
 
 #### Example
 
@@ -594,19 +593,19 @@ lang="kotlin"
 
 ### Texture::write(bytes) \{#write\}
 
-Efficiently upload raw pixel data into an existing texture, such as each frame of a video or any image that changes from frame to frame.
+Upload raw pixels into an existing texture, such as each frame of a video or any image that changes from frame to frame.
 
-A texture from `create_texture` has a mip chain by default, and every whole write rebuilds that chain on the CPU, on the calling thread. For video and other per-frame updates, create the texture with `mipmaps: false`, so a write is a single GPU upload.
+A texture from `create_texture` has a mip chain by default, and every whole write rebuilds that chain on the CPU, on the calling thread. For video and other per-frame updates, create the texture with `mipmaps: false`, which makes each write a single GPU upload.
 
 - Whole texture updates: use `Texture.write(&bytes)`.
 - Sub-rectangle updates or explicit data layout: use `Texture.write_region(&bytes, region)`.
-- `bytes` holds tightly packed rows: each row is the texture width times the bytes per pixel, with no padding. Data sized exactly for rows padded to 256 bytes reads at that padded stride. For any other padding, pass the stride to `Texture.write_region`. Data of any other length is an `InvalidInput` error, so a frame of the wrong size never uploads cropped.
+- `bytes` holds tightly packed rows: each row is the texture width times the bytes per pixel, with no padding. Data sized exactly for rows padded to 256 bytes reads at that padded stride. For any other padding, pass the stride to `Texture.write_region`. Data of any other length is an `InvalidInput` error, and a frame of the wrong size never uploads cropped.
 
 #### Notes
 - Any format with a fixed size per pixel works, from 1-byte `R8Unorm` to 16-byte `Rgba32Float`. A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, is an `InvalidInput` error.
-- The texture must have COPY_DST usage.
-- `create_texture` builds a mip chain by default, and a whole write rebuilds it, so the texture looks the same up close and far away.
-- A depth texture such as `Depth32Float` takes no uploaded pixels, so writing into one is an `InvalidInput` error. Draw into it instead.
+- The texture must have `COPY_DST` usage.
+- `create_texture` builds a mip chain by default, and a whole write rebuilds it. The texture looks the same up close and far away.
+- A depth texture such as `Depth32Float` takes no uploaded pixels, and writing into one is an `InvalidInput` error. Draw into it instead.
 
 #### Example
 
@@ -696,7 +695,7 @@ lang="kotlin"
 
 ### Texture::write_region(bytes, region) \{#write_region\}
 
-Same as `Texture::write`, but writes into a sub-region of the texture and/or with explicit source data layout.
+Like `Texture::write`, but into one region of the texture, or with a source data layout you choose.
 
 The `region` argument is required; use `Texture::write` to replace the whole texture. An array, tuple or `TextureRegion` with a width, height or depth of 0 is an `InvalidInput` error. It accepts anything convertible into a `TextureRegion`:
 - `[w, h]` / `(w, h)`: a `w` by `h` rectangle at origin `(0, 0, 0)`
@@ -709,7 +708,7 @@ The `region` argument is required; use `Texture::write` to replace the whole tex
 - See `Texture::write` for format and row layout details.
 - `bytes_per_row` (set via `.with_stride(...)`) defaults to the region width times the bytes per pixel, or to that row padded to 256 bytes when the data is exactly that size. Without it, data of any other length is an `InvalidInput` error. A larger value skips the padding at the end of each source row, and the data may then run past the region.
 - `rows_per_image` (set via `.with_rows(...)`) defaults to the region height.
-- A texture with a mip chain, which `create_texture` builds by default, takes whole writes only, since a partial one would leave the smaller levels stale. Any other region is an `InvalidInput` error, so create a texture you update in parts with `mipmaps: false`, or from a KTX2 file with one level.
+- A texture with a mip chain, which `create_texture` builds by default, takes whole writes only, since a partial one would leave the smaller levels stale. Any other region is an `InvalidInput` error. Create a texture you update in parts with `mipmaps: false`, or from a KTX2 file with one level.
 
 #### Example
 
@@ -829,8 +828,8 @@ Read back the mip-0 contents of this texture as tightly-packed bytes in the text
 - On the web the call yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that, also where the call is async, in Rust, Swift and Kotlin. In the standard Python build the call holds the GIL meanwhile, so other Python threads wait too. The free-threaded build lets them run, though any garbage collection that starts before the call returns pauses them all until it does.
 - For multi-layer textures, layers come first in the byte layout (layer-major).
 - The texture must have `COPY_SRC` usage. Creation helpers like `create_storage_texture` enable it by default.
-- GLES and WebGL2 can't copy a depth texture to a buffer, so reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
-- A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, has no size per pixel, so reading it back is an `InvalidInput` error.
+- GLES and WebGL2 can't copy a depth texture to a buffer, and reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
+- A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, has no size per pixel, and reading it back is an `InvalidInput` error.
 - Python returns the same bytes as a uint8 NumPy array shaped `(height, width, bytes per pixel)`, with a leading layer axis for array textures. A float format reads as floats through a view: `image.view(numpy.float16)` for `Rgba16Float`, the format an HDR file decodes into, and `image.view(numpy.float32)` for `Rgba32Float` and `R32Float`. A 32-bit integer format reads through `image.view(numpy.uint32)` for `R32Uint` and `Rgba32Uint`, and `image.view(numpy.int32)` for `R32Sint` and `Rgba32Sint`.
 - In JavaScript, `getImage` first waits for the frames rendered before it to report their GPU errors and throws the first one, as [`Renderer::render`](/api/core/renderer#render) describes.
 
@@ -921,17 +920,21 @@ lang="kotlin"
 ### Texture::resize(size) \{#resize\}
 
 Gives the texture a new size, with the same format, usage and sample count.
-Every clone of the handle follows, and so do the passes and shaders that hold it,
-so a depth texture or an offscreen image can follow a window without being created again.
-The pixels start blank at the new size. Asking for the current size keeps the texture as it is.
+Every clone of the handle follows, and so do the passes and shaders that hold
+it. A depth texture or an offscreen image can follow a window this way,
+without you creating it again. The pixels start blank at the new size. Asking
+for the current size keeps the texture as it is.
 
-Only a texture made to be drawn into resizes: one from `create_depth_texture`, the `texture()` of a
-`TextureTarget`, or a texture made with `RENDER_ATTACHMENT` in its usage by `create_storage_texture`
-or `create_texture`. A resize keeps the mip chain `create_texture` builds by default, and a pass draws
-only into a texture of one level, so create one for `set_target` with `mipmaps` false. A texture made
-from an image loses that image when it resizes. Resizing a target's
-`texture()` resizes the target. Any other texture returns `TextureError::FixedSize`, and a side of
-zero, or one past the device limit, returns `TextureError::InvalidInput`. Both keep the old size.
+Only a texture made to be drawn into resizes: one from `create_depth_texture`,
+the `texture()` of a `TextureTarget`, or a texture made with
+`RENDER_ATTACHMENT` in its usage by `create_storage_texture` or
+`create_texture`. A resize keeps the mip chain `create_texture` builds by
+default, and a pass draws only into a texture of one level. Create one for
+`set_target` with `mipmaps` false. A texture made from an image loses that
+image when it resizes. Resizing a target's `texture()` resizes the target. Any
+other texture returns `TextureError::FixedSize`, and a side of zero, or one
+past the device limit, returns `TextureError::InvalidInput`. Both keep the old
+size.
 
 #### Example
 

@@ -7,7 +7,7 @@ alpha goes through the fragment output unchanged.
 Maps to the `material.base_color` uniform on the underlying shader. Default
 is `[1, 1, 1, 1]`.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 An item that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the call and the item, and the material keeps the value it

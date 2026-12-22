@@ -10,7 +10,7 @@ falloff scale it, as they scale the diffuse term.
 Maps to the `material.highlight` uniform on the underlying shader. Default
 is `[0, 0, 0]`, which adds nothing.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 An item that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the call and the item, and the material keeps the value it
