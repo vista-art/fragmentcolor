@@ -40,11 +40,11 @@ It runs on Vulkan, Metal, DirectX 12, OpenGL, WebGL2, and WebGPU through [wgpu](
   <img src="docs/media/playground.webp" width="928" alt="The FragmentColor playground: the Cells demo picked from the demo cards, a shader edit that rebuilds the canvas as it is typed, a generated slider that changes a uniform, and the Rust tab showing the same program">
 </p>
 
-The [playground](https://fragmentcolor.org) is a page built on the same npm package you install. It keeps one `Renderer` and one canvas target for as long as the page is open and hands both to each demo's `setup`, which builds the shaders. Every edit runs `setup` again on the new code, and a build that fails leaves the last good shaders drawing. The sliders read each shader through `shader.listKeys()` and `shader.get(key)`. An engine can hot-reload shaders the same way: keep the renderer and target, create a `Shader` from the new source, and draw it once it compiles.
+The [playground](https://fragmentcolor.org) is a page built on the same npm package you install. It keeps one `Renderer` and one canvas target for as long as the page is open and builds each demo's shaders in its `setup`. When you edit a shader, its `setup` runs again on the new code, and if the build fails you keep seeing the last good shaders. You can hot-reload shaders the same way in your own engine: keep the renderer and target, create a `Shader` from the new source, and draw it once it compiles. For sliders like the ones there, read each shader through `shader.listKeys()` and `shader.get(key)`.
 
 - **The shader is the source of truth.** Uniforms, textures, samplers, storage buffers, and push constants come from the shader itself. `shader.set("light.color", [1.0, 0.8, 0.6])` writes the field it names.
 - **One API in five languages.** Rust, JavaScript, Python, Swift, and Kotlin share the same calls.
-- **A shader library built in.** Over 200 WGSL functions for noise, distance fields, color, lighting, and post effects compose into your shader by name.
+- **A shader library built in.** Compose over 200 WGSL functions for noise, distance fields, color, lighting, and post effects into your shader by name.
 - **Passes and compute.** Chain render and compute passes, render into textures, and read the results back.
 - **Native surfaces.** A window on desktop, a `<canvas>` on the web, a `CAMetalLayer` on iOS, and a `Surface` on Android.
 
@@ -181,7 +181,7 @@ let shader = Shader::new([
 ])?;
 ```
 
-Native builds carry the library in the binary and work offline. On the web, `await Shader.fetch([...])` loads the parts from fragmentcolor.org. The playground's **Library** bar edits that same list, and each function picked there joins the shader on the next rebuild, ready to call:
+Native builds carry the library in the binary and work offline. On the web, `await Shader.fetch([...])` loads the parts from fragmentcolor.org. In the playground you edit that same list from the **Library** bar, and you can call each function you pick after the next rebuild:
 
 <p align="center">
   <img src="docs/media/compose.webp" width="928" alt="Adding sdf2d/equilateral_triangle from the library picker, calling it in place of the star, and removing sdf2d/star">
@@ -207,7 +207,7 @@ The [JavaScript](./platforms/web/README.md) and [Python](./platforms/python/READ
 
 ## Try the examples
 
-The `examples/rust` crate holds runnable examples, from a single triangle to a million particles that compute shaders move and draw:
+The `examples/rust` crate holds runnable examples, from a single triangle to a million particles moved by a compute shader:
 
 ```bash
 ./fc example              # pick one from the list
