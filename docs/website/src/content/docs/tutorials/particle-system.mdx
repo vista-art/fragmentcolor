@@ -28,17 +28,17 @@ The program is in [`docs/tutorials/particle-system/01-splat`](https://github.com
 
 ## Compute shaders and storage buffers
 
-In this program, a **compute shader** moves every particle and counts it in a grid of 1280 × 720 cells. One full-screen triangle then colors each pixel by the count in its cell: the more particles a cell holds, the brighter it glows.
+In this program, we move every particle with a **compute shader** and count it in a grid of 1280 × 720 cells. Then we draw one full-screen triangle and color each pixel by the count in its cell: the more particles a cell holds, the brighter it glows.
 
-A compute shader runs a function for every item, in workgroups of 256 here. It reads and writes **storage buffers**: arrays on the GPU that keep their contents from frame to frame. One of them stores our particles, each as a position and a velocity. A second holds a count per grid cell. FragmentColor keeps one storage buffer per name and binds it to every shader that declares it. The `clear`, `simulate` and `draw` shaders all reach the same cells through `counts`.
+A compute shader runs a function for every item, in workgroups of 256 here. It reads and writes **storage buffers**: arrays on the GPU that keep their contents from frame to frame. We keep our particles in one of them, each as a position and a velocity, and a count per grid cell in a second. To share a buffer between shaders, declare it under the same name in each. That's how the `clear`, `simulate` and `draw` shaders all reach the same cells, through `counts`.
 
 ## Three passes per frame
 
 <Snippet file="particle-system/01-splat/example.rs" region="setup" />
 
-The `sizes` string holds three WGSL constants, formatted from <Lang /> numbers. Each `Shader` list puts them ahead of the shader's own source. `COUNT` makes the particle buffer eight million entries of 16 bytes, 128 MB in all. That's just under 128 MiB (134,217,728 bytes), and every WebGPU device must allow a storage buffer binding up to that size.
+The `sizes` string holds three WGSL constants, formatted from <Lang /> numbers. We put them ahead of each shader's own source. `COUNT` makes the particle buffer eight million entries of 16 bytes, 128 MB in all. That's just under 128 MiB (134,217,728 bytes), and every WebGPU device must allow a storage buffer binding up to that size.
 
-A `Pass` made from a compute shader dispatches workgroups instead of drawing. <code><Lang rust="set_compute_dispatch" js="setComputeDispatch" py="set_compute_dispatch" swift="setComputeDispatch" kotlin="setComputeDispatch" /></code> says how many, in up to three dimensions: enough groups of 256 along the first to cover every item, and 1 along the other two. The `require` calls chain the passes in order, and `frame` hands only the last one to `render`.
+A `Pass` made from a compute shader dispatches workgroups instead of drawing. You choose how many with <code><Lang rust="set_compute_dispatch" js="setComputeDispatch" py="set_compute_dispatch" swift="setComputeDispatch" kotlin="setComputeDispatch" /></code>, in up to three dimensions: enough groups of 256 along the first to cover every item, and 1 along the other two. We chain the passes in order with `require` and hand only the last one to `render`.
 
 <Figure height={345} alt="Three boxes in a row: clear and simulate, both compute, then draw, a render pass. Below them sit two storage buffers, particles and counts. Clear writes zeros into counts with atomicStore. Simulate reads and writes particles and adds to counts with atomicAdd. Draw reads counts." caption="One frame. The passes run left to right, and each one reaches the buffers it declares by name.">
   {frame.passes.map((pass) => <Rect at={pass.at} size={frame.size} tone={pass.stage === "render" ? "inside" : "accent"} fill />)}
@@ -63,7 +63,7 @@ A `Pass` made from a compute shader dispatches workgroups instead of drawing. <c
 
 ## Clearing the grid
 
-The first pass sets every count back to zero:
+In the first pass, we set every count back to zero:
 
 <Snippet file="particle-system/01-splat/example.rs" region="clear-shader" />
 
@@ -75,7 +75,7 @@ The first pass sets every count back to zero:
 
 The ID is a `vec3<u32>` to match the three dispatch dimensions, and a flat list of particles needs only `id.x`. Rounding the dispatch up can start a few runs past the end. The `if` at the top of each compute shader skips them.
 
-Every new storage buffer holds zeros. A particle standing perfectly still takes that as its cue to pick an orbit. `hash` scrambles its index and the time into well-mixed bits, and `random` turns those into numbers from 0 to 1: one for the orbit's radius, one for its angle. After that, every frame adds the pull of the **attractor**, a moving point near the middle, to the velocity. The particle then moves by that velocity for 1/60 of a second. About one particle in 300 also starts over on each frame, which keeps the attractor from swallowing them all.
+Every new storage buffer holds zeros. When we find a particle standing perfectly still, we pick an orbit for it. First we scramble its index and the time into well-mixed bits with `hash`, then turn those into numbers from 0 to 1 with `random`: one for the orbit's radius, one for its angle. After that, on every frame, we add the pull of the **attractor**, a moving point near the middle, to the velocity, and move the particle by that velocity for 1/60 of a second. We also make about one particle in 300 start over on each frame. Otherwise the attractor would swallow them all.
 
 <Figure height={310} alt="One particle on the canvas with two arrows: its velocity, pointing around the center of the canvas, and its pull, pointing toward the attractor. A solid line shows its path over the next two seconds, curving toward the attractor and past it. A dashed curve shows where the attractor wanders over twelve seconds." caption="One particle's next two seconds. Its `velocity` carries it around the center while the `pull` bends its path toward the attractor. The attractor itself wanders along the dashed curve.">
   <Path d={step.wander} tone="muted" dashed />
@@ -92,7 +92,7 @@ Every new storage buffer holds zeros. A particle standing perfectly still takes 
 
 The grid is a flat array, one row after another: the cell in column `x` and row `y` is element `y * GRID.x + x`.
 
-More than a thousand particles can share a cell during one frame. `atomicAdd` makes sure each of them counts, where an ordinary `+=` from several runs at once could lose some. Like `atomicStore` in the first pass, it takes a pointer to the cell, written with `&`.
+More than a thousand particles can share a cell during one frame. With `atomicAdd` each of them counts, where an ordinary `+=` from several runs at once could lose some. Like `atomicStore` in the first pass, it takes a pointer to the cell, written with `&`.
 
 <Figure height={350} alt={`A grid 8 cells wide and 4 tall, with row 0 at the bottom and ${grid.dots.length} particles scattered over it. Each occupied cell shows how many particles it holds. The cell in column 5 and row 2 holds ${grid.highlight.count} and is marked as counts[${grid.highlight.sum}], element ${grid.highlight.element}.`} caption={`A grid with \`GRID.x\` set to 8. Every particle adds 1 to the cell under it. The marked cell is \`counts[${grid.highlight.element}]\`.`}>
   {grid.cells.map((corner) => <Rect at={corner} size={[grid.cell, grid.cell]} tone="muted" />)}
@@ -110,7 +110,7 @@ More than a thousand particles can share a cell during one frame. `atomicAdd` ma
 
 <Snippet file="particle-system/01-splat/example.rs" region="draw-shader" />
 
-The `draw` shader just reads, so it declares `counts` as plain `u32` with `read` access: the same bytes without the `atomic` wrapper. In a fragment stage, `@builtin(position)` holds the pixel's coordinates in the target, counted from the top-left corner, which is why `fs_main` flips `y` before it looks up a cell. The grid stretches to fill the canvas, while `fit` in the `simulate` shader keeps the swirl round. Only at 1280 × 720 does a cell match exactly one pixel.
+In the `draw` shader we only read, and we declare `counts` as plain `u32` with `read` access: the same bytes without the `atomic` wrapper. In a fragment stage, `@builtin(position)` holds the pixel's coordinates in the target, counted from the top-left corner, which is why we flip `y` before looking up a cell. The grid stretches to fill the canvas, while `fit` in the `simulate` shader keeps the swirl round. Only at 1280 × 720 does a cell match exactly one pixel.
 
 <Figure height={265} alt={`Two copies of a ${flip.canvas} canvas. On the left, pixel coordinates start at the top left corner with y pointing down, and a pixel's center reads ${flip.pixelLabel}. On the right, grid rows start at the bottom left corner with y pointing up, and the same pixel lands in cell ${flip.cellLabel}.`} caption={`One pixel on a ${flip.canvas} canvas. \`@builtin(position)\` holds its center and counts rows from the top. The grid counts them from the bottom.`}>
   <Rect at={flip.left} size={flip.size} tone="muted" />
@@ -131,17 +131,17 @@ The `draw` shader just reads, so it declares `counts` as plain `u32` with `read`
   <Label at={[flip.cell[0] + 12, flip.cell[1] + 18]} anchor="start" tone="mark" code small>{flip.cellLabel}</Label>
 </Figure>
 
-On every frame, the program sets the time and the canvas size and renders `output`:
+On every frame, we set the time and the canvas size and render `output`:
 
 <Snippet file="particle-system/01-splat/example.rs" region="frame" />
 
-Most demos on this site run on WebGPU, or on WebGL2 where a browser lacks it. This one needs WebGPU, since WebGL2 has no compute shaders, and shows a note instead where it's missing.
+Most demos on this site run on WebGPU, or on WebGL2 where a browser lacks it. This one needs WebGPU, since WebGL2 has no compute shaders. If your browser doesn't have it, you'll see a note instead.
 
 <Demo file="particle-system/01-splat/example.rs" webgpu />
 
 ## Where the time goes
 
-A particle here is one run of the compute shader and one `atomicAdd`, with no triangle for the GPU to prepare. Item for item, it costs about a sixteenth as much as an instanced triangle. This program moves eight times as many particles as the last step of [Hello, million triangles!](/tutorials/hello-triangle/) draws triangles, in about half the time.
+A particle here is one run of the compute shader and one `atomicAdd`, with no triangle for the GPU to prepare. Item for item, it costs about a sixteenth as much as an instanced triangle. We move eight times as many particles here as we draw triangles in the last step of [Hello, million triangles!](/tutorials/hello-triangle/), in about half the time.
 
 Your own numbers depend on your GPU. The [frame budget](/tutorials/hello-triangle/#your-frame-budget) section of Hello, million triangles! shows how to measure them, and `FC_TUTORIAL_FRAMES=120 ./fc example tutorial_particle_system_splat` prints this program's average frame time.
 
