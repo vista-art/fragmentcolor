@@ -28,7 +28,7 @@ mod source;
 use source::defaults::*;
 use source::joined::Joined;
 pub(crate) mod uniforms;
-pub(crate) use uniforms::bytes::{RootSize, Sizing, UniformStorage, split_root};
+pub(crate) use uniforms::bytes::{Claims, Place, RootSize, Sizing, UniformStorage, split_root};
 pub(crate) use uniforms::*;
 pub use uniforms::{
     ArrayElement, PushEntry, StorageAccess, StorageEntry, StructField, StructShape, UniformData,
@@ -296,7 +296,7 @@ impl ShaderObject {
     fn write_slot(&self, key: &str, value: UniformData) -> Result<(), ShaderError> {
         if let Some(mut storage) = self.storage.try_write() {
             self.pending.lock().remove(key);
-            storage.update(key, &value)?;
+            storage.update(key, &value, Place::now(false))?;
         } else {
             self.pending.lock().push(key, PendingUpdate::Value(value));
         }
@@ -305,7 +305,8 @@ impl ShaderObject {
 
     /// Sets a uniform from a loose value, shaped to the key's declared WGSL type,
     /// and ends the refusal `push` kept for the key. A texture waits on `texture_writes`,
-    /// which a texture write and a flush hold. Nothing else waits for the storage: when
+    /// which a texture write and a flush hold, and so does a set that applies the queue.
+    /// Nothing waits for the storage: when
     /// it's busy the update is queued, shaped when a read lock is free, so a type error
     /// still surfaces here in the common case. A set that finds the storage free applies
     /// the queue first, so the sets of one thread land in the order it made them.
@@ -337,7 +338,9 @@ impl ShaderObject {
             }
             let value = storage.shape_input(key, input)?;
             self.pending.lock().remove(key);
-            storage.update(key, &value)?;
+            // The storage is held here, so the places of one shader's sets rise in the order they land.
+            let place = Place::now(matches!(value, UniformData::Bytes(_)));
+            storage.update(key, &value, place)?;
         } else {
             let update = match self.storage.try_read() {
                 Some(storage) if self.awaits_item(&storage, key) => PendingUpdate::Input(input),
@@ -660,13 +663,13 @@ impl ShaderObject {
         }
         let _writing = self.texture_writes.lock();
         let updates = self.pending.lock().take();
-        for (key, update) in updates {
+        for (key, place, update) in updates {
             taken(&key);
             let value = match update {
                 PendingUpdate::Value(value) => Ok(value),
                 PendingUpdate::Input(input) => storage.shape_input(&key, input),
             };
-            if let Err(error) = value.and_then(|value| storage.update(&key, &value)) {
+            if let Err(error) = value.and_then(|value| storage.update(&key, &value, place)) {
                 log::warn!("flush_pending: dropping update for '{key}': {error}");
             }
         }

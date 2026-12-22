@@ -1203,10 +1203,14 @@ fn indexed_keys_check_the_declared_type() {
     let uints = UniformData::UVec4(vec![1, 2, 3, 4]);
     let mut storage = shader.object.storage.write();
     let err = storage
-        .update("buf.items[1].v", &uints)
+        .update("buf.items[1].v", &uints, Place::now(false))
         .expect_err("vec4<u32> into vec4<f32>");
     assert!(matches!(err, ShaderError::TypeMismatch(_)));
-    assert!(storage.update("u.arr[1]", &uints).is_err());
+    assert!(
+        storage
+            .update("u.arr[1]", &uints, Place::now(false))
+            .is_err()
+    );
     drop(storage);
 
     // Loose numbers resolve to the declared vec4<f32>.

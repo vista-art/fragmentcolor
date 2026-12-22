@@ -1,6 +1,6 @@
 #![cfg(not(target_arch = "wasm32"))]
 
-use fragmentcolor::{Pass, Renderer, RendererError, Shader, TextureTarget};
+use fragmentcolor::{Mesh, Model, Pass, Renderer, RendererError, Shader, TextureTarget};
 
 /// Records the length it sees and adds one to each item.
 const COUNT: &str = r#"
@@ -288,5 +288,297 @@ struct Wave { origin: vec4<f32>, samples: array<f32> }
         }
         let few = samples.set("wave.samples", vec![0u8; 12]).unwrap_err();
         assert!(few.to_string().contains("at least 4 item(s)"), "{few}");
+    });
+}
+
+// Story: a frame runs two compute passes on one shader while another thread keeps giving
+// the array another length. Every pass of a frame binds the same buffer, so the
+// count the passes keep before the array misses none of them.
+#[test]
+fn a_length_set_during_a_render_waits_for_the_next_one() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    const FRAMES: u32 = 300;
+    pollster::block_on(async move {
+        let (renderer, target) = open().await;
+        let shader = Shader::new(COUNT).expect("count shader");
+        let passes = vec![
+            Pass::from_shader("first", &shader),
+            Pass::from_shader("second", &shader),
+        ];
+        let done = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut length = 1;
+                while !done.load(Ordering::SeqCst) {
+                    length = length % 32 + 1;
+                    let items = vec![0u8; length * 4];
+                    shader.set("tally.items", items).expect("whole items");
+                }
+            });
+            for _ in 0..FRAMES {
+                renderer.render(&passes, &target).expect("render");
+            }
+            done.store(true, Ordering::SeqCst);
+        });
+        assert_eq!(
+            read(&renderer, &shader, "tally.runs").await,
+            [FRAMES * 2],
+            "two runs a frame"
+        );
+    });
+}
+
+// Story: one shader sets an item, then another gives the array new bytes. The bytes came
+// last, so the item stays out, whichever pass comes first and however many frames later.
+// An item set after the bytes keeps its value.
+#[test]
+fn an_older_item_never_lands_over_newer_bytes() {
+    pollster::block_on(async move {
+        for newer_first in [false, true] {
+            let (renderer, target) = open().await;
+            let older = Shader::new(SUM).expect("older shader");
+            let newer = Shader::new(SUM).expect("newer shader");
+            let [first, last] = match newer_first {
+                true => [&newer, &older],
+                false => [&older, &newer],
+            };
+            let passes = vec![
+                Pass::from_shader("first", first),
+                Pass::from_shader("last", last),
+            ];
+            let render = || renderer.render(&passes, &target).expect("render");
+            older.set("values", pack_words(&[1; 5])).expect("five");
+            newer.set("values", pack_words(&[2; 2])).expect("two");
+            render();
+
+            older.set("values[0]", 7).expect("an item");
+            newer.set("values", pack_words(&[3; 3])).expect("three");
+            render();
+            assert_eq!(read(&renderer, &newer, "values").await, [3, 3, 3]);
+
+            older.set("values[4]", 9).expect("past the buffer's end");
+            render();
+            render();
+            newer.set("values", pack_words(&[4; 5])).expect("five");
+            render();
+            assert_eq!(read(&renderer, &newer, "values").await, [4; 5]);
+
+            newer.set("values", pack_words(&[5; 2])).expect("two");
+            older.set("values[1]", 8).expect("a later item");
+            render();
+            assert_eq!(read(&renderer, &newer, "values").await, [5, 8]);
+        }
+    });
+}
+
+// Story: the shader with the older bytes reads wider items, so it binds more than the newer
+// bytes fill. The buffer grows to its least size, not to the length its own bytes had.
+#[test]
+fn a_wider_reader_grows_the_buffer_no_further_than_it_needs() {
+    const WIDE: &str = r#"
+@group(0) @binding(0) var<storage, read> values: array<vec4<u32>>;
+@group(0) @binding(1) var<storage, read_write> report: array<u32, 2>;
+@compute @workgroup_size(1) fn cs_main() { report[0] = arrayLength(&values); report[1] = values[0].x; }
+"#;
+    pollster::block_on(async move {
+        let (renderer, target) = open().await;
+        let wide = Shader::new(WIDE).expect("wide shader");
+        let narrow = Shader::new(STEP).expect("narrow shader");
+        let passes = vec![
+            Pass::from_shader("wide", &wide),
+            Pass::from_shader("narrow", &narrow),
+        ];
+        wide.set("values", vec![9u8; 160]).expect("ten wide items");
+        narrow.set("values", pack_words(&[6])).expect("one word");
+        for run in 0..3 {
+            renderer.render(&passes, &target).expect("render");
+            assert_eq!(read(&renderer, &wide, "report").await, [1, 6 + run]);
+            let words = read(&renderer, &narrow, "values").await;
+            assert_eq!(words, [7 + run, 1 + run, 1 + run, 1 + run]);
+        }
+    });
+}
+
+// Story: a compute pass keeps a root, and a hidden Model's shader declares it at another size.
+// The hidden Model draws nothing, so the root keeps what the pass wrote.
+#[test]
+fn a_hidden_model_claims_no_root() {
+    const DRAWN: &str = r#"
+@group(0) @binding(0) var<storage, read> values: array<u32, 8>;
+@vertex fn vs_main(@location(0) position: vec3<f32>) -> @builtin(position) vec4<f32> {
+    return vec4<f32>(position, 1.0);
+}
+@fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(f32(values[0])); }
+"#;
+    pollster::block_on(async move {
+        let (renderer, target) = open().await;
+        let fixed = Shader::new(FIXED).expect("fixed shader");
+        let drawn = Shader::new(DRAWN).expect("drawn shader");
+        let mesh = Mesh::new();
+        mesh.add_vertices([[-1.0, -1.0, 0.0], [3.0, -1.0, 0.0], [-1.0, 3.0, 0.0]]);
+        let model = Model::new(mesh, drawn);
+        model.set_visible(false);
+        let paint = Pass::new("paint");
+        paint.add(&model).expect("the model attaches");
+        let passes = vec![Pass::from_shader("fixed", &fixed), paint];
+        for run in 1..=3 {
+            renderer.render(&passes, &target).expect("render");
+            let values = read(&renderer, &fixed, "values").await;
+            assert_eq!(values, [run * 10, 0, 0, 0]);
+        }
+    });
+}
+
+/// A small generator, so each seed gives the same run on every machine.
+struct Dice(u64);
+
+impl Dice {
+    /// A number below `sides`.
+    fn roll(&mut self, sides: u32) -> u32 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) as u32 % sides
+    }
+}
+
+/// What one shader set in `SHARED`, as the rules say it goes up: the words of its own copy,
+/// when it last set the two fields and the items as a whole, and the words changed since.
+#[derive(Default)]
+struct Writer {
+    words: Vec<u32>,
+    fields: u32,
+    items: u32,
+    changes: Vec<(usize, u32)>,
+}
+
+/// Adds the step to each item and one to the count.
+const SHARED: &str = r#"
+struct Shared { step: u32, runs: u32, items: array<u32> }
+@group(0) @binding(0) var<storage, read_write> shared_root: Shared;
+@compute @workgroup_size(1) fn cs_main() {
+    shared_root.runs += 1u;
+    for (var i = 0u; i < arrayLength(&shared_root.items); i++) {
+        shared_root.items[i] += shared_root.step;
+    }
+}
+"#;
+
+// Story: three shaders share a root. They set the whole of it, its items, one field or one item
+// in any order, and render in any order. The buffer always holds what a plain model of
+// the rules holds: the latest bytes, the fields and items set after them, and what the passes added.
+#[test]
+fn shared_sets_follow_a_plain_model() {
+    pollster::block_on(async move {
+        let (renderer, target) = open().await;
+        for seed in 0..12 {
+            let shaders: Vec<Shader> = (0..3)
+                .map(|_| Shader::new(SHARED).expect("shared shader"))
+                .collect();
+            let mut writers: Vec<Writer> = Vec::new();
+            writers.resize_with(3, || Writer {
+                words: vec![0; 3],
+                ..Writer::default()
+            });
+            let mut dice = Dice(seed + 1);
+            let mut clock = 1;
+            let (mut words, mut fields, mut items) = (vec![0u32; 3], 1, 1);
+            // The first whole set replaces whatever the seed before left in the buffer.
+            shaders[0]
+                .set("shared_root", pack_words(&[0; 3]))
+                .expect("reset");
+            writers[0].fields = 1;
+            writers[0].items = 1;
+            renderer
+                .render(&Pass::from_shader("reset", &shaders[0]), &target)
+                .expect("reset render");
+            words[1] = 1;
+
+            for step in 0..60 {
+                let pick = dice.roll(3) as usize;
+                let (shader, writer) = (&shaders[pick], &mut writers[pick]);
+                clock += 1;
+                match dice.roll(6) {
+                    0 => {
+                        let length = 3 + dice.roll(6) as usize;
+                        writer.words = (0..length).map(|_| dice.roll(100)).collect();
+                        writer.changes = vec![(0, clock), (1, clock)];
+                        writer.fields = clock;
+                        writer.items = clock;
+                        shader
+                            .set("shared_root", pack_words(&writer.words))
+                            .expect("whole root");
+                    }
+                    1 => {
+                        let length = 1 + dice.roll(6) as usize;
+                        writer.words.truncate(2);
+                        writer.words.extend((0..length).map(|_| dice.roll(100)));
+                        writer.changes.retain(|(word, _)| *word < 2);
+                        writer.items = clock;
+                        shader
+                            .set("shared_root.items", pack_words(&writer.words[2..]))
+                            .expect("items");
+                    }
+                    2 => {
+                        writer.words[0] = dice.roll(10);
+                        writer.changes.push((0, clock));
+                        shader
+                            .set("shared_root.step", writer.words[0])
+                            .expect("a field");
+                    }
+                    3 => {
+                        let word = 2 + dice.roll(writer.words.len() as u32 - 2) as usize;
+                        writer.words[word] = dice.roll(100);
+                        writer.changes.push((word, clock));
+                        shader
+                            .set(
+                                &format!("shared_root.items[{}]", word - 2),
+                                writer.words[word],
+                            )
+                            .expect("an item");
+                    }
+                    _ => {
+                        let mut order = vec![0, 1, 2];
+                        order.swap(0, dice.roll(3) as usize);
+                        order.swap(1, 1 + dice.roll(2) as usize);
+                        order.truncate(1 + dice.roll(3) as usize);
+                        for &index in &order {
+                            if writers[index].items > items {
+                                items = writers[index].items;
+                                words.truncate(2);
+                                words.extend(&writers[index].words[2..]);
+                            }
+                            fields = fields.max(writers[index].fields);
+                        }
+                        for &index in &order {
+                            let writer = &mut writers[index];
+                            for (word, time) in writer.changes.drain(..) {
+                                let held = if word < 2 { fields } else { items };
+                                if time >= held && word < words.len() {
+                                    words[word] = writer.words[word];
+                                }
+                            }
+                        }
+                        for _ in &order {
+                            let add = words[0];
+                            words[1] += 1;
+                            words[2..].iter_mut().for_each(|item| *item += add);
+                        }
+                        let passes: Vec<Pass> = order
+                            .iter()
+                            .map(|&index| Pass::from_shader("shared", &shaders[index]))
+                            .collect();
+                        renderer.render(&passes, &target).expect("render");
+                        assert_eq!(
+                            read(&renderer, &shaders[order[0]], "shared_root").await,
+                            words,
+                            "seed {seed}, step {step}"
+                        );
+                    }
+                }
+            }
+        }
     });
 }

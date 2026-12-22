@@ -2,23 +2,21 @@
 //! and the calls that open it once for every target and texture of that renderer.
 
 use crate::ErrorKind;
+use crate::ShaderHash;
 use crate::core::lower_cap;
-use crate::core::renderer::checks::shader::check_storage_size;
 use crate::core::renderer::device_errors;
 use crate::core::renderer::frame::FrameQueue;
 use crate::core::renderer::frame::bind_groups::PbrDefaults;
 use crate::core::renderer::lights::{self, LightPath};
 use crate::core::renderer::pipelines::{ComputePipeline, ComputePipelineKey};
 use crate::core::renderer::pipelines::{RenderPipeline, RenderPipelineKey};
-use crate::core::renderer::{InitializationError, Renderer, RendererError, checks, device, pools};
+use crate::core::renderer::storage_roots::RootBuffer;
+use crate::core::renderer::{InitializationError, Renderer, RendererError, checks, device};
 use crate::core::renderer::{ReadbackBufferPool, TexturePool, UniformBufferPool};
-use crate::core::{RootSize, Sizing, UniformStorage, split_root};
 use crate::texture::{TextureId, TextureObject};
-use crate::{ShaderError, ShaderHash, ShaderObject};
 use dashmap::{DashMap, DashSet};
-use parking_lot::{Mutex, RwLock, RwLockUpgradableReadGuard};
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
-use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -59,9 +57,9 @@ pub(crate) struct RenderContext {
     pub(super) writes_wgsl: AtomicBool,
 
     // Persistent storage buffer registry: root name -> the buffer behind it
-    storage_registry: DashMap<String, RootBuffer>,
+    pub(super) storage_registry: DashMap<String, RootBuffer>,
     /// The storage roots and sizes already warned about, so each pair warns once.
-    size_warnings: DashSet<(String, u64)>,
+    pub(super) size_warnings: DashSet<(String, u64)>,
     /// What `check_shader` decided for each shader source on this device,
     /// so a source is checked once, whether it passed or not.
     pub(super) checked: DashMap<ShaderHash, checks::shader::Verdict>,
@@ -114,57 +112,6 @@ pub(crate) struct RenderContext {
     /// The next render, load or readback returns it.
     #[cfg(wasm)]
     pub(crate) late: Arc<device_errors::late::ErrorSlot>,
-}
-
-/// How a refusal names the storage root `name`, as `'particles' at @group(0) @binding(1)`.
-fn describe_root(storage: &UniformStorage, name: &str) -> String {
-    match storage.get(name) {
-        Some(root) => {
-            let (group, binding) = (root.group, root.binding);
-            format!("'{name}' at @group({group}) @binding({binding})")
-        }
-        None => format!("'{name}'"),
-    }
-}
-
-/// The persistent buffer behind a storage root, and what tells it from any other.
-#[derive(Debug, Clone)]
-pub(super) struct RootBuffer {
-    buffer: wgpu::Buffer,
-    /// The buffer's size, which the root binds whole.
-    size: u64,
-    /// The strongest claim on that size among the shaders that bound it.
-    /// The buffer holds the items that came with it.
-    sizing: Sizing,
-    /// Tells this buffer from every other one, the one that replaces it included,
-    /// so a shader's storage changes know which of its sets this buffer holds.
-    /// A buffer keeps it when a runtime-sized array takes another length.
-    id: u64,
-    /// Lives as long as the registry holds this buffer. A shader's storage
-    /// changes keep a weak copy, so they forget a buffer that was replaced or dropped.
-    token: Arc<()>,
-}
-
-impl RootBuffer {
-    /// A zeroed `buffer` of `size` bytes, which no shader claimed yet.
-    fn new(buffer: wgpu::Buffer, size: u64) -> Self {
-        static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-        Self {
-            buffer,
-            size,
-            sizing: Sizing::Unset,
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
-            token: Arc::new(()),
-        }
-    }
-
-    /// Whether a shader that asks for `need` binds this buffer as it is.
-    /// Declared types take only their own size. A runtime-sized array also takes
-    /// the length a claim at least as strong as its own gave the buffer.
-    fn fits(&self, need: RootSize) -> bool {
-        let follows = need.sizing != Sizing::Declared && self.sizing >= need.sizing;
-        self.size == need.size || (follows && self.size >= need.least)
-    }
 }
 
 /// Frame-local scratch allocations cached on `RenderContext`. Cleared at
@@ -235,194 +182,6 @@ impl RenderContext {
             #[cfg(wasm)]
             late: Arc::default(),
         }
-    }
-
-    /// Sizes and fills the buffer behind each storage root of `shader` before any pass records,
-    /// so every pass of a render binds a shared root at one length.
-    pub(super) fn size_roots(&self, shader: &ShaderObject) -> Result<(), RendererError> {
-        let roots = shader.storage.read().list_roots();
-        for name in roots {
-            self.storage_buffer(shader, &name)?;
-        }
-        Ok(())
-    }
-
-    /// The persistent buffer behind the storage root `name`, with `shader`'s changes in it.
-    ///
-    /// It is created with the shader's whole root, in whole words, and the root binds all of it.
-    /// After that, it takes only the word ranges `UniformStorage::list_missing` gives this buffer,
-    /// so the rest of the root keeps what a compute pass wrote, which a whole upload would lose.
-    /// A shader whose claim on the size the buffer doesn't fit gives it another one (`size_root`).
-    pub(super) fn storage_buffer(
-        &self,
-        shader: &ShaderObject,
-        name: &str,
-    ) -> Result<wgpu::Buffer, RendererError> {
-        // An upgradable read blocks a `set` until the upload is recorded, so no change is lost.
-        let storage = shader.storage.upgradable_read();
-        let need = storage
-            .measure_root(name)
-            .ok_or_else(|| ShaderError::UniformNotFound(name.into()))?;
-        let held = self.storage_registry.get(name).map(|root| root.clone());
-        let root = match held {
-            Some(root) if root.fits(need) => root,
-            held => self.size_root(&storage, name, need, held)?,
-        };
-        if need.sizing > root.sizing
-            && let Some(mut entry) = self.storage_registry.get_mut(name)
-        {
-            entry.sizing = need.sizing;
-        }
-        let ranges = storage.list_missing(name, root.id, root.sizing, root.size);
-        if let Some(bytes) = storage.get_bytes(name)
-            && !ranges.is_empty()
-        {
-            self.write_ranges(&root.buffer, &pools::pad_bytes(bytes), &ranges);
-            RwLockUpgradableReadGuard::upgrade(storage).record_upload(name, root.id, &root.token);
-        }
-        Ok(root.buffer)
-    }
-
-    /// Puts a buffer of the size `need` asks for behind the storage root `name`, in place of `held`,
-    /// or refuses a size past the device's limits.
-    ///
-    /// A runtime-sized array that takes another length carries on in the new buffer: it keeps the
-    /// id, the claim and what `held` holds up to the shorter size, except the items `storage`
-    /// uploads over it next. Declared types of another size start a buffer of their own.
-    fn size_root(
-        &self,
-        storage: &UniformStorage,
-        name: &str,
-        need: RootSize,
-        held: Option<RootBuffer>,
-    ) -> Result<RootBuffer, RendererError> {
-        let size = need.size;
-        check_storage_size(&describe_root(storage, name), size, &self.limits)?;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(&format!("Persistent Storage Buffer: {name}")),
-            size,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_DST
-                | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        if let Some(held) = &held {
-            self.warn_size(name, held, need);
-        }
-        let root = match held {
-            Some(held) if need.sizing != Sizing::Declared => {
-                let kept = match need.sizing > held.sizing {
-                    true => need.head,
-                    false => size,
-                };
-                self.copy_head(&held.buffer, &buffer, kept.min(held.size));
-                RootBuffer {
-                    buffer,
-                    size,
-                    ..held
-                }
-            }
-            _ => RootBuffer::new(buffer, size),
-        };
-        self.storage_registry.insert(name.to_string(), root.clone());
-        Ok(root)
-    }
-
-    /// Warns once per root and size that two shaders ask for the storage root `name` at sizes
-    /// that don't fit one buffer. A newer length of a runtime-sized array is no conflict,
-    /// and neither is a buffer whose size no shader asked for.
-    fn warn_size(&self, name: &str, held: &RootBuffer, need: RootSize) {
-        let resized = matches!(
-            (held.sizing, need.sizing),
-            (Sizing::Set(_), Sizing::Set(_)) | (Sizing::Unset, _)
-        );
-        let RootSize { size, .. } = need;
-        if !resized && self.size_warnings.insert((name.to_string(), size)) {
-            log::warn!(
-                "Storage root `{name}` takes {size} bytes here and {} bytes in another shader. \
-                 A Renderer keeps one buffer per root name, so it makes a new buffer at each size, \
-                 and what a compute pass wrote there is lost. Give each root a name of its own, or declare it at one size.",
-                held.size
-            );
-        }
-    }
-
-    /// Copies the first `size` bytes of `from` into `to`.
-    fn copy_head(&self, from: &wgpu::Buffer, to: &wgpu::Buffer, size: u64) {
-        if size == 0 {
-            return;
-        }
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Storage Root Resize"),
-            });
-        encoder.copy_buffer_to_buffer(from, 0, to, 0, size);
-        self.queue.submit([encoder.finish()]);
-    }
-
-    /// The buffer behind the storage root that `key` names or reaches into, with its size.
-    pub(super) fn find_root(&self, key: &str) -> Option<(wgpu::Buffer, u64)> {
-        let root = self.storage_registry.get(split_root(key))?;
-        Some((root.buffer.clone(), root.size))
-    }
-
-    /// Copies each of `ranges` of `bytes` to the same offset in `buffer`.
-    ///
-    /// The ranges are word-aligned, as buffer copies need.
-    /// One range goes through `write_buffer`. More go into one staging buffer, packed,
-    /// with one copy each, since each `write_buffer` stages its bytes in a buffer of its own.
-    /// The copies are submitted before the frame that binds `buffer`, as `write_buffer` is too.
-    fn write_ranges(&self, buffer: &wgpu::Buffer, bytes: &[u8], ranges: &[Range<usize>]) {
-        let slices: Vec<(usize, &[u8])> = ranges
-            .iter()
-            .filter_map(|range| {
-                let end = range.end.min(bytes.len());
-                bytes
-                    .get(range.start..end)
-                    .map(|slice| (range.start, slice))
-            })
-            .filter(|(_, slice)| !slice.is_empty())
-            .collect();
-        if let [(offset, slice)] = slices[..] {
-            self.queue.write_buffer(buffer, offset as u64, slice);
-            return;
-        }
-        let size: usize = slices.iter().map(|(_, slice)| slice.len()).sum();
-        if size == 0 {
-            return;
-        }
-        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Storage Ranges Staging Buffer"),
-            size: size as u64,
-            usage: wgpu::BufferUsages::MAP_WRITE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: true,
-        });
-        let Ok(mut view) = staging.slice(..).get_mapped_range_mut() else {
-            for (offset, slice) in slices {
-                self.queue.write_buffer(buffer, offset as u64, slice);
-            }
-            return;
-        };
-        let mut at = 0;
-        for (_, slice) in &slices {
-            view.slice(at..at + slice.len()).copy_from_slice(slice);
-            at += slice.len();
-        }
-        drop(view);
-        staging.unmap();
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Storage Ranges Upload"),
-            });
-        let mut at = 0;
-        for (offset, slice) in &slices {
-            let len = slice.len() as u64;
-            encoder.copy_buffer_to_buffer(&staging, at, buffer, *offset as u64, len);
-            at += len;
-        }
-        self.queue.submit([encoder.finish()]);
     }
 
     /// Refuses the step `label` with a `DeviceError` once the device is lost.

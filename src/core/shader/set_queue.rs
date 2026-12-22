@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use super::{UniformData, UniformInput};
+use super::{Place, UniformData, UniformInput};
 
 /// A `set` queued while the storage was busy, applied by `flush_pending`.
 #[derive(Debug, Clone)]
@@ -14,19 +14,40 @@ pub(crate) enum PendingUpdate {
     Input(UniformInput),
 }
 
+impl PendingUpdate {
+    fn holds_bytes(&self) -> bool {
+        matches!(
+            self,
+            Self::Value(UniformData::Bytes(_)) | Self::Input(UniformInput::Bytes(_))
+        )
+    }
+}
+
+/// An update in the queue, with its turn there and its place among the sets of every shader.
+#[derive(Debug)]
+struct QueuedSet {
+    turn: u64,
+    place: Place,
+    update: PendingUpdate,
+}
+
 /// The queued sets of one shader, the latest one for each key.
 #[derive(Debug, Default)]
 pub(crate) struct SetQueue {
-    /// Each update with its place in the queue.
-    updates: HashMap<String, (u64, PendingUpdate)>,
-    /// The place the next update takes.
+    updates: HashMap<String, QueuedSet>,
+    /// The turn the next update takes.
     next: u64,
 }
 
 impl SetQueue {
     /// Queues `update` last, in place of an older one for `key`.
     pub(super) fn push(&mut self, key: &str, update: PendingUpdate) {
-        self.updates.insert(key.to_string(), (self.next, update));
+        let queued = QueuedSet {
+            turn: self.next,
+            place: Place::now(update.holds_bytes()),
+            update,
+        };
+        self.updates.insert(key.to_string(), queued);
         self.next += 1;
     }
 
@@ -35,13 +56,14 @@ impl SetQueue {
         self.updates.remove(key);
     }
 
-    /// Empties the queue, and returns its updates in the order they came.
-    pub(super) fn take(&mut self) -> Vec<(String, PendingUpdate)> {
+    /// Empties the queue, and returns its updates in the order they came,
+    /// each with the place it took then.
+    pub(super) fn take(&mut self) -> Vec<(String, Place, PendingUpdate)> {
         let mut updates: Vec<_> = self.updates.drain().collect();
-        updates.sort_unstable_by_key(|(_, (place, _))| *place);
+        updates.sort_unstable_by_key(|(_, queued)| queued.turn);
         updates
             .into_iter()
-            .map(|(key, (_, update))| (key, update))
+            .map(|(key, queued)| (key, queued.place, queued.update))
             .collect()
     }
 

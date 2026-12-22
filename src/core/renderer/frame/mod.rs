@@ -17,7 +17,7 @@ use crate::texture::TextureClass;
 #[cfg(apple)]
 use crate::{PassObject, UniformData};
 use crate::{ShaderObject, SurfaceError, Target, TargetFrame};
-use draws::{PREVIEW_TRIES, PassDraws};
+use draws::PREVIEW_TRIES;
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 
@@ -190,13 +190,14 @@ impl RenderContext {
         if draws_frame {
             self.check_owner(target)?;
         }
-        let draws = pass_list
+        let mut draws = pass_list
             .iter()
             .map(|pass| match pass.is_compute() {
-                true => self.plan_compute(pass).map(|()| PassDraws::default()),
+                true => self.plan_compute(pass),
                 false => self.plan_pass(pass),
             })
             .collect::<Result<Vec<_>, _>>()?;
+        self.fill_roots(&mut draws)?;
 
         if draws_frame {
             *acquired = Some(self.acquire_frame(target)?);
@@ -223,7 +224,7 @@ impl RenderContext {
         for (pass, draws) in pass_list.iter().zip(&draws) {
             let pass = pass.as_ref();
             if pass.is_compute() {
-                self.process_compute_pass(&mut encoder, pass)?
+                self.process_compute_pass(&mut encoder, pass, draws)?
             } else if let Some(frame) = frame {
                 self.process_render_pass(&mut encoder, pass, frame, draws)?
             }

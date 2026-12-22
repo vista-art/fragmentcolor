@@ -24,8 +24,10 @@ up, over what the pass wrote, when raw bytes replace it, and when the render
 creates the buffer or recreates it at a new size, as two shaders that declare
 the root at different sizes make it do. A new length for a runtime-sized
 array uploads its items alone, so the fields before the array keep what the
-pass wrote. Two shaders that declare the root at the same size share one buffer. The first render of either on a buffer the other
-created uploads each field and item it ever set.
+pass wrote. Two shaders that declare the root at the same size share one
+buffer. The first render of either on a buffer the other created uploads each
+field and item it ever set, except what newer bytes on a shared runtime-sized
+array replaced.
 
 `read_storage` returns a Promise in JS, is `async` in Swift and `suspend`
 in Kotlin, and blocks until the bytes arrive in Python. Only the web yields

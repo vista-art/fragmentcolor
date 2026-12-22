@@ -19,7 +19,7 @@ A patch release that lets one shader read a storage array of any length. Every p
 
 - `Shader::new` takes a runtime-sized array, which it refused with `TypeMismatch`. Bytes on the root, or on the array inside it such as `"swarm.items"`, hold whole items, and a partial item is an error that names the item's size. Items take keys such as `"swarm.items[3].pos"`, as the items of a fixed array do.
 - A new length keeps the fields before the array as a compute pass left them. It puts a new buffer behind the root and builds no pipeline, since the pipeline is the same at every length.
-- Between shaders that share the root, the latest bytes give the array its length and its items. A shader that never sets the root takes the length its buffer has, in the first frame too, whichever pass comes first.
+- Between shaders that share the root, the latest bytes give the array its length and its items, whichever pass comes first. A shader that never sets the root takes the length its buffer has, in the first frame too. Every pass of a render sees one length, and a set that another thread makes meanwhile waits for the next render.
 - `read_storage` returns a runtime-sized array at the length its buffer has, through any shader that declares the root.
 - `render` refuses an array longer than the device binds with `LimitError` before it takes a frame.
 

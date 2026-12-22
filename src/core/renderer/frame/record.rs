@@ -9,6 +9,7 @@ use crate::core::renderer::pipelines::layout::plan_layout;
 use crate::core::renderer::pipelines::vertex_layouts::VertexLayouts;
 use crate::core::renderer::pipelines::{ComputePipelineKey, PushMode, RenderPipelineKey};
 use crate::core::renderer::pipelines::{create_compute_pipeline, create_render_pipeline};
+use crate::core::renderer::storage_roots::PlannedRoot;
 use crate::core::renderer::{Lease, RenderContext, RendererError, TextureKey, pools};
 use crate::{PassObject, ScreenRegion, ShaderError, TargetFrame, UniformData};
 use std::collections::{HashMap, HashSet};
@@ -299,12 +300,12 @@ impl RenderContext {
                             .add_sampler(uniform.binding, info.comparison);
                     }
                     UniformData::Storage(_) => {
-                        let buffer = self.storage_buffer(shader, name)?;
+                        let buffer = PlannedRoot::find(&pass_draws.roots, shader, name)?;
                         groups
                             .entry(uniform.group)
                             .or_default()
                             .storage_buffers
-                            .push((uniform.binding, buffer));
+                            .push((uniform.binding, buffer.clone()));
                     }
                     UniformData::PushConstant(_) => {
                         if let Some((group, binding, location)) =
@@ -508,9 +509,10 @@ impl RenderContext {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         pass: &PassObject,
+        pass_draws: &PassDraws,
     ) -> Result<(), RendererError> {
         // Similar resource binding as render pass, but no target
-        for (shader_index, shader) in pass.shaders.read().iter().enumerate() {
+        for (shader_index, shader) in pass_draws.dispatched.iter().enumerate() {
             shader.flush_pending();
             let layout = plan_layout(shader, self, None);
             let key = ComputePipelineKey {
@@ -570,12 +572,12 @@ impl RenderContext {
                         }
                     }
                     UniformData::Storage(_) => {
-                        let buffer = self.storage_buffer(shader, name)?;
+                        let buffer = PlannedRoot::find(&pass_draws.roots, shader, name)?;
                         groups
                             .entry(uniform.group)
                             .or_default()
                             .storage_buffers
-                            .push((uniform.binding, buffer));
+                            .push((uniform.binding, buffer.clone()));
                     }
                     _ => {
                         // Blocking read, for the same reason as the

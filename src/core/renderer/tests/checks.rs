@@ -2019,3 +2019,37 @@ fn an_array_past_the_limit_fails() {
         assert!(uncaptured.lock().is_empty(), "{:?}", uncaptured.lock());
     });
 }
+
+// Story: a render holds the older shader's storage, so its bytes wait in the queue while
+// another shader sets newer ones on the same root. The queue remembers when each set was
+// made, so the newer bytes win once both render.
+#[test]
+fn a_queued_length_keeps_its_place() {
+    pollster::block_on(async move {
+        let (renderer, _context, uncaptured) = setup().await.expect("render context");
+        let target = renderer
+            .create_texture_target([4u32, 4u32])
+            .await
+            .expect("target");
+        let source = "@group(0) @binding(0) var<storage, read_write> queued_values: array<u32>;
+@compute @workgroup_size(1) fn cs_main() { queued_values[0] = arrayLength(&queued_values); }";
+        let older = Shader::new(source).expect("older shader");
+        let newer = Shader::new(source).expect("newer shader");
+        {
+            let _busy = older.object.storage.read();
+            older.set("queued_values", vec![1u8; 20]).expect("queues");
+        }
+        newer.set("queued_values", vec![2u8; 8]).expect("newer");
+        let passes = vec![
+            crate::Pass::from_shader("newer", &newer),
+            crate::Pass::from_shader("older", &older),
+        ];
+        renderer.render(&passes, &target).expect("render");
+        let bytes = renderer
+            .read_storage(&older, "queued_values")
+            .await
+            .expect("read_storage");
+        assert_eq!(bytes, [2, 0, 0, 0, 2, 2, 2, 2]);
+        assert!(uncaptured.lock().is_empty(), "{:?}", uncaptured.lock());
+    });
+}
