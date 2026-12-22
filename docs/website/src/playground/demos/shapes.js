@@ -4,7 +4,7 @@ export default {
   id: "shapes",
   title: "Shapes",
   summary:
-    "A circle, a star and a hexagon, the last two from Inigo Quilez's 2D distance functions, merged with his smooth union. The distance lights the scene: an azure glow and drifting rings outside, violet to magenta inside. The circle follows the pointer.",
+    "A circle, a star and a hexagon, the last two from Inigo Quilez's 2D distance functions, merged with his smooth union. Every color comes from the distance to the nearest edge: an azure glow and drifting rings outside, violet to magenta inside. Move the pointer to carry the circle into the other two.",
   category: "Shaders",
   thumbnail: "/playground/thumbs/shapes.webp",
   chip: { x: 0.26, y: 0.5, zoom: 1.6 },

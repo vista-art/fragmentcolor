@@ -3,7 +3,7 @@
 export default {
   id: "cells",
   title: "Cells",
-  summary: "Worley noise warped by fractal noise. The pointer magnifies the cells under it.",
+  summary: "Worley noise warped by fractal noise. Move the pointer over the cells to magnify them.",
   category: "Shaders",
   thumbnail: "/playground/thumbs/cells.webp",
   chip: { x: 0.3, y: 0.6, zoom: 3 },

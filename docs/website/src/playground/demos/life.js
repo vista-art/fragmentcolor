@@ -240,7 +240,7 @@ export default {
   id: "life",
   title: "Life",
   summary:
-    "Four species follow or flee each other's density and gather into colonies that chase, split, and swirl. The pointer draws them close, and seed reshuffles who follows whom.",
+    "Four species follow or flee each other's density and gather into colonies that chase, split, and swirl. Draw them close with the pointer, and try other values of seed to change who follows whom.",
   category: "Compute",
   // A held pointer gathers the swarm into a ball: ./fc capture thumbs life --hold 0.5,0.5 --wait 10
   thumbnail: "/playground/thumbs/life.webp",

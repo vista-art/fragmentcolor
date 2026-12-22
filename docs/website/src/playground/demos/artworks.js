@@ -6,12 +6,12 @@ import { ARTWORKS } from "../../demos/artworks/index.js";
 import { PRELUDE } from "../../demos/prelude.js";
 
 const SUMMARIES = {
-  nebula: "Fractal noise folded over itself until it ignites. The pointer is a gravity well, and press and pulse feed it.",
-  swirl: "A cosine palette folded over rings and radar arms. Moving across adds arms, moving up and down winds them into a spiral, drag spins them, and press tightens the rings.",
-  rosewindow: "Living stained glass. Moving the pointer across refolds the symmetry, moving it up and down twists the light, and press and pulse make it bloom.",
-  plankton: "Bioluminescent cells adrift in a dark tide, pushed aside by the pointer. Press and pulse make them glow.",
-  monolith: "An obsidian body carved from signed distance fields and orbited by three moons. Drag orbits the camera, zoom moves it closer, and press charges the core.",
-  signal: "A late broadcast curving across old glass. The pointer tunes it, and press and pulse add interference.",
+  nebula: "Fractal noise folded over itself until it ignites. Your pointer is a gravity well, which you can feed with press and pulse.",
+  swirl: "A cosine palette folded over rings and radar arms. Move the pointer across to add arms, or up and down to wind them into a spiral. Try drag to spin them and press to tighten the rings.",
+  rosewindow: "Living stained glass. Move the pointer across to refold the symmetry, or up and down to twist the light. For a full bloom, raise press and pulse.",
+  plankton: "Bioluminescent cells adrift in a dark tide. You can push them aside with the pointer and make them glow with press and pulse.",
+  monolith: "An obsidian body carved from signed distance fields and orbited by three moons. Orbit it with drag, get closer with zoom, and charge the core with press.",
+  signal: "A late broadcast curving across old glass. Tune it with the pointer, or add interference with press and pulse.",
 };
 
 // Chip crops for the artworks that read better magnified (see index.js).

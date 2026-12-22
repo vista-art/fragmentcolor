@@ -3,7 +3,7 @@
 export default {
   id: "postfx",
   title: "Post Effects",
-  summary: "Curvature, chromatic offsets, posterize, scanlines, vignette and grain over a test card. Left of the pointer is the raw image.",
+  summary: "Curvature, chromatic offsets, posterize, scanlines, vignette and grain over a test card. To compare, move the pointer across: everything left of it is the raw image.",
   category: "Shaders",
   thumbnail: "/playground/thumbs/postfx.webp",
   kind: "fragment",

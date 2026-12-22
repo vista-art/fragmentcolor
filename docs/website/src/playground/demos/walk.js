@@ -2400,7 +2400,7 @@ export default {
   id: "walk",
   title: "Walkable world",
   summary:
-    "A small valley built from Scene, Model, PbrMaterial, Camera and Light, from afternoon into night. Click it, then walk with WASD or the arrow keys and drag to look. Space jumps. On a phone, the stick walks and a drag looks.",
+    "A small valley built from Scene, Model, PbrMaterial, Camera and Light, from afternoon into night. Click it, then walk with WASD or the arrow keys, drag to look around and press Space to jump. On a phone, walk with the stick and drag anywhere else to look.",
   kind: "scene",
   needs: "0.12.8",
   gestures: true,

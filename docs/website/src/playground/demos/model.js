@@ -2029,7 +2029,7 @@ export default {
   id: "model",
   title: "glTF Model",
   summary:
-    "Barramundi Fish by Microsoft (CC0), loaded from a glTF file and lit by two lights, in three styles: wet PBR, toon with ink outlines, and unlit. The PBR fish lies in the shadows of its own fins, under drifting ripples of light, and glows where light comes through them. The styles take turns until you click the canvas and press M, or tap Style on a touch screen, to switch yourself. Drag to turn the fish, and scroll or pinch to move closer.",
+    "Barramundi Fish by Microsoft (CC0), loaded from a glTF file and lit by two lights. Watch it change between three styles: wet PBR, toon with ink outlines, and unlit. On the PBR fish, look for the shadows of its own fins and the light that shines through them. To switch styles yourself, click the canvas and press M, or tap Style on a touch screen. Drag to turn the fish, and scroll or pinch to move closer.",
   category: "3D",
   thumbnail: "/playground/thumbs/model.webp",
   chip: { x: 0.12, y: 0.6, zoom: 2.2 },

@@ -3,7 +3,7 @@
 export default {
   id: "halftone",
   title: "Halftone",
-  summary: "The dots pattern on a rotated grid, each dot sized by the tone of the image under it. The light circles the sphere and follows the pointer.",
+  summary: "The dots pattern on a rotated grid, each dot sized by the tone of the image under it. Move the pointer to light the sphere from another side.",
   category: "Shaders",
   thumbnail: "/playground/thumbs/halftone.webp",
   kind: "fragment",

@@ -360,7 +360,7 @@ export default {
   id: "evolution",
   title: "Evolution",
   summary:
-    "Creatures eat, die, and split in two. Four groups hunt each other in a circle, and each creature's genes decide which groups it follows or flees and how much armor it wears. Children take a parent's genes, sometimes mixed with a mate's, and mutate, so lineages drift. A moving pointer draws creatures in and feeds them.",
+    "Creatures eat, die, and split in two. Four groups hunt each other in a circle, and each creature's genes decide which groups it follows or flees and how much armor it wears. Children take a parent's genes, sometimes mixed with a mate's, and mutate, so lineages drift. Keep the pointer moving to gather creatures around it and feed them.",
   category: "Compute",
   thumbnail: "/playground/thumbs/evolution.webp",
   chip: { x: 0.82, y: 0.47, zoom: 4 },
