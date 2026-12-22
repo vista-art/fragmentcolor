@@ -429,12 +429,7 @@ impl ShaderObject {
 
     /// List all available keys in the shader.
     pub fn list_keys(&self) -> Vec<String> {
-        if let Some(storage) = self.storage.try_read() {
-            storage.keys()
-        } else {
-            log::warn!("Shader storage is busy, returning empty uniform keys list");
-            Vec::new()
-        }
+        self.storage.read().keys()
     }
 
     /// Create a basic Shader from a vertex.
