@@ -3,7 +3,7 @@
 use crate::core::renderer::checks::pass::{Attachment, PassTargets};
 use crate::core::renderer::pipelines::vertex_layouts::{VertexLayouts, VertexStream};
 use crate::core::renderer::pipelines::vertex_layouts::{check_strides, vertex_buffer_layouts};
-use crate::core::renderer::storage_roots::PlannedRoot;
+use crate::core::renderer::storage_roots::BoundRoot;
 use crate::core::renderer::{RenderContext, RendererError, check_limit};
 use crate::geometry::{DrawCounts, MeshError, MeshObject, Upload, VertexBuffers};
 use crate::{AlphaMode, PassObject, ShaderError, ShaderObject};
@@ -67,11 +67,22 @@ pub(in crate::core::renderer) struct PassDraws {
     pub(in crate::core::renderer) targets: PassTargets,
     /// The shaders a compute pass dispatches, in the pass's order.
     pub(super) dispatched: Vec<Arc<ShaderObject>>,
-    /// The buffer behind each storage root the pass binds, which `fill_roots` settles.
-    pub(in crate::core::renderer) roots: Vec<PlannedRoot>,
+    /// The buffer behind each storage root the pass binds, from `settle_roots`.
+    pub(in crate::core::renderer) roots: Vec<BoundRoot>,
 }
 
 impl PassDraws {
+    /// The shaders the pass runs, in its order. One the frame skips binds nothing,
+    /// so it never resizes a storage root another shader uses.
+    pub(in crate::core::renderer) fn list_bound(&self) -> impl Iterator<Item = &Arc<ShaderObject>> {
+        let drawn = self
+            .shaders
+            .iter()
+            .filter(|plan| !matches!(plan.draws, MeshDraws::Skipped))
+            .map(|plan| &plan.shader);
+        self.dispatched.iter().chain(drawn)
+    }
+
     /// The `(shader, mesh)` pairs a visible Model of the pass draws, opaque or translucent.
     fn collect_drawn(&self) -> HashSet<(usize, usize)> {
         let opaque = self.opaque_overrides.keys().copied();
@@ -131,20 +142,17 @@ impl RenderContext {
     /// `check_pushes`), then its dispatch and texture accesses (`check_compute`).
     /// A shader the pass gets after that waits for the next render.
     pub(super) fn plan_compute(&self, pass: &PassObject) -> Result<PassDraws, RendererError> {
-        let mut draws = PassDraws {
+        let draws = PassDraws {
             dispatched: pass.shaders.read().clone(),
             ..PassDraws::default()
         };
         for shader in &draws.dispatched {
-            shader.flush_pending();
+            shader.drain_pending();
             self.check_shader(shader)?;
             self.check_textures(shader)?;
             shader.check_pushes()?;
         }
         self.check_compute(pass)?;
-        for shader in &draws.dispatched {
-            draws.roots.extend(self.claim_roots(shader)?);
-        }
         Ok(draws)
     }
 
@@ -185,11 +193,6 @@ impl RenderContext {
         if let Some(color) = draws.targets.color.as_deref() {
             self.check_attachment(pass, &draws, &Attachment::from_target(color))?;
         }
-        // A shader this frame skips binds nothing, so it claims no buffer another shader uses.
-        let drawn = draws.shaders.iter();
-        for plan in drawn.filter(|plan| !matches!(plan.draws, MeshDraws::Skipped)) {
-            draws.roots.extend(self.claim_roots(&plan.shader)?);
-        }
         Ok(draws)
     }
 
@@ -204,7 +207,7 @@ impl RenderContext {
         overrides: &HashMap<(usize, usize), (wgpu::Buffer, u32)>,
         drawn: &HashSet<(usize, usize)>,
     ) -> Result<ShaderDraw, RendererError> {
-        shader.flush_pending();
+        shader.drain_pending();
         self.check_shader(&shader)?;
         self.check_textures(&shader)?;
         shader.check_pushes()?;

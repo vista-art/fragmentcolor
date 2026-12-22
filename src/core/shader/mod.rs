@@ -28,7 +28,8 @@ mod source;
 use source::defaults::*;
 use source::joined::Joined;
 pub(crate) mod uniforms;
-pub(crate) use uniforms::bytes::{Claims, Place, RootSize, Sizing, UniformStorage, split_root};
+pub(crate) use uniforms::bytes::{Claims, Place, RootSize, Sizing, UniformStorage};
+pub(crate) use uniforms::bytes::{align_ranges, split_root};
 pub(crate) use uniforms::*;
 pub use uniforms::{
     ArrayElement, PushEntry, StorageAccess, StorageEntry, StructField, StructShape, UniformData,
@@ -220,6 +221,8 @@ pub(crate) struct ShaderObject {
     /// needs padding or the rewrite fails.
     padded: OnceLock<Option<Module>>,
     pub(crate) storage: RwLock<UniformStorage>,
+    /// The names of the storage roots, in order.
+    pub(crate) roots: Box<[Arc<str>]>,
     pub(crate) total_bytes: u64,
     /// The sets made while the storage was busy. Its lock is taken last, for one call.
     pub(crate) pending: Mutex<SetQueue>,
@@ -298,7 +301,8 @@ impl ShaderObject {
             self.pending.lock().remove(key);
             storage.update(key, &value, Place::now(false))?;
         } else {
-            self.pending.lock().push(key, PendingUpdate::Value(value));
+            let update = PendingUpdate::Value(value);
+            self.pending.lock().push(key, update, false);
         }
         Ok(())
     }
@@ -327,6 +331,7 @@ impl ShaderObject {
             UniformInput::Texture(id) => Some(*id),
             _ => None,
         };
+        let bytes = matches!(input, UniformInput::Bytes(_));
         let writing = texture.map(|_| self.texture_writes.lock());
         if let Some(id) = texture {
             self.check_bind(key, id)?;
@@ -339,15 +344,17 @@ impl ShaderObject {
             let value = storage.shape_input(key, input)?;
             self.pending.lock().remove(key);
             // The storage is held here, so the places of one shader's sets rise in the order they land.
-            let place = Place::now(matches!(value, UniformData::Bytes(_)));
+            let place = Place::now(bytes && storage.can_grow(key));
             storage.update(key, &value, place)?;
         } else {
-            let update = match self.storage.try_read() {
+            let storage = self.storage.try_read();
+            let own = bytes && storage.as_ref().is_none_or(|storage| storage.can_grow(key));
+            let update = match storage {
                 Some(storage) if self.awaits_item(&storage, key) => PendingUpdate::Input(input),
                 Some(storage) => PendingUpdate::Value(storage.shape_input(key, input)?),
                 None => PendingUpdate::Input(input),
             };
-            self.pending.lock().push(key, update);
+            self.pending.lock().push(key, update, own);
         }
         let released = texture.map(|id| self.bind_texture(key, id));
         drop(writing);
@@ -530,7 +537,8 @@ impl ShaderObject {
             .map(LightRoots::handles)
             .unwrap_or_default();
         let uniforms = parse_uniforms(&module, &info, &filled, &wgsl)?;
-        let storage = RwLock::new(UniformStorage::new(&uniforms)?);
+        let storage = UniformStorage::new(&uniforms)?;
+        let roots = storage.list_roots();
         let hash = hash(&wgsl.text);
 
         let mut total_bytes = 0;
@@ -549,7 +557,8 @@ impl ShaderObject {
             module,
             source: wgsl.text,
             padded: OnceLock::new(),
-            storage,
+            storage: RwLock::new(storage),
+            roots,
             total_bytes,
             pending: Mutex::default(),
             meshes: RwLock::new(Vec::new()),
@@ -640,6 +649,15 @@ impl ShaderObject {
     /// A caller that needs every update applied calls it until `pending` is empty.
     pub(crate) fn flush_pending(&self) {
         self.apply_queue(|_| {});
+    }
+
+    /// Applies the queued updates before a render reads the shader, so a value whose `set`
+    /// returned before the render draws in it. It waits for the storage, which another
+    /// thread's `set` or another Renderer's upload holds only for its copy.
+    pub(crate) fn drain_pending(&self) {
+        if !self.pending.lock().is_empty() {
+            self.apply_updates(&mut self.storage.write(), |_| {});
+        }
     }
 
     /// The flush, calling `taken` with each key once its update has left the queue.

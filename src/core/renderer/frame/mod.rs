@@ -197,7 +197,7 @@ impl RenderContext {
                 false => self.plan_pass(pass),
             })
             .collect::<Result<Vec<_>, _>>()?;
-        self.fill_roots(&mut draws)?;
+        self.check_lengths(&draws)?;
 
         if draws_frame {
             *acquired = Some(self.acquire_frame(target)?);
@@ -214,6 +214,10 @@ impl RenderContext {
             self.texture_pool.write().start_render();
             self.start_lights();
         }
+
+        // Nothing refuses the render from here on but the GPU or a target that changed,
+        // so only a render that draws touches the storage roots.
+        self.settle_roots(&mut draws)?;
 
         // Metal can run work submitted later, a readback copy or a pass of the next render,
         // before a compute pass's texture atomics land, so it read zeros or a partial count.

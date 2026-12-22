@@ -466,6 +466,216 @@ struct Shared { step: u32, runs: u32, items: array<u32> }
 }
 "#;
 
+// Story: an app sets a field and renders, while another thread keeps giving the array new
+// bytes. The field reaches the very next frame, the first one included.
+#[test]
+fn a_field_reaches_the_next_frame_while_the_array_changes() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    const GAIN: &str = r#"
+struct Bag { gain: u32, items: array<u32> }
+@group(0) @binding(0) var<storage, read> bag: Bag;
+@group(0) @binding(1) var<storage, read_write> seen: array<u32, 2>;
+@compute @workgroup_size(1) fn cs_main() {
+    seen[0] = bag.gain;
+    seen[1] = arrayLength(&bag.items);
+}
+"#;
+    pollster::block_on(async move {
+        let (renderer, target) = open().await;
+        let shader = Shader::new(GAIN).expect("gain shader");
+        let pass = Pass::from_shader("gain", &shader);
+        let done = AtomicBool::new(false);
+        let mut late = Vec::new();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut length = 1;
+                while !done.load(Ordering::SeqCst) {
+                    length = length % 16 + 1;
+                    let items = vec![0u8; length * 4];
+                    shader.set("bag.items", items).expect("whole items");
+                }
+            });
+            for gain in 1..=100u32 {
+                shader.set("bag.gain", gain).expect("gain");
+                renderer.render(&pass, &target).expect("render");
+                let seen = renderer.read_storage(&shader, "seen[0]");
+                let seen = split_words(&pollster::block_on(seen).expect("read_storage"));
+                if seen != [gain] {
+                    late.push((gain, seen));
+                }
+            }
+            done.store(true, Ordering::SeqCst);
+        });
+        assert!(late.is_empty(), "frames that drew another gain: {late:?}");
+    });
+}
+
+/// Samples a texture the tests never set, so a pass that dispatches it is refused.
+const REFUSED: &str = r#"
+@group(0) @binding(0) var missing: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> unread: vec4<f32>;
+@compute @workgroup_size(1) fn cs_main() { unread = textureLoad(missing, vec2<u32>(0u), 0); }
+"#;
+
+// Story: a render that a later pass makes fail changes no storage root. A root the
+// refused render would have resized keeps what the passes before it wrote, and a
+// root it would have been the first to bind is still not there to read.
+#[test]
+fn a_refused_render_changes_no_root() {
+    const LONGER: &str = r#"
+@group(0) @binding(0) var<storage, read_write> values: array<u32, 8>;
+@compute @workgroup_size(1) fn cs_main() { values[7] += 1u; }
+"#;
+    pollster::block_on(async move {
+        let (renderer, target) = open().await;
+        let fixed = Shader::new(FIXED).expect("fixed shader");
+        let step = Shader::new(STEP).expect("step shader");
+        let longer = Shader::new(LONGER).expect("longer shader");
+        let refused = Shader::new(REFUSED).expect("refused shader");
+        let refuse = |shader: &Shader| {
+            let passes = vec![
+                Pass::from_shader("bound", shader),
+                Pass::from_shader("refused", &refused),
+            ];
+            let result = renderer.render(&passes, &target);
+            assert!(
+                matches!(result, Err(RendererError::BindingError { .. })),
+                "{result:?}"
+            );
+        };
+        fixed.set("values", pack_words(&[1, 2, 3, 4])).expect("set");
+        refuse(&fixed);
+        let unbound = renderer.read_storage(&fixed, "values").await;
+        assert!(
+            matches!(unbound, Err(RendererError::StorageBindingNotFound(_))),
+            "{unbound:?}"
+        );
+
+        let fixes = Pass::from_shader("fixed", &fixed);
+        renderer.render(&fixes, &target).expect("render");
+        refuse(&longer);
+        step.set("values", pack_words(&[9; 6])).expect("six items");
+        refuse(&step);
+        assert_eq!(read(&renderer, &fixed, "values").await, [11, 2, 3, 4]);
+        renderer.render(&fixes, &target).expect("render again");
+        assert_eq!(read(&renderer, &fixed, "values").await, [21, 2, 3, 4]);
+    });
+}
+
+// Story: one shader sets the whole root, then another sets one field or one item of it.
+// The single change came last, so it stays, whichever pass comes first.
+#[test]
+fn a_change_after_the_whole_root_stays() {
+    pollster::block_on(async move {
+        for newer_first in [false, true] {
+            let (renderer, target) = open().await;
+            let older = Shader::new(COUNT).expect("older shader");
+            let newer = Shader::new(COUNT).expect("newer shader");
+            older
+                .set("tally", pack_words(&[0, 1, 1, 1]))
+                .expect("whole root");
+            newer.set("tally.runs", 30).expect("a field");
+            newer.set("tally.items[0]", 40).expect("an item");
+            let [first, last] = match newer_first {
+                true => [&newer, &older],
+                false => [&older, &newer],
+            };
+            let passes = vec![
+                Pass::from_shader("first", first),
+                Pass::from_shader("last", last),
+            ];
+            renderer.render(&passes, &target).expect("render");
+            let tally = read(&renderer, &older, "tally").await;
+            assert_eq!(tally, [2, 32, 42, 3], "newer first: {newer_first}");
+        }
+    });
+}
+
+// Story: a shader that fixes the length and one that leaves it open share a root of one size.
+// The latest bytes win between them too, a single item set after them included.
+#[test]
+fn the_latest_bytes_win_over_a_fixed_length() {
+    const LOOK: &str = r#"
+@group(0) @binding(0) var<storage, read> values: array<u32, 4>;
+@group(0) @binding(1) var<storage, read_write> look: u32;
+@compute @workgroup_size(1) fn cs_main() { look = values[0]; }
+"#;
+    pollster::block_on(async move {
+        for fixed_first in [false, true] {
+            let (renderer, target) = open().await;
+            let fixed = Shader::new(LOOK).expect("fixed shader");
+            let open = Shader::new(SUM).expect("open shader");
+            let [first, last] = match fixed_first {
+                true => [&fixed, &open],
+                false => [&open, &fixed],
+            };
+            let passes = vec![
+                Pass::from_shader("first", first),
+                Pass::from_shader("last", last),
+            ];
+            let check = |expected: [u32; 4]| {
+                renderer.render(&passes, &target).expect("render");
+                let values = pollster::block_on(read(&renderer, &open, "values"));
+                assert_eq!(values, expected, "fixed first: {fixed_first}");
+            };
+            fixed.set("values", pack_words(&[1; 4])).expect("fixed");
+            open.set("values", pack_words(&[2; 4])).expect("open");
+            check([2; 4]);
+            fixed.set("values[0]", 7).expect("an item");
+            open.set("values", pack_words(&[3; 4])).expect("open");
+            check([3; 4]);
+            fixed.set("values[1]", 8).expect("a later item");
+            check([3, 8, 3, 3]);
+            fixed.set("values", pack_words(&[4; 4])).expect("fixed");
+            check([4; 4]);
+        }
+    });
+}
+
+// Story: the items start in the middle of a 4-byte word, after a 2-byte field. An older item
+// in that word stays out as any other does. Runs where the device has SHADER_F16.
+#[test]
+fn an_older_half_stays_out_of_a_shared_word() {
+    const HALVES: &str = r#"
+enable f16;
+struct Halves { head: f16, items: array<f16> }
+@group(0) @binding(0) var<storage, read> halves: Halves;
+@group(0) @binding(1) var<storage, read_write> look: f32;
+@compute @workgroup_size(1) fn cs_main() { look = f32(halves.items[0]); }
+"#;
+    pollster::block_on(async move {
+        for newer_first in [false, true] {
+            let (renderer, target) = open().await;
+            let older = Shader::new(HALVES).expect("older shader");
+            let newer = Shader::new(HALVES).expect("newer shader");
+            let [first, last] = match newer_first {
+                true => [&newer, &older],
+                false => [&older, &newer],
+            };
+            let passes = vec![
+                Pass::from_shader("first", first),
+                Pass::from_shader("last", last),
+            ];
+            older.set("halves.items[0]", 5.0).expect("an item");
+            let two = 0x4000u16.to_le_bytes().repeat(3);
+            newer.set("halves.items", two.as_slice()).expect("three");
+            match renderer.render(&passes, &target) {
+                Err(RendererError::FeatureError { .. }) => {
+                    eprintln!("the device lacks SHADER_F16, so the test has nothing to check");
+                    return;
+                }
+                result => result.expect("render"),
+            }
+            let bytes = renderer
+                .read_storage(&newer, "halves.items")
+                .await
+                .expect("read_storage");
+            assert_eq!(bytes, two, "newer first: {newer_first}");
+        }
+    });
+}
+
 // Story: three shaders share a root. They set the whole of it, its items, one field or one item
 // in any order, and render in any order. The buffer always holds what a plain model of
 // the rules holds: the latest bytes, the fields and items set after them, and what the passes added.
@@ -504,7 +714,7 @@ fn shared_sets_follow_a_plain_model() {
                     0 => {
                         let length = 3 + dice.roll(6) as usize;
                         writer.words = (0..length).map(|_| dice.roll(100)).collect();
-                        writer.changes = vec![(0, clock), (1, clock)];
+                        writer.changes.clear();
                         writer.fields = clock;
                         writer.items = clock;
                         shader
@@ -550,7 +760,10 @@ fn shared_sets_follow_a_plain_model() {
                                 words.truncate(2);
                                 words.extend(&writers[index].words[2..]);
                             }
-                            fields = fields.max(writers[index].fields);
+                            if writers[index].fields > fields {
+                                fields = writers[index].fields;
+                                words[..2].copy_from_slice(&writers[index].words[..2]);
+                            }
                         }
                         for &index in &order {
                             let writer = &mut writers[index];

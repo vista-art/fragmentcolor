@@ -14,15 +14,6 @@ pub(crate) enum PendingUpdate {
     Input(UniformInput),
 }
 
-impl PendingUpdate {
-    fn holds_bytes(&self) -> bool {
-        matches!(
-            self,
-            Self::Value(UniformData::Bytes(_)) | Self::Input(UniformInput::Bytes(_))
-        )
-    }
-}
-
 /// An update in the queue, with its turn there and its place among the sets of every shader.
 #[derive(Debug)]
 struct QueuedSet {
@@ -41,10 +32,11 @@ pub(crate) struct SetQueue {
 
 impl SetQueue {
     /// Queues `update` last, in place of an older one for `key`.
-    pub(super) fn push(&mut self, key: &str, update: PendingUpdate) {
+    /// `own` says whether it takes a place for itself (`Place::now`).
+    pub(super) fn push(&mut self, key: &str, update: PendingUpdate, own: bool) {
         let queued = QueuedSet {
             turn: self.next,
-            place: Place::now(update.holds_bytes()),
+            place: Place::now(own),
             update,
         };
         self.updates.insert(key.to_string(), queued);

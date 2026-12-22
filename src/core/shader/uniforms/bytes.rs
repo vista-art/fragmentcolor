@@ -36,21 +36,26 @@ pub(crate) struct StorageSlice {
 
 /// The place of a `set` in time, which orders the sets of every shader that shares a root.
 ///
-/// A set of raw bytes, the only kind that gives an array its length, takes a place of its own.
+/// A set that can give a runtime-sized array its length takes a place of its own.
 /// Any other set shares the latest one taken, so it comes after those bytes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Place(u64);
 
-/// The latest place a set of raw bytes took.
+/// The latest place a set took for itself.
 static LATEST_PLACE: AtomicU64 = AtomicU64::new(0);
 
 impl Place {
-    /// The place of a set made now. `bytes` says whether it holds raw bytes.
-    pub(crate) fn now(bytes: bool) -> Self {
-        Self(match bytes {
+    /// The place of a set made now. `own` says whether it takes one for itself.
+    pub(crate) fn now(own: bool) -> Self {
+        Self(match own {
             true => LATEST_PLACE.fetch_add(1, Ordering::Relaxed) + 1,
             false => LATEST_PLACE.load(Ordering::Relaxed),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn at(place: u64) -> Self {
+        Self(place)
     }
 }
 
@@ -59,9 +64,10 @@ impl Place {
 /// Shaders that declare one root share its buffer, so their claims decide what it holds.
 /// The latest set gives a runtime-sized array its length and its items,
 /// and a shader with a weaker claim takes the length the buffer has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Sizing {
     /// A runtime-sized array no `set` gave a length.
+    #[default]
     Unset,
     /// The types the shader declares.
     Declared,
@@ -69,32 +75,45 @@ pub(crate) enum Sizing {
     Set(Place),
 }
 
-/// The newest bytes a storage root holds, in a shader's copy or in a buffer.
-/// An older set never replaces them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The newest bytes that replaced the items, or the fields before them, all at once,
+/// in a shader's copy of a storage root or in its buffer. An older set never lands over them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Claims {
     /// What gave the root its size, and a runtime-sized array its items.
     pub sizing: Sizing,
-    /// The last set that replaced the fields before a runtime-sized array all at once.
+    /// The byte those items start at.
+    pub start: usize,
+    /// The last set that replaced every field before the items.
     pub fields: Place,
 }
 
 impl Claims {
     /// The newer of each claim.
     pub(crate) fn merge(self, other: Self) -> Self {
+        let (sizing, start) = match other.sizing > self.sizing {
+            true => (other.sizing, other.start),
+            false => (self.sizing, self.start),
+        };
         Self {
-            sizing: self.sizing.max(other.sizing),
+            sizing,
+            start,
             fields: self.fields.max(other.fields),
         }
     }
 
-    /// Whether a set at `place` is older than what these claims hold from `start` on,
-    /// in a root whose runtime-sized array starts at `offset`.
-    fn outdate(&self, place: Place, start: usize, offset: usize) -> bool {
-        match start < offset {
-            true => self.fields > place,
-            false => self.sizing > Sizing::Set(place),
-        }
+    /// The parts of `range` that a set made at `place` still holds: its fields and its items,
+    /// each empty when something newer replaced it.
+    fn trim(&self, range: Range<usize>, place: Place) -> [Range<usize>; 2] {
+        let split = self.start.clamp(range.start, range.end);
+        let fields = match self.fields > place {
+            true => split..split,
+            false => range.start..split,
+        };
+        let items = match self.sizing > Sizing::Set(place) {
+            true => split..split,
+            false => split..range.end,
+        };
+        [fields, items]
     }
 }
 
@@ -105,8 +124,6 @@ pub(crate) struct RootSize {
     pub size: u64,
     /// The least bytes the root binds at.
     pub least: u64,
-    /// The whole words before a runtime-sized array, or all of them for declared types.
-    pub head: u64,
     pub claims: Claims,
 }
 
@@ -132,6 +149,7 @@ impl StorageBlob {
             array,
             claims: Claims {
                 sizing,
+                start: array.map_or(0, |array| array.offset),
                 fields: Place::default(),
             },
         })
@@ -166,14 +184,13 @@ impl StorageBlob {
 
     fn measure(&self) -> RootSize {
         let bytes = self.bytes.len();
-        let (size, least, head) = match &self.array {
-            Some(array) => (array.bind(bytes), array.bind(0), array.offset),
-            None => (bytes, bytes, bytes.next_multiple_of(WORD)),
+        let (size, least) = match &self.array {
+            Some(array) => (array.bind(bytes), array.bind(0)),
+            None => (bytes, bytes),
         };
         RootSize {
             size: size.next_multiple_of(WORD) as u64,
             least: least.next_multiple_of(WORD) as u64,
-            head: (head - head % WORD) as u64,
             claims: self.claims,
         }
     }
@@ -454,12 +471,14 @@ impl UniformStorage {
                 .get_mut(root)
                 .ok_or_else(|| ShaderError::UniformNotFound(root.into()))?;
             let (fields, items) = blob.resize(array, key, lead, bytes, place)?;
-            // The claim carries every item to each buffer, so the log keeps the fields alone.
-            if items && let Some(changes) = self.storage_changes.get_mut(root) {
-                changes.forget(array.offset.next_multiple_of(WORD));
-            }
-            if fields {
-                mark_storage(&mut self.storage_changes, root, 0..array.offset, place);
+            // Claims carry all of these bytes to each buffer, so the log keeps none of them.
+            if let Some(changes) = self.storage_changes.get_mut(root) {
+                if fields {
+                    changes.forget(0..array.offset);
+                }
+                if items {
+                    changes.forget(array.offset..usize::MAX);
+                }
             }
             return Ok(());
         }
@@ -481,14 +500,14 @@ impl UniformStorage {
         bytes: &[u8],
         place: Place,
     ) -> Result<(), ShaderError> {
-        let array = match blob {
-            Blob::Storage => self.storage_blobs.get(root).and_then(|blob| {
-                let array = blob.array?;
-                Some((array.offset, blob.claims))
-            }),
-            _ => None,
-        };
-        if array.is_some_and(|(offset, claims)| claims.outdate(place, range.start, offset)) {
+        if blob == Blob::Storage
+            && let Some(blob) = self.storage_blobs.get(root)
+            && blob
+                .claims
+                .trim(range.clone(), place)
+                .iter()
+                .all(Range::is_empty)
+        {
             return Ok(());
         }
         let target = match blob {
@@ -501,9 +520,8 @@ impl UniformStorage {
             .ok_or_else(|| ShaderError::InvalidKey(key.into()))?
             .copy_from_slice(bytes);
         if blob == Blob::Storage {
-            // Declared types share no items by claim, so their changes need no place.
-            let place = array.map_or(Place::default(), |_| place);
-            mark_storage(&mut self.storage_changes, root, range, place);
+            let changes = self.storage_changes.entry(root.to_string());
+            changes.or_default().mark(range, place);
         }
         Ok(())
     }
@@ -544,9 +562,15 @@ impl UniformStorage {
         self.storage_blobs.get(root).map(StorageBlob::measure)
     }
 
-    /// The names of the storage roots.
-    pub(crate) fn list_roots(&self) -> Vec<String> {
-        self.storage_blobs.keys().cloned().collect()
+    /// The names of the storage roots, in order.
+    pub(crate) fn list_roots(&self) -> Box<[Arc<str>]> {
+        let mut roots: Vec<Arc<str>> = self
+            .storage_blobs
+            .keys()
+            .map(|name| name.as_str().into())
+            .collect();
+        roots.sort();
+        roots.into()
     }
 
     /// The bytes `key` covers in the buffer behind its storage root, or `None` when the
@@ -645,45 +669,29 @@ impl UniformStorage {
         source.get(range)
     }
 
-    /// The word ranges of the storage root `root` that the buffer with the id `buffer` lacks.
-    ///
-    /// A buffer this shader uploaded to lacks the bytes set since that upload.
-    /// One it never uploaded to, which another shader created, lacks each
-    /// byte this shader ever set, and only those, so what the other shader keeps
-    /// there stays. Ranges come sorted and apart, each starting and ending on a word,
-    /// so the last one can reach past a root whose size isn't a multiple of 4, into its padding.
-    pub(crate) fn list_changes(&self, root: &str, buffer: u64) -> Vec<Range<usize>> {
-        self.storage_changes
-            .get(root)
-            .map_or_else(Vec::new, |changes| changes.list(buffer))
-    }
-
-    /// The changes to the storage root `root` that the buffer with the id `buffer` lacks, within
-    /// its `size` bytes. It holds what `held` claims, so changes older than that stay out.
-    /// A set made while a runtime-sized array was longer can reach past the buffer's end.
+    /// The bytes of the storage root `root` set one key at a time that the buffer with the id
+    /// `buffer` lacks, or `None` when it took every such set. A buffer this shader uploaded to
+    /// lacks the ones made since. One it never uploaded to, which another shader created,
+    /// lacks each one ever made, and only those, so what the other shader keeps there stays.
+    /// Sets older than the bytes in `held` stay out.
     pub(crate) fn list_missing(
         &self,
         root: &str,
         buffer: u64,
         held: Claims,
-        size: u64,
-    ) -> Vec<Range<usize>> {
-        let array = self.storage_blobs.get(root).and_then(|blob| blob.array);
-        let Some(RuntimeArray { offset, .. }) = array else {
-            return self.list_changes(root, buffer);
-        };
-        let Some(changes) = self.storage_changes.get(root) else {
-            return Vec::new();
-        };
-        let missing = changes.list_since(buffer).iter();
-        let newer = missing
-            .filter(|change| !held.outdate(change.place, change.range.start, offset))
-            .map(|change| change.range.start..change.range.end.min(size as usize));
-        merge_ranges(newer.filter(|range| !range.is_empty()).collect())
+    ) -> Option<Vec<Range<usize>>> {
+        let changes = self.storage_changes.get(root)?.list(buffer);
+        if changes.is_empty() {
+            return None;
+        }
+        let kept = changes
+            .iter()
+            .flat_map(|change| held.trim(change.range.clone(), change.place));
+        Some(kept.filter(|range| !range.is_empty()).collect())
     }
 
-    /// Records that `buffer` holds every change to the storage root `root`
-    /// after an upload or its creation. `token` lives as long as the buffer,
+    /// Records that `buffer` took every change to the storage root `root`
+    /// after an upload. `token` lives as long as the buffer,
     /// so the next upload forgets a buffer that a Renderer replaced or dropped.
     pub(crate) fn record_upload(&mut self, root: &str, buffer: u64, token: &Arc<()>) {
         self.storage_changes
@@ -712,11 +720,11 @@ fn allocate_zeros(name: &str, span: usize) -> Result<Vec<u8>, ShaderError> {
 /// The changes to one storage root, and how far each buffer behind it has caught up.
 ///
 /// Each set takes the current epoch, and each upload ends one. A buffer holds
-/// every change up to the epoch of its last upload, so it takes only the words
+/// every change up to the epoch of its last upload, so it takes only the bytes
 /// set after that, and never takes the CPU copy over what a compute pass wrote.
 #[derive(Debug, Clone, Default)]
 struct StorageChanges {
-    /// Each set, as whole 4-byte words and the epoch it came in, in epoch order.
+    /// Each set, with the epoch it came in, in epoch order.
     log: Vec<Change>,
     /// How many entries the last compaction left, so the log compacts again once it doubles.
     compacted: usize,
@@ -728,8 +736,8 @@ struct StorageChanges {
     buffers: HashMap<u64, Seen>,
 }
 
-/// One set of a storage root: the words it changed, the epoch it came in, and its place
-/// among the sets of every shader, which only a root with a runtime-sized array needs.
+/// One set of a storage root: the bytes it changed, the epoch it came in,
+/// and its place among the sets of every shader.
 #[derive(Debug, Clone)]
 struct Change {
     range: Range<usize>,
@@ -747,7 +755,7 @@ struct Seen {
 }
 
 impl StorageChanges {
-    /// Records that a set made at `place` changed the words in `range`.
+    /// Records that a set made at `place` changed the bytes in `range`.
     /// The log compacts once it doubles, so sets with no upload between them keep it short.
     fn mark(&mut self, range: Range<usize>, place: Place) {
         let epoch = self.epoch;
@@ -762,23 +770,24 @@ impl StorageChanges {
         }
     }
 
-    /// Forgets the changes from the word at `start` on, which something newer replaces.
-    fn forget(&mut self, start: usize) {
-        self.log.retain_mut(|change| {
-            change.range.end = change.range.end.min(start);
-            !change.range.is_empty()
+    /// Forgets the changes to the bytes in `range`, which something newer replaced.
+    fn forget(&mut self, range: Range<usize>) {
+        let kept = mem::take(&mut self.log).into_iter().flat_map(|change| {
+            let Change { epoch, place, .. } = change;
+            let before = change.range.start..change.range.end.min(range.start);
+            let after = change.range.start.max(range.end)..change.range.end;
+            [before, after].map(|range| Change {
+                range,
+                epoch,
+                place,
+            })
         });
+        self.log = kept.filter(|change| !change.range.is_empty()).collect();
     }
 
-    /// The ranges `buffer` lacks, sorted and apart:
-    /// the ones set after its last upload, or every one ever set for a buffer that never took one.
-    fn list(&self, buffer: u64) -> Vec<Range<usize>> {
-        let changes = self.list_since(buffer).iter();
-        merge_ranges(changes.map(|change| change.range.clone()).collect())
-    }
-
-    /// The log from the first change `buffer` lacks.
-    fn list_since(&self, buffer: u64) -> &[Change] {
+    /// The changes `buffer` lacks, in epoch order: the ones made after its last upload,
+    /// or every one ever made for a buffer that never took one.
+    fn list(&self, buffer: u64) -> &[Change] {
         let first = self.buffers.get(&buffer).map_or(0, |seen| {
             self.log
                 .partition_point(|change| change.epoch <= seen.epoch)
@@ -799,29 +808,10 @@ impl StorageChanges {
     }
 }
 
-/// Records in `changes` that a set made at `place` changed the bytes in `range` of the storage
-/// root `root`. The range widens to whole 4-byte words, which is what a buffer copy takes.
-fn mark_storage(
-    changes: &mut HashMap<String, StorageChanges>,
-    root: &str,
-    range: Range<usize>,
-    place: Place,
-) {
-    let start = range.start & !3;
-    let end = range.end.saturating_add(3) & !3;
-    if start >= end {
-        return;
-    }
-    changes
-        .entry(root.to_string())
-        .or_default()
-        .mark(start..end, place);
-}
-
-/// Rewrites `log` as one entry per run of words that share the epoch and the place of their last set.
+/// Rewrites `log` as one entry per run of bytes that share the epoch and the place of their last set.
 ///
-/// Each word keeps the newest epoch that set it, so every buffer lacks the same
-/// words in the result as in `log`. An epoch below `floor` rises to it, since every
+/// Each byte keeps the newest epoch that set it, so every buffer lacks the same
+/// bytes in the result as in `log`. An epoch below `floor` rises to it, since every
 /// live buffer holds it, so the runs they all hold join. The result is in epoch order.
 fn compact(mut log: Vec<Change>, floor: u64) -> Vec<Change> {
     let mut points: Vec<usize> = log
@@ -862,11 +852,21 @@ fn compact(mut log: Vec<Change>, floor: u64) -> Vec<Change> {
     runs
 }
 
-/// Sorts `ranges` and joins the ones that overlap or touch, so they come sorted and apart.
-fn merge_ranges(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
-    ranges.sort_unstable_by_key(|range| range.start);
-    let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
-    for range in ranges {
+/// Widens each of `ranges` to whole 4-byte words, which is what a buffer copy takes, stops it at
+/// `size`, and joins the ones that overlap or touch, so they come sorted and apart.
+/// A buffer holds whole words, so the last one can reach past a root into its padding.
+pub(crate) fn align_ranges(ranges: Vec<Range<usize>>, size: usize) -> Vec<Range<usize>> {
+    let mut words: Vec<Range<usize>> = ranges
+        .into_iter()
+        .map(|range| {
+            let start = range.start - range.start % WORD;
+            start..range.end.min(size).next_multiple_of(WORD)
+        })
+        .filter(|range| !range.is_empty())
+        .collect();
+    words.sort_unstable_by_key(|range| range.start);
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(words.len());
+    for range in words {
         match merged.last_mut() {
             Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
             _ => merged.push(range),
@@ -1056,21 +1056,22 @@ mod tests {
         for &(start, end) in ranges {
             mark(&mut storage, start..end);
         }
-        storage
-            .list_changes("root", 1)
+        missing(&storage, 1)
             .into_iter()
             .map(|range| (range.start, range.end))
             .collect()
     }
 
-    /// Marks the words in `range` of the storage root `root` as changed.
+    /// Marks the bytes in `range` of the storage root `root` as changed.
     fn mark(storage: &mut UniformStorage, range: Range<usize>) {
-        mark_storage(
-            &mut storage.storage_changes,
-            "root",
-            range,
-            Place::default(),
-        );
+        let changes = storage.storage_changes.entry("root".into());
+        changes.or_default().mark(range, Place::default());
+    }
+
+    /// The word ranges of the storage root `root` that `buffer` lacks.
+    fn missing(storage: &UniformStorage, buffer: u64) -> Vec<Range<usize>> {
+        let ranges = storage.list_missing("root", buffer, Claims::default());
+        align_ranges(ranges.unwrap_or_default(), usize::MAX - WORD)
     }
 
     // Story: Each change widens to whole 4-byte words, as write_buffer takes them.
@@ -1114,7 +1115,7 @@ mod tests {
         let kept = storage.storage_changes["root"].log.len();
         assert!(kept <= 128, "{kept} entries kept");
         assert_eq!(
-            storage.list_changes("root", 1),
+            missing(&storage, 1),
             [0..4000],
             "one range covers every word"
         );
@@ -1133,14 +1134,14 @@ mod tests {
 
         // Act
         mark(&mut storage, 0..4);
-        let first_takes = storage.list_changes("root", first);
+        let first_takes = missing(&storage, first);
         storage.record_upload("root", first, &first_token);
         mark(&mut storage, 8..12);
-        let second_takes = storage.list_changes("root", second);
+        let second_takes = missing(&storage, second);
         storage.record_upload("root", second, &second_token);
-        let first_then = storage.list_changes("root", first);
+        let first_then = missing(&storage, first);
         storage.record_upload("root", first, &first_token);
-        let first_again = storage.list_changes("root", first);
+        let first_again = missing(&storage, first);
 
         // Assert
         assert_eq!(first_takes, [0..4], "first takes its range");
@@ -1172,8 +1173,8 @@ mod tests {
         mark(&mut storage, 16..20);
 
         // Act
-        let first_lacks = storage.list_changes("root", first);
-        let third_lacks = storage.list_changes("root", third);
+        let first_lacks = missing(&storage, first);
+        let third_lacks = missing(&storage, third);
 
         // Assert
         assert_eq!(first_lacks, [16..20], "first took the others");
@@ -1203,16 +1204,8 @@ mod tests {
         let places = (0..10).map(|place| place * 8..place * 8 + 4);
         let missed: Vec<Range<usize>> = places.chain([200..204]).collect();
         let kept = storage.storage_changes["root"].log.len();
-        assert_eq!(
-            storage.list_changes("root", first),
-            [200..204],
-            "first took the rest"
-        );
-        assert_eq!(
-            storage.list_changes("root", second),
-            missed,
-            "second took none"
-        );
+        assert_eq!(missing(&storage, first), [200..204], "first took the rest");
+        assert_eq!(missing(&storage, second), missed, "second took none");
         assert!(kept <= 128, "{kept} entries kept");
     }
 
@@ -1238,12 +1231,9 @@ mod tests {
             "{} entries kept",
             changes.log.len()
         );
-        assert!(
-            storage.list_changes("root", first).is_empty(),
-            "first holds them all"
-        );
+        assert!(missing(&storage, first).is_empty(), "first holds them all");
         assert_eq!(
-            storage.list_changes("root", 2),
+            missing(&storage, 2),
             [0..4000],
             "a new buffer takes every word"
         );

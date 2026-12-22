@@ -9,7 +9,7 @@ use crate::core::renderer::pipelines::layout::plan_layout;
 use crate::core::renderer::pipelines::vertex_layouts::VertexLayouts;
 use crate::core::renderer::pipelines::{ComputePipelineKey, PushMode, RenderPipelineKey};
 use crate::core::renderer::pipelines::{create_compute_pipeline, create_render_pipeline};
-use crate::core::renderer::storage_roots::PlannedRoot;
+use crate::core::renderer::storage_roots::BoundRoot;
 use crate::core::renderer::{Lease, RenderContext, RendererError, TextureKey, pools};
 use crate::{PassObject, ScreenRegion, ShaderError, TargetFrame, UniformData};
 use std::collections::{HashMap, HashSet};
@@ -300,7 +300,7 @@ impl RenderContext {
                             .add_sampler(uniform.binding, info.comparison);
                     }
                     UniformData::Storage(_) => {
-                        let buffer = PlannedRoot::find(&pass_draws.roots, shader, name)?;
+                        let buffer = BoundRoot::find(&pass_draws.roots, shader, name)?;
                         groups
                             .entry(uniform.group)
                             .or_default()
@@ -572,7 +572,7 @@ impl RenderContext {
                         }
                     }
                     UniformData::Storage(_) => {
-                        let buffer = PlannedRoot::find(&pass_draws.roots, shader, name)?;
+                        let buffer = BoundRoot::find(&pass_draws.roots, shader, name)?;
                         groups
                             .entry(uniform.group)
                             .or_default()
