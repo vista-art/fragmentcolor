@@ -22,6 +22,9 @@ A patch release that lets one shader read a storage array of any length. Every p
 - Between shaders that share the root, the latest bytes give the array its length and its items, whichever pass comes first. A shader that never sets the root takes the length its buffer has, in the first frame too. Every pass of a render sees one length, and a set that another thread makes meanwhile waits for the next render.
 - `read_storage` returns a runtime-sized array at the length its buffer has, through any shader that declares the root.
 - `render` refuses an array longer than the device binds with `LimitError` before it takes a frame.
+- A value set right before `render` always draws in that frame. It could draw one frame late when another thread held the shader at that moment.
+- `list_keys` waits for a `set` on another thread, where it returned an empty list.
+- When the shaders of one render declare a storage root at two sizes, the passes of each size share one buffer, where every change of size started a new one.
 
 ### Docs
 

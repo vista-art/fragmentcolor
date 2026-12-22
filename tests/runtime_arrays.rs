@@ -633,6 +633,31 @@ fn the_latest_bytes_win_over_a_fixed_length() {
     });
 }
 
+// Story: a shader that fixes another length runs in the same render. The shaders that leave
+// the length open still bind the latest bytes, whichever place the fixed one takes.
+#[test]
+fn a_fixed_length_never_redirects_an_open_array() {
+    pollster::block_on(async move {
+        for place in 0..3 {
+            let (renderer, target) = open().await;
+            let step = Shader::new(STEP).expect("step shader");
+            let sum = Shader::new(SUM).expect("sum shader");
+            let fixed = Shader::new(FIXED).expect("fixed shader");
+            step.set("values", pack_words(&[10; 6])).expect("six items");
+            let mut passes = vec![
+                Pass::from_shader("step", &step),
+                Pass::from_shader("sum", &sum),
+            ];
+            passes.insert(place, Pass::from_shader("fixed", &fixed));
+            for run in 1..=3 {
+                renderer.render(&passes, &target).expect("render");
+                let report = read(&renderer, &sum, "report").await;
+                assert_eq!(report, [6, 6 * (10 + run)], "fixed at {place}, run {run}");
+            }
+        }
+    });
+}
+
 // Story: the items start in the middle of a 4-byte word, after a 2-byte field. An older item
 // in that word stays out as any other does. Runs where the device has SHADER_F16.
 #[test]

@@ -73,8 +73,8 @@ struct Settled<'frame> {
     uses: &'frame [Use<'frame>],
     needs: Vec<RootSize>,
     plan: drafts::Plan,
-    /// One buffer for each draft a shader binds.
-    buffers: Vec<Option<RootBuffer>>,
+    /// One buffer for each draft.
+    buffers: Vec<RootBuffer>,
     held: Option<RootBuffer>,
 }
 
@@ -228,7 +228,7 @@ impl RenderContext {
         for root in &roots {
             self.fill_root(root, &storages, &mut took);
             for (used, index) in root.uses.iter().zip(&root.plan.bound) {
-                if let Some(Some(root)) = root.buffers.get(*index)
+                if let Some(root) = root.buffers.get(*index)
                     && let Some(pass) = passes.get_mut(used.pass)
                 {
                     pass.roots.push(BoundRoot {
@@ -277,13 +277,7 @@ impl RenderContext {
         let buffers = plan
             .drafts
             .iter()
-            .enumerate()
-            .map(|(index, draft)| match plan.bound.contains(&index) {
-                true => self
-                    .create_root(name, storage, draft, held.as_ref())
-                    .map(Some),
-                false => Ok(None),
-            })
+            .map(|draft| self.create_root(name, storage, draft, held.as_ref()))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Settled {
             uses,
@@ -335,7 +329,7 @@ impl RenderContext {
         })
     }
 
-    /// Fills the buffers of a settled root, registers the last one, and adds to `took` each
+    /// Fills the buffers of a settled root, registers the one its plan keeps, and adds to `took` each
     /// shader, by its index, whose changes a buffer now holds.
     fn fill_root<'frame>(
         &self,
@@ -350,10 +344,7 @@ impl RenderContext {
             buffers,
             held,
         } = settled;
-        for (index, (draft, buffer)) in plan.drafts.iter().zip(buffers).enumerate() {
-            let Some(root) = buffer else {
-                continue;
-            };
+        for (index, (draft, root)) in plan.drafts.iter().zip(buffers).enumerate() {
             let binding = uses.iter().zip(needs).zip(&plan.bound);
             let users: Vec<(&Use, &RootSize)> = binding
                 .filter(|(_, bound)| **bound == index)
@@ -387,8 +378,8 @@ impl RenderContext {
                 }
                 took.push((shader, &**name, root.clone()));
             }
-            let last = index + 1 == plan.drafts.len();
-            if last && (draft.origin != Origin::Held || draft.claims != root.claims) {
+            let kept = index == plan.kept;
+            if kept && (draft.origin != Origin::Held || draft.claims != root.claims) {
                 let filled = RootBuffer {
                     claims: draft.claims,
                     ..root.clone()
