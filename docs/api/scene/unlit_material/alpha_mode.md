@@ -13,7 +13,7 @@ does:
   behind it. The renderer sorts blended Models back to front by the pass's
   Camera.
 
-It is pipeline state, so each mode builds its own pipeline once and reuses it.
+It is pipeline state: each mode builds its own pipeline once and reuses it.
 
 ## Example
 

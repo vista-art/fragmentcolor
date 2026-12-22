@@ -2632,7 +2632,7 @@ export default {
   id: "mandelbrot",
   title: "Mandelbrot",
   summary:
-    "A dive into a spiral of the Mandelbrot set, down to 1e-1000 and back. Scroll or pinch to zoom and drag to look around: a BigInt reference orbit follows the view, and a compute pass iterates every pixel in f32.",
+    "A dive into a spiral of the Mandelbrot set, down to 1e-1000 and back. Scroll or pinch to zoom, and drag to look around. The page computes one reference orbit in BigInt, and a compute pass iterates every pixel in f32 as a small offset from it.",
   category: "Compute",
   thumbnail: "/playground/thumbs/mandelbrot.webp",
   kind: "compute",

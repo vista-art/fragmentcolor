@@ -1,6 +1,6 @@
 # Renderer::unregister_texture(id)
 
-Remove a texture from the renderer’s registry now.
+Remove a texture from the renderer's registry now.
 
 The renderer releases a texture on its own when the last thing holding it
 drops: every `Texture` handle, the `TextureTarget` that owns it, and each

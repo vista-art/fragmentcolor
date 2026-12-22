@@ -1,8 +1,7 @@
 # Model::mesh
 
-Borrow the Mesh the Model owns. Useful for adding more vertices or instances
-to the geometry after construction without losing access through the Model
-handle.
+Borrow the Mesh the Model owns. Use it to add vertices or instances after you
+build the Model.
 
 ## Example
 

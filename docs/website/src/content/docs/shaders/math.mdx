@@ -20,7 +20,7 @@ let shader = Shader::new(&["math/smootherstep", main])?;
 ```
 
 Scalar 1D helpers are previewed below as a `y = fn(uv.x)` plot on a dark
-grid — read the curve from left to right, with `uv.x` along the bottom.
+grid. Read the curve from left to right, with `uv.x` along the bottom.
 2D helpers (checker, grid, NDC remap) are rendered as a field across UV
 space.
 
@@ -80,7 +80,7 @@ fn pulse(a: f32, b: f32, x: f32) -> f32
 ## remap
 
 Linear remap from `[in_min, in_max]` to `[out_min, out_max]`. The
-function does not clamp — values outside the input range extrapolate
+function does not clamp: values outside the input range extrapolate
 linearly past the output range.
 
 ```wgsl
@@ -91,7 +91,7 @@ fn remap(x: f32, in_min: f32, in_max: f32, out_min: f32, out_max: f32) -> f32
 
 ## remap_clamped
 
-Same as `remap`, but the output is clamped to `[out_min, out_max]` —
+Same as `remap`, but the output is clamped to `[out_min, out_max]`, and
 the curve is flat outside the input window.
 
 ```wgsl
@@ -136,7 +136,7 @@ fn smooth_pulse(a: f32, b: f32, w: f32, x: f32) -> f32
 
 Ken Perlin's second-order smoothstep: `6t^5 - 15t^4 + 10t^3`. Same
 endpoints and `[0, 1]` range as `smoothstep`, but with zero first and
-second derivatives at both ends — useful when you want C2 continuity
+second derivatives at both ends. Useful when you want C2 continuity
 along an animation curve.
 
 ```wgsl

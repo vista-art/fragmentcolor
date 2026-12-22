@@ -1,11 +1,10 @@
 # Light::set_position
 
 Update the world-space position. Defined for point and spot lights only;
-returns `Ok(self)` for chaining. Calling this on a directional light
-returns `Err(LightError::FieldNotApplicable { kind: Directional, field:
-"set_position" })` because directional rays carry no position. The new
-value propagates live to every shader the Light has already been wired
-into; no re-attach needed.
+returns `Ok(self)` for chaining. Calling this on a directional light returns
+`Err(LightError::FieldNotApplicable { kind: Directional, field: "set_position" })`
+because directional rays carry no position. Every shader the Light reaches
+uses the new value at the next render.
 
 An item that is NaN or an infinity returns `LightError::NotFinite`, which
 names the call and the item, on any kind, and the light stays where it

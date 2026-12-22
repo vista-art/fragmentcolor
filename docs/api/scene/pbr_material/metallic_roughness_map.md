@@ -9,9 +9,8 @@ multiplied by their factors at sample time inside the PBR shader.
 A source with no format of its own reads as linear in this map, since it
 holds data rather than color.
 
-Unset, this map draws a 1×1 default with `(R=0, G=1, B=1, A=1)`, so the
-multiplication passes both `material.metallic` and `material.roughness`
-through unchanged.
+Unset, this map draws a 1×1 default with `(R=0, G=1, B=1, A=1)`, which leaves
+`material.metallic` and `material.roughness` as they are.
 
 ## Example
 

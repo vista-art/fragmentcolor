@@ -1,6 +1,6 @@
 # Guide: Rust on iOS
 
-A Rust app on iOS uses the same `Renderer` as a Rust app on the desktop, and draws through Metal. It needs no Cargo feature to compute or render headless. This guide covers a Rust library that an Xcode app links, and a Rust app that draws into its own view.
+A Rust app on iOS uses the same `Renderer` as a Rust app on the desktop, and draws through Metal. It needs no Cargo feature to compute or render headless. Below you'll build a Rust library that an Xcode app links, compute without a view, and draw into a view of your own.
 
 ## Build a static library
 

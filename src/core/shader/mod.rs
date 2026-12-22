@@ -28,6 +28,8 @@ mod source;
 use source::defaults::*;
 use source::joined::Joined;
 pub(crate) mod uniforms;
+pub(crate) use uniforms::bytes::{Claims, Place, RootSize, Sizing, UniformStorage};
+pub(crate) use uniforms::bytes::{align_ranges, split_root};
 pub(crate) use uniforms::*;
 pub use uniforms::{
     ArrayElement, PushEntry, StorageAccess, StorageEntry, StructField, StructShape, UniformData,
@@ -41,8 +43,10 @@ mod mesh_attach;
 use mesh_attach::Preview;
 mod pushes;
 mod reflection;
+mod set_queue;
 use reflection::{check_samplers, hash, parse_uniforms};
 pub(crate) use reflection::{create_validator, parse_wgsl, validate_module};
+use set_queue::{PendingUpdate, SetQueue};
 mod vertex_inputs;
 use vertex_inputs::build_wgsl_from_vertex;
 
@@ -217,8 +221,11 @@ pub(crate) struct ShaderObject {
     /// needs padding or the rewrite fails.
     padded: OnceLock<Option<Module>>,
     pub(crate) storage: RwLock<UniformStorage>,
+    /// The names of the storage roots, in order.
+    pub(crate) roots: Box<[Arc<str>]>,
     pub(crate) total_bytes: u64,
-    pub(crate) pending: DashMap<String, PendingUpdate>,
+    /// The sets made while the storage was busy. Its lock is taken last, for one call.
+    pub(crate) pending: Mutex<SetQueue>,
     pub(crate) meshes: RwLock<Vec<Arc<MeshObject>>>,
     pub(crate) alpha_mode: RwLock<AlphaMode>,
     pub(crate) double_sided: RwLock<bool>,
@@ -262,15 +269,6 @@ type Released = (
     Option<Arc<uniforms::texture_maps::MapTexture>>,
 );
 
-/// A `set` queued while the storage was busy, applied by `flush_pending`.
-#[derive(Debug, Clone)]
-pub(crate) enum PendingUpdate {
-    /// A value already shaped to the key's declared type.
-    Value(UniformData),
-    /// A loose value that could not see the key's type yet.
-    Input(UniformInput),
-}
-
 impl Default for ShaderObject {
     fn default() -> Self {
         Self::new(DEFAULT_SHADER).expect("SAFETY: DEFAULT_SHADER is a known-good built-in")
@@ -300,20 +298,22 @@ impl ShaderObject {
     /// Writes `value` under `key`, or queues it in `pending` when the storage is busy.
     fn write_slot(&self, key: &str, value: UniformData) -> Result<(), ShaderError> {
         if let Some(mut storage) = self.storage.try_write() {
-            self.pending.remove(key);
-            storage.update(key, &value)?;
+            self.pending.lock().remove(key);
+            storage.update(key, &value, Place::now(false))?;
         } else {
-            self.pending
-                .insert(key.to_string(), PendingUpdate::Value(value));
+            let update = PendingUpdate::Value(value);
+            self.pending.lock().push(key, update, false);
         }
         Ok(())
     }
 
     /// Sets a uniform from a loose value, shaped to the key's declared WGSL type,
     /// and ends the refusal `push` kept for the key. A texture waits on `texture_writes`,
-    /// which a texture write and a flush hold. Nothing else waits for the storage: when
+    /// which a texture write and a flush hold, and so does a set that applies the queue.
+    /// Nothing waits for the storage: when
     /// it's busy the update is queued, shaped when a read lock is free, so a type error
-    /// still surfaces here in the common case.
+    /// still surfaces here in the common case. A set that finds the storage free applies
+    /// the queue first, so the sets of one thread land in the order it made them.
     pub(crate) fn set_input(&self, key: &str, input: UniformInput) -> Result<(), ShaderError> {
         if self.routes_ambient(key) {
             let UniformData::Vec3(color) = input.resolve(key, &UniformData::Vec3(vec![0.0; 3]))?
@@ -331,26 +331,46 @@ impl ShaderObject {
             UniformInput::Texture(id) => Some(*id),
             _ => None,
         };
+        let bytes = matches!(input, UniformInput::Bytes(_));
         let writing = texture.map(|_| self.texture_writes.lock());
         if let Some(id) = texture {
             self.check_bind(key, id)?;
         }
         if let Some(mut storage) = self.storage.try_write() {
-            let value = input.resolve(key, storage.shape(key)?)?;
-            self.pending.remove(key);
-            storage.update(key, &value)?;
+            // A texture key overlaps no other key, and `writing` holds the lock a flush takes.
+            if texture.is_none() {
+                self.apply_updates(&mut storage, |_| {});
+            }
+            let value = storage.shape_input(key, input)?;
+            self.pending.lock().remove(key);
+            // The storage is held here, so the places of one shader's sets rise in the order they land.
+            let place = Place::now(bytes && storage.can_grow(key));
+            storage.update(key, &value, place)?;
         } else {
-            let update = match self.storage.try_read() {
-                Some(storage) => PendingUpdate::Value(input.resolve(key, storage.shape(key)?)?),
+            let storage = self.storage.try_read();
+            let own = bytes && storage.as_ref().is_none_or(|storage| storage.can_grow(key));
+            let update = match storage {
+                Some(storage) if self.awaits_item(&storage, key) => PendingUpdate::Input(input),
+                Some(storage) => PendingUpdate::Value(storage.shape_input(key, input)?),
                 None => PendingUpdate::Input(input),
             };
-            self.pending.insert(key.to_string(), update);
+            self.pending.lock().push(key, update, own);
         }
         let released = texture.map(|id| self.bind_texture(key, id));
         drop(writing);
         drop(released);
         self.end_refusal(key);
         Ok(())
+    }
+
+    /// Whether `key` names an item past the end of a runtime-sized array
+    /// that a queued set may make longer.
+    fn awaits_item(&self, storage: &UniformStorage, key: &str) -> bool {
+        matches!(
+            storage.shape(key),
+            Err(ShaderError::IndexOutOfBounds { .. })
+        ) && storage.can_grow(key)
+            && !self.pending.lock().is_empty()
     }
 
     /// Shapes `input` to `key`'s declared type, as `set_input` does, and writes nothing.
@@ -378,7 +398,7 @@ impl ShaderObject {
             let ambient = UniformData::Vec3(vec![0.0; 3]);
             return input.clone().resolve(key, &ambient).map(drop);
         }
-        input.clone().resolve(key, storage.shape(key)?).map(drop)
+        storage.shape_input(key, input.clone()).map(drop)
     }
 
     /// Whether `key` is the ambient term of light roots, which the shader keeps beside its lights.
@@ -409,12 +429,7 @@ impl ShaderObject {
 
     /// List all available keys in the shader.
     pub fn list_keys(&self) -> Vec<String> {
-        if let Some(storage) = self.storage.try_read() {
-            storage.keys()
-        } else {
-            log::warn!("Shader storage is busy, returning empty uniform keys list");
-            Vec::new()
-        }
+        self.storage.read().keys()
     }
 
     /// Create a basic Shader from a vertex.
@@ -468,9 +483,13 @@ impl ShaderObject {
         Ok(slot.decode(bytes))
     }
 
-    /// The storage root `key` names, or the root of its field or item, with the bytes it covers.
-    pub(crate) fn locate_storage(&self, key: &str) -> Result<Option<StorageSlice>, ShaderError> {
-        self.storage.read().locate_storage(key)
+    /// The bytes `key` covers in the buffer of `size` bytes behind its storage root.
+    pub(crate) fn locate_storage(
+        &self,
+        key: &str,
+        size: Option<u64>,
+    ) -> Result<Option<StorageSlice>, ShaderError> {
+        self.storage.read().locate_storage(key, size)
     }
 
     /// The entry point a pipeline runs for `stage`: the first one declared.
@@ -513,7 +532,8 @@ impl ShaderObject {
             .map(LightRoots::handles)
             .unwrap_or_default();
         let uniforms = parse_uniforms(&module, &info, &filled, &wgsl)?;
-        let storage = RwLock::new(UniformStorage::new(&uniforms)?);
+        let storage = UniformStorage::new(&uniforms)?;
+        let roots = storage.list_roots();
         let hash = hash(&wgsl.text);
 
         let mut total_bytes = 0;
@@ -532,9 +552,10 @@ impl ShaderObject {
             module,
             source: wgsl.text,
             padded: OnceLock::new(),
-            storage,
+            storage: RwLock::new(storage),
+            roots,
             total_bytes,
-            pending: DashMap::new(),
+            pending: Mutex::default(),
             meshes: RwLock::new(Vec::new()),
             alpha_mode: RwLock::new(AlphaMode::default()),
             // Single-sided, glTF 2.0's default: back faces are culled, with
@@ -621,39 +642,47 @@ impl ShaderObject {
     /// Applies the queued updates when the storage is free, or leaves them queued.
     ///
     /// A caller that needs every update applied calls it until `pending` is empty.
-    /// Each update leaves the queue before it applies, so a set that lands after the flush
-    /// took its key stays queued for the next one. While it applies, it holds `texture_writes`,
-    /// so a texture setter or a new map waits for it to finish.
     pub(crate) fn flush_pending(&self) {
         self.apply_queue(|_| {});
     }
 
+    /// Applies the queued updates before a render reads the shader, so a value whose `set`
+    /// returned before the render draws in it. It waits for the storage, which another
+    /// thread's `set` or another Renderer's upload holds only for its copy.
+    pub(crate) fn drain_pending(&self) {
+        if !self.pending.lock().is_empty() {
+            self.apply_updates(&mut self.storage.write(), |_| {});
+        }
+    }
+
     /// The flush, calling `taken` with each key once its update has left the queue.
-    fn apply_queue(&self, mut taken: impl FnMut(&str)) {
-        if self.pending.is_empty() {
+    fn apply_queue(&self, taken: impl FnMut(&str)) {
+        if self.pending.lock().is_empty() {
             return;
         }
-        let Some(mut storage) = self.storage.try_write() else {
+        if let Some(mut storage) = self.storage.try_write() {
+            self.apply_updates(&mut storage, taken);
+        }
+    }
+
+    /// Applies the queued updates to `storage`, in the order they came.
+    ///
+    /// Every update leaves the queue before the first one applies, so a set that lands
+    /// meanwhile stays queued for the next flush. It holds `texture_writes` until it
+    /// ends, so a texture setter or a new map waits for it.
+    fn apply_updates(&self, storage: &mut UniformStorage, mut taken: impl FnMut(&str)) {
+        if self.pending.lock().is_empty() {
             return;
-        };
+        }
         let _writing = self.texture_writes.lock();
-        let keys: Vec<String> = self
-            .pending
-            .iter()
-            .map(|entry| entry.key().clone())
-            .collect();
-        for key in keys {
-            let Some((key, update)) = self.pending.remove(&key) else {
-                continue;
-            };
+        let updates = self.pending.lock().take();
+        for (key, place, update) in updates {
             taken(&key);
             let value = match update {
                 PendingUpdate::Value(value) => Ok(value),
-                PendingUpdate::Input(input) => storage
-                    .shape(&key)
-                    .and_then(|slot| input.resolve(&key, slot)),
+                PendingUpdate::Input(input) => storage.shape_input(&key, input),
             };
-            if let Err(error) = value.and_then(|value| storage.update(&key, &value)) {
+            if let Err(error) = value.and_then(|value| storage.update(&key, &value, place)) {
                 log::warn!("flush_pending: dropping update for '{key}': {error}");
             }
         }

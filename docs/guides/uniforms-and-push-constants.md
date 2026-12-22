@@ -1,12 +1,11 @@
 # Guide: Uniforms and push constants (simple parameters)
 
-Let’s give our shader a couple of knobs. We’ll use a uniform for position (u.offset) and a push constant for color (pc.color). On desktop, push constants are used natively; on the web, FragmentColor rewrites them into uniforms automatically, so you don’t need to change your code.
+Let's give our shader a couple of knobs. We'll use a uniform for position (`u.offset`) and a push constant for color (`pc.color`). On desktop, push constants run natively. On the web, FragmentColor rewrites them into uniforms, and you don't need to change your code.
 
-Why this matters
-- You can parameterize your shader with simple values
-- set("path", value) feels natural and works across platforms
+## Why this matters
 
-
+- You can change what your shader draws without touching its source
+- The same `set("path", value)` call works on every platform
 
 ```rust
 # // Hidden harness so this runs as a doctest and transpiles to other languages
@@ -60,13 +59,16 @@ assert_eq!(image.len(), 64 * 64 * 4);
 # fn main() -> Result<(), Box<dyn std::error::Error>> { pollster::block_on(run()) }
 ```
 
-What’s happening under the hood
-- u.offset uploads as a uniform; pc.color uses native push constants on desktop.
-- On the web, FragmentColor rewrites push constants to uniforms seamlessly; the same set("pc.*") calls work.
+## What's happening under the hood
 
-Pitfalls / gotchas
-- Keep values in the expected shapes: vec2 for offset, vec4 for color in this example.
-- If you mix uniforms and push constants, structure names (u.*, pc.*) keep things tidy.
+- `u.offset` goes to the GPU as a uniform, and `pc.color` as a native push constant on desktop.
+- On the web, `pc.color` becomes a uniform too, and you still set it as `pc.color`.
 
-Next steps
-- Try storage-buffers-1m-particles to move instance data into a storage buffer and draw a big crowd efficiently.
+## Pitfalls / gotchas
+
+- Pass values in the shape the shader declares. In this example that's a `vec2` for `offset` and a `vec4` for `color`.
+- If you mix uniforms and push constants, give their structs different names, such as `u` and `pc` here.
+
+## Next steps
+
+- Try `storage-buffers-1m-particles.md` to move instance data into a storage buffer and draw a big crowd.

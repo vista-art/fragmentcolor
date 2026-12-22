@@ -2,8 +2,8 @@
 
 Build a basic WGSL shader source from the first vertex in a Mesh.
 
-The resulting shader automatically adds the provided Mesh to its internal list of Meshes to render,
-so the user doesn't need to call `Shader::add_mesh` manually.
+The new shader already draws that Mesh. You don't need to call
+`Shader::add_mesh`.
 
 This function uses the **first Vertex** to infer position dimensionality and optional properties.
 

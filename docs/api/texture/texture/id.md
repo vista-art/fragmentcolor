@@ -6,11 +6,11 @@ the texture. It names the texture while something holds it: a `Texture`
 handle, the `TextureTarget` that owns it, or a shader uniform or pass target
 that binds it. An id on its own doesn't keep the texture in the registry.
 
-A `Material` map set from bytes, a path, a URL or a `Mipmap` keeps one id
-in every `Renderer`, where it names the copy that `Renderer` loaded. The
-copies go when the last map that samples them does, so only the slots of
-those maps bind that id, and any other slot refuses it with
-`ShaderError::ForeignMap`. To share a map's texture, pass the map to
+A `Material` map set from bytes, a path, a URL or a `Mipmap` keeps one id in
+every `Renderer`, where it names the copy that `Renderer` loaded. The copies
+go when the last map that samples them does. Only the slots of those maps bind
+that id, and any other slot refuses it with `ShaderError::ForeignMap`. To
+share a map's texture, pass the map to
 [`MaterialMap::texture`](https://fragmentcolor.org/api/scene/materialmap#texture)
 on another map.
 

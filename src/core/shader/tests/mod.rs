@@ -3,6 +3,8 @@
 
 use super::*;
 
+mod runtime_arrays;
+
 #[test]
 fn shader_tryfrom_str_variants() {
     let good = DEFAULT_SHADER;
@@ -1201,10 +1203,14 @@ fn indexed_keys_check_the_declared_type() {
     let uints = UniformData::UVec4(vec![1, 2, 3, 4]);
     let mut storage = shader.object.storage.write();
     let err = storage
-        .update("buf.items[1].v", &uints)
+        .update("buf.items[1].v", &uints, Place::now(false))
         .expect_err("vec4<u32> into vec4<f32>");
     assert!(matches!(err, ShaderError::TypeMismatch(_)));
-    assert!(storage.update("u.arr[1]", &uints).is_err());
+    assert!(
+        storage
+            .update("u.arr[1]", &uints, Place::now(false))
+            .is_err()
+    );
     drop(storage);
 
     // Loose numbers resolve to the declared vec4<f32>.
@@ -2083,7 +2089,10 @@ fn a_flush_waits_for_texture_writes() {
         let id = UniformInput::Texture(TextureId { id: 5 });
         object.set_input("image", id).expect("queues");
     }
-    assert!(!object.pending.is_empty(), "the set was applied at once");
+    assert!(
+        !object.pending.lock().is_empty(),
+        "the set was applied at once"
+    );
     let done = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let held = object.texture_writes.lock();
@@ -2101,7 +2110,7 @@ fn a_flush_waits_for_texture_writes() {
         flush.join().expect("the flush");
     });
     assert!(
-        object.pending.is_empty(),
+        object.pending.lock().is_empty(),
         "the flush left the update queued"
     );
     assert_eq!(read_image(object), 5);
@@ -2123,13 +2132,56 @@ fn a_set_during_the_flush_stays_queued() {
         }
     });
     assert!(
-        !object.pending.is_empty(),
+        !object.pending.lock().is_empty(),
         "the flush dropped the newer set"
     );
     object.flush_pending();
-    assert!(object.pending.is_empty(), "the second flush left it queued");
+    assert!(
+        object.pending.lock().is_empty(),
+        "the second flush left it queued"
+    );
     let radius: f32 = shader.get("circle.radius").expect("a radius");
     assert_eq!(radius, 2.0);
+}
+
+// Story: sets on overlapping keys that wait in the queue apply in the order they came,
+// so an item set after the whole root keeps its value, and one set before it is replaced.
+#[test]
+fn queued_sets_apply_in_order() {
+    let shader = Shader::new(TYPED).expect("shader");
+    let bytes: Vec<u8> = bytemuck::cast_slice(&[1.0f32; 12]).to_vec();
+    for round in 0..16 {
+        {
+            let _busy = shader.object.storage.read();
+            shader.set("buf.items[0].v", [5.0; 4]).expect("queues");
+            shader.set("buf", bytes.as_slice()).expect("queues");
+            shader.set("buf.items[1].v", [9.0; 4]).expect("queues");
+            shader.set("buf.items[2].v", [7.0; 4]).expect("queues");
+        }
+        shader.object.flush_pending();
+
+        let items: Vec<[f32; 4]> = (0..3)
+            .map(|item| shader.get(&format!("buf.items[{item}].v")).expect("item"))
+            .collect();
+        assert_eq!(items, [[1.0; 4], [9.0; 4], [7.0; 4]], "round {round}");
+    }
+}
+
+// Story: a set that finds the storage free lands after the sets the queue still holds.
+#[test]
+fn a_direct_set_lands_after_the_queue() {
+    let shader = Shader::new(TYPED).expect("shader");
+    let bytes: Vec<u8> = bytemuck::cast_slice(&[1.0f32; 12]).to_vec();
+    {
+        let _busy = shader.object.storage.read();
+        shader.set("buf", bytes.as_slice()).expect("queues");
+    }
+    shader.set("buf.items[1].v", [9.0; 4]).expect("direct");
+    shader.object.flush_pending();
+
+    let first: [f32; 4] = shader.get("buf.items[0].v").expect("item 0");
+    let second: [f32; 4] = shader.get("buf.items[1].v").expect("item 1");
+    assert_eq!((first, second), ([1.0; 4], [9.0; 4]));
 }
 
 // Story: two globals on one slot fail at Shader::new, used by different entry points or not used at all.
@@ -2223,7 +2275,7 @@ fn set_queues_loose_values_while_locked() {
     drop(guard);
 
     shader.object.flush_pending();
-    assert!(shader.object.pending.is_empty());
+    assert!(shader.object.pending.lock().is_empty());
     assert_eq!(shader.get::<u32>("count").expect("count"), 5);
     assert_eq!(shader.get::<[i32; 2]>("cell").expect("cell"), [0, 0]);
 }

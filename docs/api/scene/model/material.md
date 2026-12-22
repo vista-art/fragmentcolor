@@ -1,8 +1,8 @@
 # Model::material
 
 The [Material](https://fragmentcolor.org/api/scene/material) the Model draws
-with: the same handle `Model::new` took, so a setter on it changes every
-Model that draws with that material.
+with: the same handle `Model::new` took. A setter on it changes every Model
+that draws with that material.
 
 In Rust it returns `&Material`, the enum with a variant per material type,
 such as `Material::Pbr(PbrMaterial)`, `Material::Toon(ToonMaterial)` or

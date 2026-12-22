@@ -46,6 +46,7 @@ pub(crate) use pipelines::vertex_layouts::VertexLayouts;
 mod frame;
 pub(crate) mod lights;
 mod storage_readback;
+mod storage_roots;
 mod texture_registry;
 
 mod device_errors;

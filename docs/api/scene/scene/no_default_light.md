@@ -1,9 +1,9 @@
 # Scene::no_default_light
 
-Turn off default-Light injection while leaving the default Camera in place.
-By default a Scene with Models but no Light injects a white directional light
-at first render so the geometry reads as lit. Call this when the host owns the
-light rig and the stock light would only add to it.
+Turn off default-Light injection while leaving the default Camera in place. By
+default a Scene with Models but no Light injects a white directional light at
+first render to keep the geometry from drawing black. Call this when you set
+up the lights yourself and the stock light would only add to them.
 
 To turn off both kinds at once, use
 [`no_defaults`](https://fragmentcolor.org/api/scene/scene#no_defaults). To

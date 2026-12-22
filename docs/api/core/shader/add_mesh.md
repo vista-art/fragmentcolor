@@ -10,12 +10,12 @@ Attach a Mesh to this Shader. The Renderer draws every mesh attached to it, one 
 - A shader that declares another type for an attribute an earlier shader already typed on this mesh fails to attach.
 - A vertex that sets a property named `position` fails with `ShaderError::InvalidKey`, since its position comes from `Vertex::new`.
 - A vertex or instance added after the attach must hold every attribute the shader reads, each value in the range of the type the shader declares, `f16` included. `Renderer.render` returns `MeshError::InvalidVertex` or `MeshError::InvalidInstance` naming the attribute and that type otherwise.
-- The `@location` members of a struct argument are inputs too, each read from the attribute of its own name, so `struct VIn { @location(1) color: vec4<f32> }` reads `color`. Built-in members such as `@builtin(vertex_index)` read nothing from the mesh.
+- The `@location` members of a struct argument are inputs too, each read from the attribute of its own name. `struct VIn { @location(1) color: vec4<f32> }` reads `color`. Built-in members such as `@builtin(vertex_index)` read nothing from the mesh.
 - A shader with no `@location` inputs, in its arguments or their members, draws fullscreen and rejects every mesh with `ShaderError::InvalidKey`.
 
 ## See also
 
-Use Shader::validate_mesh for performing a compatibility check without attaching.
+To check a mesh without attaching it, call `Shader::validate_mesh`.
 
 ## Example
 

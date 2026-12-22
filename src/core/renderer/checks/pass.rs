@@ -680,7 +680,7 @@ fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
                     .expect("a queued set");
             }
             assert!(
-                !shader.object.pending.is_empty(),
+                !shader.object.pending.lock().is_empty(),
                 "the set was applied at once"
             );
 

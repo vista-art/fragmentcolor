@@ -20,14 +20,14 @@ let shader = Shader::new(&["noise/simplex2", main])?;
 ```
 
 Each preview below renders the field directly on a UV grid, scaled so the
-features are clearly visible. Output ranges vary — value-style functions land
+features are clearly visible. Output ranges vary: value-style functions land
 in `[0, 1)`, gradient/simplex variants in roughly `[-1, 1]`, and the multi-
 octave family (fbm, ridged, turbulence) sums into wider ranges that you may
 want to `saturate` or remap before shading.
 
 ## curl2
 
-2D curl noise — a divergence-free 2D vector field derived from a scalar
+2D curl noise, a divergence-free 2D vector field derived from a scalar
 potential. Useful for fluid-like motion and particle advection.
 
 ```wgsl
@@ -71,7 +71,7 @@ fn gradient2(p: vec2<f32>) -> f32
 
 ## ridged2
 
-2D ridged multifractal — fbm built from `1 - |noise|`. Produces crisp
+2D ridged multifractal: fbm built from `1 - |noise|`. Produces crisp
 mountain-ridge patterns; great for terrain and lightning.
 
 ```wgsl
@@ -127,7 +127,7 @@ fn value3(p: vec3<f32>) -> f32
 ## worley2
 
 2D Worley (cellular) noise. Returns the distances `(F1, F2)` to the
-nearest and second-nearest feature points — common patterns are `F1` for
+nearest and second-nearest feature points. Common patterns are `F1` for
 cells, `F2 - F1` for edges.
 
 ```wgsl

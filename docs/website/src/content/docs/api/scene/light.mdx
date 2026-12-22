@@ -1,6 +1,6 @@
 ---
 title: Light
-description: "`Light` is the unified type covering the three glTF `KHR_lights_punctual` kinds: **directional** (parallel rays for sun, sky, fill), **point** (radiates from a position with inverse-square falloff: lamps, candles, fireballs), and **spot** (point light constrained to a cone: flashlights, headlamps, theater lighting). The kind is set once at construction via [`Light::directional`](/api/scene/light#directional), [`Light::point`](/api/scene/light#point), or [`Light::spot`](/api/scene/light#spot)."
+description: "A `Light` is one of the three glTF `KHR_lights_punctual` kinds: **directional** (parallel rays for sun, sky, fill), **point** (radiates from a position with inverse-square falloff: lamps, candles, fireballs), and **spot** (point light constrained to a cone: flashlights, headlamps, theater lighting). You choose the kind when you create it, with [`Light::directional`](/api/scene/light#directional), [`Light::point`](/api/scene/light#point), or [`Light::spot`](/api/scene/light#spot)."
 category: scene
 categoryLabel: Scene
 sidebar:
@@ -11,20 +11,17 @@ import { Code, Tabs, TabItem, Aside } from "@astrojs/starlight/components";
 
 ## Description
 
-`Light` is the unified type covering the three glTF `KHR_lights_punctual`
-kinds: **directional** (parallel rays for sun, sky, fill), **point**
-(radiates from a position with inverse-square falloff: lamps, candles,
-fireballs), and **spot** (point light constrained to a cone: flashlights,
-headlamps, theater lighting). The kind is set once at construction via
+A `Light` is one of the three glTF `KHR_lights_punctual` kinds:
+**directional** (parallel rays for sun, sky, fill), **point** (radiates from a
+position with inverse-square falloff: lamps, candles, fireballs), and **spot**
+(point light constrained to a cone: flashlights, headlamps, theater lighting).
+You choose the kind when you create it, with
 [`Light::directional`](/api/scene/light#directional),
 [`Light::point`](/api/scene/light#point), or
 [`Light::spot`](/api/scene/light#spot).
 
-The unified surface keeps the public API simple: one type, one
-[`Scene::add`](/api/scene/scene#add) method, one
-[`Pass::add`](/api/core/pass#add) method, and one
-binding per platform. Every setter returns `Result<Self, LightError>` for
-chaining, and they fall into two groups:
+Every setter returns `Result<Self, LightError>` for chaining, and they fall
+into two groups:
 
 - **Universal**: [`set_color`](/api/scene/light#set_color)
   and [`set_intensity`](/api/scene/light#set_intensity)
@@ -53,20 +50,19 @@ The matching getters use `Option<T>` for the kind-specific fields:
 [`outer_cone_angle`](/api/scene/light#outer_cone_angle)
 return `Some` only on the kinds that carry the value, `None` otherwise.
 
-Lights hold Arc-shared state, so a single handle can be absorbed by
-multiple Passes, and a later setter reaches every shader the Light lights
-at the next render.
+Lights hold Arc-shared state. You can add one handle to several Passes, and a
+later setter reaches every shader the Light lights at the next render.
 
 ## Lifetime
 
-A Light lights as long as a `Scene`, a `Pass` or a handle of yours holds
-it. Each `Pass` and each `Scene` holds the lights added to it, so
-`scene.add(&light)` keeps lighting after the local `light` handle drops.
-A `Model` holds no lights. When it joins a pass, its shader takes every
-light that pass holds, and so does a shader added with
-[`Pass::add_shader`](/api/core/pass#add_shader).
-Once the last pass, scene and handle holding a Light are gone, the
-shaders it reached draw without it.
+A Light lights as long as a `Scene`, a `Pass` or a handle of yours holds it.
+Each `Pass` and each `Scene` holds the lights you add to it. After
+`scene.add(&light)`, you can drop your `light` handle. A `Model` holds no
+lights. When it joins a pass, its shader takes every light that pass holds,
+and so does a shader added with
+[`Pass::add_shader`](/api/core/pass#add_shader). Once
+the last pass, scene and handle holding a Light are gone, the shaders it
+reached draw without it.
 
 ## Cost model
 
@@ -76,10 +72,10 @@ grid of clusters over the pass's camera view, and a fragment loops over
 the lights of its own cluster. The cost of a fragment grows with the
 lights that overlap it, not with every light in the scene.
 
-A light without a range reaches every fragment, so every fragment pays
-for it. That covers each directional light and every point or spot light
-left at the default range of 0. Keep those to a few suns and fill lights,
-and give lamps, torches and other local lights a range.
+A light without a range reaches every fragment, and every fragment pays for
+it. That covers each directional light and every point or spot light left at
+the default range of 0. Keep those to a few suns and fill lights, and give
+lamps, torches and other local lights a range.
 
 A still scene sorts its lights once. Moving a light, changing its range
 or cone, or moving the camera sorts them again at the next render. A new
@@ -88,13 +84,13 @@ first one that changed to the last.
 
 ### How many lights a shader takes
 
-The device sets the cap. A device with compute shaders and storage
-buffers in fragment shaders, as on WebGPU, Vulkan, Metal and DirectX 12,
-takes as many lights as its largest storage buffer binding holds: about
-two million at the common 128 MiB. Every OpenGL backend, WebGL2
-included, takes the lights through a uniform block, and so does any
-other device, so the cap is what the device's largest uniform block
-holds, from 253 lights in 16 KiB up to 1,021.
+The device sets the cap. A device with compute shaders and storage buffers in
+fragment shaders, as on WebGPU, Vulkan, Metal and DirectX 12, takes as many
+lights as its largest storage buffer binding holds: about two million at the
+common 128 MiB. Every OpenGL backend, WebGL2 included, takes the lights
+through a uniform block, and so does any other device. There the cap is what
+the device's largest uniform block holds, from 253 lights in 16 KiB up to
+1,021.
 
 Past the cap, `pass.add(&light)` returns
 `PassError::LightCapReached { cap }`, and so does adding a `Model` whose
@@ -102,24 +98,21 @@ shader would take more lights than that when it joins the pass. Lights
 added before the renderer opened a device are checked at render, which
 returns `RendererError::PassError` with the same error.
 
-### Lights bind to the shader, not the Pass
+### Each shader keeps its own list of lights
 
-Each shader keeps its own list of lights, and the cap applies to that
-list. Two Passes that share a Material, and so its shader, share its
-lights:
+The cap applies to each of those lists. Two Passes that share a Material, and
+so its shader, share its lights:
 
-- Adding the same `Light` to Pass A and Pass B lists it once on the
-  shared shader. Both Passes render with it.
-- Adding one `Light` to Pass A and another to Pass B lists both on the
-  shared shader, so **both lights illuminate both Passes**. Think of a
-  Material as the lighting model and the Passes as views into the same
-  lit world.
+- Adding the same `Light` to Pass A and Pass B lists it once on the shared
+  shader. Both Passes render with it.
+- Adding one `Light` to Pass A and another to Pass B lists both on the shared
+  shader, and **both lights illuminate both Passes**. Think of a Material as
+  the lighting model and the Passes as views into the same lit world.
 
-For independent lighting setups, build a separate material per scene
-(each `PbrMaterial::new()` makes a new shader with its own list) or draw
-with a shader of your own. One scene with one material
-covers the typical case, and the shared list is what lets
-`Scene::add(&light)` reach every Pass that renders the Scene.
+For independent lighting setups, build a separate material per scene (each
+`PbrMaterial::new()` makes a new shader with its own list) or draw with a
+shader of your own. In a scene with one material you don't have to think about
+any of this: `Scene::add(&light)` reaches every Pass that renders the Scene.
 
 ## Constructors
 
@@ -142,10 +135,10 @@ light travels along (so `[0, -1, 0]` is straight down, the noon sun); `color`
 is linear-RGB intensity (`[1, 1, 1]` for full white, scaled values for
 dimmer or tinted lights).
 
-Use this for sun / moon / fill / key lights: anything where every shaded
-surface should receive parallel rays from a fixed direction. For positioned
-sources, see [`Light::point`](/api/scene/light#point)
-and [`Light::spot`](/api/scene/light#spot).
+Use it for the sun, the moon, and fill or key lights, whose rays reach every
+surface from the same direction. For positioned sources, see
+[`Light::point`](/api/scene/light#point) and
+[`Light::spot`](/api/scene/light#spot).
 
 A directional light carries no position. Calling
 [`set_position`](/api/scene/light#set_position),
@@ -240,14 +233,14 @@ lang="kotlin"
 
 Construct a point light. `position` is the world-space location the light
 radiates from; `color` is linear-RGB intensity (`[1, 1, 1]` for full white).
-Falloff is inverse-square distance. Bring
-[`set_range`](/api/scene/light#set_range) in to
-cap the influence radius, and
-[`set_intensity`](/api/scene/light#set_intensity)
-to scale the color uniformly.
+Falloff is inverse-square distance. Call
+[`set_range`](/api/scene/light#set_range) to cap the
+influence radius and
+[`set_intensity`](/api/scene/light#set_intensity) to
+scale the color.
 
-Use this for lamps, candles, fireballs: anything where light radiates
-outward from a fixed point. For a parallel-ray sun-like light see
+Use it for lamps, candles or fireballs, where the light radiates from one
+point. For a parallel-ray sun-like light see
 [`Light::directional`](/api/scene/light#directional);
 for a cone-constrained beam see
 [`Light::spot`](/api/scene/light#spot).
@@ -444,16 +437,14 @@ cap the influence with
 scale the radiance with
 [`set_intensity`](/api/scene/light#set_intensity).
 
-Use this for flashlights, headlamps, theater lighting, mood key-lights:
-anything where the lit volume is a cone aimed at a target. For an
-unconstrained point source see
-[`Light::point`](/api/scene/light#point);
-for parallel-ray illumination see
+Use it for flashlights, headlamps or theater lighting, where you aim a cone of
+light at a target. For an unconstrained point source see
+[`Light::point`](/api/scene/light#point); for
+parallel-ray illumination see
 [`Light::directional`](/api/scene/light#directional).
 
-A spot light carries every kind-specific field, so every kind-specific
-setter (`set_position`, `set_direction`, `set_range`, `set_cone_angles`)
-applies to it.
+Every kind-specific setter applies to a spot light: `set_position`,
+`set_direction`, `set_range` and `set_cone_angles`.
 
 An item of `position`, `direction` or `color` that is NaN or an infinity
 returns `LightError::NotFinite`, which names the call, vector and item,
@@ -709,11 +700,10 @@ lang="kotlin"
 ### Light::intensity \{#intensity\}
 
 Read the scalar intensity multiplier. Defined for every kind. The shader
-multiplies the [`color`](/api/scene/light#color)
-by this value when accumulating the light's contribution, so doubling
-intensity doubles every channel uniformly. Call
-[`set_intensity`](/api/scene/light#set_intensity)
-to update it.
+multiplies the [`color`](/api/scene/light#color) by
+this value. Doubling the intensity doubles every channel. Call
+[`set_intensity`](/api/scene/light#set_intensity) to
+update it.
 
 #### Example
 
@@ -786,9 +776,9 @@ lang="kotlin"
 
 ### Light::set_color \{#set_color\}
 
-Update the linear-RGB color the light emits. Defined for every kind;
-returns `Ok(self)` for chaining. The new value propagates live to every
-shader the Light has already been wired into; no re-attach needed.
+Update the linear-RGB color the light emits. Defined for every kind; returns
+`Ok(self)` for chaining. Every shader the Light reaches uses the new value at
+the next render.
 
 A channel that is NaN or an infinity returns `LightError::NotFinite`,
 which names the call and the item, and the light keeps the color it had.
@@ -892,10 +882,9 @@ lang="kotlin"
 
 Update the scalar intensity multiplier. Defined for every kind; returns
 `Ok(self)` for chaining. The shader multiplies the
-[`color`](/api/scene/light#color) by this value
-when accumulating, so doubling intensity doubles every channel uniformly.
-The new value propagates live to every shader the Light has already been
-wired into.
+[`color`](/api/scene/light#color) by this value.
+Doubling the intensity doubles every channel. Every shader the Light reaches
+uses the new value at the next render.
 
 NaN or an infinity returns `LightError::NotFinite`, which names the call,
 and the light keeps the intensity it had. The other languages also refuse
@@ -1410,11 +1399,10 @@ lang="kotlin"
 ### Light::set_position \{#set_position\}
 
 Update the world-space position. Defined for point and spot lights only;
-returns `Ok(self)` for chaining. Calling this on a directional light
-returns `Err(LightError::FieldNotApplicable { kind: Directional, field:
-"set_position" })` because directional rays carry no position. The new
-value propagates live to every shader the Light has already been wired
-into; no re-attach needed.
+returns `Ok(self)` for chaining. Calling this on a directional light returns
+`Err(LightError::FieldNotApplicable { kind: Directional, field: "set_position" })`
+because directional rays carry no position. Every shader the Light reaches
+uses the new value at the next render.
 
 An item that is NaN or an infinity returns `LightError::NotFinite`, which
 names the call and the item, on any kind, and the light stays where it
@@ -1500,11 +1488,10 @@ lang="kotlin"
 ### Light::set_direction \{#set_direction\}
 
 Update the world-space direction. Defined for directional and spot lights
-only; returns `Ok(self)` for chaining. Calling this on a point light
-returns `Err(LightError::FieldNotApplicable { kind: Point, field:
-"set_direction" })` because point sources radiate omnidirectionally. The
-new value propagates live to every shader the Light has already been
-wired into; no re-attach needed.
+only; returns `Ok(self)` for chaining. Calling this on a point light returns
+`Err(LightError::FieldNotApplicable { kind: Point, field: "set_direction" })`
+because point sources radiate omnidirectionally. Every shader the Light
+reaches uses the new value at the next render.
 
 An item that is NaN or an infinity returns `LightError::NotFinite`, which
 names the call and the item, on any kind, and the light keeps the
@@ -1600,9 +1587,8 @@ negative value or NaN returns `Err(LightError::NegativeRange(value))`
 regardless of kind, and the light keeps its range.
 
 A value of `0.0` means "unlimited", matching glTF `KHR_lights_punctual`'s
-default; positive values cut the contribution off smoothly past that
-distance. The new value propagates live to every shader the Light has
-already been wired into.
+default; positive values cut the contribution off smoothly past that distance.
+Every shader the Light reaches uses the new value at the next render.
 
 #### Example
 
@@ -1691,8 +1677,7 @@ the outer the fragment receives nothing from this light. Pass equal
 values for a hard-edged spot, or pass `(0.0, π/4)` for the default
 soft 45° cone.
 
-The new values propagate live to every shader the Light has already
-been wired into; no re-attach needed.
+Every shader the Light reaches uses the new values at the next render.
 
 An angle that is NaN or an infinity returns `LightError::NotFinite`,
 which names the call and the angle, `Light::set_cone_angles: inner must be

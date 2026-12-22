@@ -7,9 +7,8 @@ output unchanged.
 Maps to the `material.base_color` uniform on the underlying shader. Default
 is `[1, 1, 1, 1]`.
 
-Returns a handle to the same material (Arc-shared) so calls chain. See
-[PbrMaterial: Cloning is an Arc-share](https://fragmentcolor.org/api/scene/pbrmaterial#cloning-is-an-arc-share-not-a-deep-copy)
-for what that means for mutation visibility.
+Returns a handle to the same material for chaining. See [Clones share one
+shader](https://fragmentcolor.org/api/scene/pbrmaterial#clones-share-one-shader).
 
 An item that is NaN or an infinity returns `MaterialError::NotFinite`,
 which names the call and the item, and the material keeps the value it

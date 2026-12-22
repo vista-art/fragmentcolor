@@ -2,10 +2,9 @@
 
 Update the scalar intensity multiplier. Defined for every kind; returns
 `Ok(self)` for chaining. The shader multiplies the
-[`color`](https://fragmentcolor.org/api/scene/light#color) by this value
-when accumulating, so doubling intensity doubles every channel uniformly.
-The new value propagates live to every shader the Light has already been
-wired into.
+[`color`](https://fragmentcolor.org/api/scene/light#color) by this value.
+Doubling the intensity doubles every channel. Every shader the Light reaches
+uses the new value at the next render.
 
 NaN or an infinity returns `LightError::NotFinite`, which names the call,
 and the light keeps the intensity it had. The other languages also refuse

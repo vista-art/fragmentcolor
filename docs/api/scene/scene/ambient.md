@@ -1,16 +1,13 @@
 # Scene::ambient
 
-Set the scene-wide ambient color. The PBR shader adds
-`albedo * ambient` to every fragment regardless of which lights are
-attached, so unlit faces don't read pitch-black and lit faces get a
-subtle warm/cool fill on top of direct lighting.
+Set the scene-wide ambient color. The PBR shader adds `albedo * ambient` to
+every fragment regardless of which lights are attached. Faces that no light
+reaches don't turn pitch-black, and lit faces get a subtle fill.
 
 Defaults: every Material seeded by `PbrMaterial::new()` starts with
-`ambient = [0.03, 0.03, 0.03]` (the dim gray the PBR shader had
-hardcoded before this knob existed). Calling `Scene::ambient` overrides
-that for every shader the scene visits today *and* for any Models added
-afterwards: the value is stashed on the Scene and re-stamped onto
-shaders that join later via `Scene::add`.
+`ambient = [0.03, 0.03, 0.03]`, a dim gray. `Scene::ambient` replaces that in
+every shader of the scene, and in the shaders of the Models you add
+afterwards.
 
 A shader whose `lights.ambient` can't hold the color, such as an `f16`
 ambient and a channel past ±65504, keeps the color it had, and
@@ -26,7 +23,7 @@ other languages also refuse a channel past the 32-bit float range, such as
 raises `InvalidInputError`, Swift throws `FragmentColorError` and Kotlin
 throws `FragmentColorException`.
 
-Returns `Ok` with a handle to the same Scene (Arc-shared) for chaining.
+Returns `Ok` with a handle to the same Scene for chaining.
 
 ## Example
 

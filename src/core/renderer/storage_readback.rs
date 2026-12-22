@@ -19,8 +19,14 @@ impl Renderer {
         start: Start,
     ) -> Result<Vec<u8>, RendererError> {
         let missing = || RendererError::StorageBindingNotFound(binding.to_string());
-        let slice = shader.object.locate_storage(binding)?.ok_or_else(missing)?;
-        if let Some(context) = self.context.read().as_ref() {
+        let locate = |size| shader.object.locate_storage(binding, size);
+        // A bad key fails before the call opens a device or waits for a frame.
+        let opened = self.context.read().clone();
+        let held = opened
+            .as_ref()
+            .and_then(|context| context.find_root(binding));
+        locate(held.map(|(_, size)| size))?.ok_or_else(missing)?;
+        if let Some(context) = opened {
             context.check_lost("read_storage")?;
         }
         let context = self.context(None).await?;
@@ -28,12 +34,10 @@ impl Renderer {
         start.settle(&context).await?;
         #[cfg(not(wasm))]
         let _ = start;
-        // The buffer behind the root is another shader's when the last render bound it at another size.
-        let buffer = context
-            .storage_registry
-            .get(&slice.root)
-            .filter(|entry| entry.span == slice.span)
-            .map(|entry| entry.buffer.clone())
+        let (buffer, size) = context.find_root(binding).ok_or_else(missing)?;
+        // The buffer is another shader's when the last render bound a size this one can't.
+        let slice = locate(Some(size))?
+            .filter(|slice| slice.size == size)
             .ok_or_else(missing)?;
         let read = read_buffer_bytes(&context, &buffer, slice.range).await;
         context.check_lost("read_storage")?;

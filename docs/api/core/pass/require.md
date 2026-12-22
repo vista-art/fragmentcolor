@@ -14,10 +14,10 @@ All dependencies will render before this Pass.
 
 `require` establishes a dependency: the given `dependencies` must render before `self`.
 
-This allows you to build DAG render graphs directly from passes.
-The graph is validated at build time and does not perform cycle checks at render time.
+With it, you build a render graph directly from passes. Cycles are caught when
+you call `require`, never at render time.
 
-- A pass is the same pass by identity, never by name, so two passes that share a name are two dependencies.
+- A pass is the same pass by identity, never by name. Two passes that share a name are two dependencies.
 - Dependencies are stored in insertion order.
 - Traversal is dependencies-first, then the current pass, with deduplication.
 - A render runs each pass once, after the passes it requires, also when a list or a `Scene` holds a pass and the passes it requires.

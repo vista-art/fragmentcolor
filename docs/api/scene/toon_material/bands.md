@@ -1,17 +1,16 @@
 # ToonMaterial::bands
 
-Set how many even steps each light's diffuse term takes, from the edge of
-the shadow to a face turned straight at the light. A face at the cosine
-`ndl` to the light gets `ceil(ndl * bands) / bands` of it, and a face turned
-away gets none, so the scene's ambient light alone fills it. One band lights
-every face toward the light fully, and many bands come close to smooth
-shading.
+Set how many even steps each light's diffuse term takes, from the edge of the
+shadow to a face turned straight at the light. A face at the cosine `ndl` to
+the light gets `ceil(ndl * bands) / bands` of it, and a face turned away gets
+none, and the scene's ambient light alone fills it. One band lights every face
+toward the light fully, and many bands come close to smooth shading.
 
 Maps to the `material.bands` uniform on the underlying shader. Default
 is `3`. A [`ramp_map()`](https://fragmentcolor.org/api/scene/toonmaterial#ramp_map)
 takes over from the bands once it holds a texture wider than one texel.
 
-Returns a handle to the same material (Arc-shared), so calls chain.
+Returns a handle to the same material for chaining.
 
 `0` returns `MaterialError::Bands`, such as `ToonMaterial::bands takes 1
 band or more, got 0`, and the material keeps the bands it had. JavaScript

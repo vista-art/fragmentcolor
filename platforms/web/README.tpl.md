@@ -117,12 +117,6 @@ pnpm --dir examples/javascript install
 pnpm --dir examples/javascript dev
 ```
 
-## Documentation & website
-
-- Docs source of truth lives in docs/api and is referenced from code via `#[lsp_doc]`.
-- Examples on method pages are sliced from the healthcheck scripts; no filesystem reads in docs.
-- Doc examples follow async + pollster patterns on the Rust side and are converted to JavaScript automatically.
-
 ## Platform support
 
 Platform support is aligned with upstream wgpu:

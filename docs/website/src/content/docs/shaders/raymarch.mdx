@@ -6,7 +6,7 @@ description: A catalog of raymarching helpers in the FragmentColor shader regist
 **Raymarching** renders a signed-distance scene by stepping a ray
 forward by the current SDF distance until it lands on the surface.
 Once the ray hits, you usually want a surface normal so you can shade
-the result — and the cheapest way to get one is to sample the SDF a
+the result, and the cheapest way to get one is to sample the SDF a
 few times around the hit point and read the gradient out of those
 samples.
 

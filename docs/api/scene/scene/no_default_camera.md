@@ -1,9 +1,9 @@
 # Scene::no_default_camera
 
-Turn off default-Camera injection while leaving the default Light in place.
-By default a Scene with Models but no Camera injects a stock perspective
-camera at first render. Call this when the host supplies the view projection
-and the stock camera would only fight for the same uniform.
+Turn off default-Camera injection while leaving the default Light in place. By
+default a Scene with Models but no Camera injects a stock perspective camera
+at first render. Call this when you set the view projection yourself and the
+stock camera would only fight for the same uniform.
 
 To turn off both kinds at once, use
 [`no_defaults`](https://fragmentcolor.org/api/scene/scene#no_defaults). To

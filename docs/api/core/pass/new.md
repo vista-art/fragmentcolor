@@ -2,11 +2,9 @@
 
 Creates a new render Pass.
 
-The name is required. Graphics debuggers show it as the pass label,
-[`Scene::find_pass`](https://fragmentcolor.org/api/scene/scene#find_pass)
-looks passes up by it, and
-[`require`](https://fragmentcolor.org/api/core/pass#require) tells
-dependencies apart by it.
+The name is required. You'll see it as the pass's label in graphics debuggers,
+and you can look the pass up by it with
+[`Scene::find_pass`](https://fragmentcolor.org/api/scene/scene#find_pass).
 
 ## Example
 

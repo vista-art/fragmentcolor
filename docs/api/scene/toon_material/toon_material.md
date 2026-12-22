@@ -19,16 +19,16 @@ the faces seen edge-on. Both start black, which turns them off.
 [`PbrMaterial`](https://fragmentcolor.org/api/scene/pbrmaterial) and
 [`UnlitMaterial`](https://fragmentcolor.org/api/scene/unlitmaterial).
 
-It reads the `camera` and `lights` roots `PbrMaterial` reads, through the
-same light loops, so the [Lights](https://fragmentcolor.org/api/scene/light)
-on its pass light it as they light a PBR model, at the same brightness, and
-the scene's ambient light fills its shadows. It takes the vertex layout
+It reads the `camera` and `lights` roots `PbrMaterial` reads, through the same
+light loops. The [Lights](https://fragmentcolor.org/api/scene/light) on its
+pass light it as they light a PBR model, at the same brightness, and the
+scene's ambient light fills its shadows. It takes the vertex layout
 `PbrMaterial` takes, so a
-[`Vertex::pbr`](https://fragmentcolor.org/api/geometry/vertex#pbr) mesh, or
-a mesh the glTF loader built, draws with any of the three. An outline is
-not a material setting: it needs a draw of its own. The `toon_outline`
-example in `examples/rust` draws one as a pass after the scene, from the
-depth and normals an earlier pass draws.
+[`Vertex::pbr`](https://fragmentcolor.org/api/geometry/vertex#pbr) mesh, or a
+mesh the glTF loader built, draws with any of the three. An outline is not a
+material setting: it needs a draw of its own. The `toon_outline` example in
+`examples/rust` draws one as a pass after the scene, from the depth and
+normals an earlier pass draws.
 
 A material draws on a [Mesh](https://fragmentcolor.org/api/geometry/mesh)
 through a [Model](https://fragmentcolor.org/api/scene/model). `Model::new`

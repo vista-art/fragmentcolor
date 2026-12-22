@@ -1,12 +1,12 @@
 # Scene::set_default_camera
 
 Supply your own default [`Camera`](https://fragmentcolor.org/api/scene/camera)
-for the Scene to inject at first render in place of FC's stock perspective
-camera. This fires only when no Camera arrived through
+for the Scene to inject at first render in place of the stock perspective
+camera. It applies only when you haven't added a Camera with
 [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add); an explicit
 `scene.add(&camera)` still wins.
 
-Naming a default re-arms injection. If
+If
 [`no_default_camera`](https://fragmentcolor.org/api/scene/scene#no_default_camera)
 ran earlier, calling `set_default_camera` turns camera injection back on with
 the camera you pass.

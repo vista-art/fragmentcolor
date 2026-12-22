@@ -1,18 +1,18 @@
 # Scene::load
 
 Build a `Scene` from a serialized 3D file. Pass a **path** (`.gltf` or `.glb`)
-or in-memory **`.glb` bytes** straight to `Scene::load`. The format is
-inferred from the input, so there's nothing extra to name.
+or in-memory **`.glb` bytes** straight to `Scene::load`. The loader finds the
+format from the input.
 
 ## Images and Renderers
 
-`Scene::load` is synchronous and takes no `Renderer`. Each image stays as
-the file holds it, and every texture slot that reads it becomes a map of
-that one source on the resulting Materials.
+`Scene::load` is synchronous and takes no `Renderer`. Each image stays as the
+file holds it, and every texture slot that reads it becomes a map of that one
+source on the resulting Materials.
 [`Renderer::load`](https://fragmentcolor.org/api/core/renderer#load) decodes
-and uploads a copy of each map into that `Renderer`, so the Scene draws with
-every `Renderer` that loads it. On native targets the first render runs it
-for you; on the web, await it in each `Renderer` before its first render.
+and uploads a copy of each map into that `Renderer`, and the Scene draws with
+every `Renderer` that loads it. On native targets the first render runs it for
+you; on the web, await it in each `Renderer` before its first render.
 
 The materials keep each image encoded for as long as a map holds it:
 an image inside a `.glb` or a data URI keeps its file bytes, and an image in
@@ -47,19 +47,19 @@ cleanly and the loader ignores them.
 Each map samples the UV set its `texCoord` names, through its own
 `KHR_texture_transform`. The extension's `texCoord`, when it has one, wins
 over the texture's. A primitive without `TEXCOORD_1` takes its `TEXCOORD_0`
-values as `UV1`, so a map on set 1 samples the same UVs as set 0 there.
-Both material types sample two UV sets, so a texture that names `TEXCOORD_2`
-or above returns `SceneLoadError::Invalid`, naming the texture, such as
+values as `UV1`. A map on set 1 samples the same UVs as set 0 there. Both
+material types sample two UV sets, and a texture that names `TEXCOORD_2` or
+above returns `SceneLoadError::Invalid`, naming the texture, such as
 `occlusionTexture`.
 
 ## Samplers
 
 Each texture keeps its glTF sampler's filters and wrap modes, but the PBR
 material samples all five maps with one sampler. That sampler takes the
-options of the first texture in map order, base color first, so the
-other maps follow its wrap modes. A file whose base color texture clamps
-while a tiled normal map repeats draws the normal map clamped, and the
-edge texels smear across most of the surface.
+options of the first texture in map order, base color first, and the other
+maps follow its wrap modes. A file whose base color texture clamps while a
+tiled normal map repeats draws the normal map clamped, and the edge texels
+smear across most of the surface.
 
 ## Files the loader refuses
 

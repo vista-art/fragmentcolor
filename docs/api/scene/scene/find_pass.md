@@ -6,11 +6,11 @@ by name, returning `None` when nothing matches. Names come from
 loader assigned), and you can read one back with
 [`Pass::name`](https://fragmentcolor.org/api/core/pass#name).
 
-This is the name-addressed counterpart to
-[`get_pass`](https://fragmentcolor.org/api/scene/scene#get_pass), which
-addresses by index. Names aren't required to be unique; `find_pass` returns the
-first match in render order. The returned `Pass` is an Arc-shared clone, so
-configuring it drives the pass the Scene renders.
+To find one by index instead, use
+[`get_pass`](https://fragmentcolor.org/api/scene/scene#get_pass). Names aren't
+required to be unique; `find_pass` returns the first match in render order.
+The returned `Pass` is an Arc-shared clone: when you configure it, you
+configure the pass the Scene renders.
 
 ## Example
 

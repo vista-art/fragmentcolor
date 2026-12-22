@@ -17,7 +17,7 @@ use crate::texture::TextureClass;
 #[cfg(apple)]
 use crate::{PassObject, UniformData};
 use crate::{ShaderObject, SurfaceError, Target, TargetFrame};
-use draws::{PREVIEW_TRIES, PassDraws};
+use draws::PREVIEW_TRIES;
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 
@@ -190,13 +190,14 @@ impl RenderContext {
         if draws_frame {
             self.check_owner(target)?;
         }
-        let draws = pass_list
+        let mut draws = pass_list
             .iter()
             .map(|pass| match pass.is_compute() {
-                true => self.plan_compute(pass).map(|()| PassDraws::default()),
+                true => self.plan_compute(pass),
                 false => self.plan_pass(pass),
             })
             .collect::<Result<Vec<_>, _>>()?;
+        self.check_lengths(&draws)?;
 
         if draws_frame {
             *acquired = Some(self.acquire_frame(target)?);
@@ -214,6 +215,10 @@ impl RenderContext {
             self.start_lights();
         }
 
+        // Nothing refuses the render from here on but the GPU or a target that changed,
+        // so only a render that draws touches the storage roots.
+        self.settle_roots(&mut draws)?;
+
         // Metal can run work submitted later, a readback copy or a pass of the next render,
         // before a compute pass's texture atomics land, so it read zeros or a partial count.
         // So on macOS and iOS the commands end after such a pass, and the GPU finishes them
@@ -223,7 +228,7 @@ impl RenderContext {
         for (pass, draws) in pass_list.iter().zip(&draws) {
             let pass = pass.as_ref();
             if pass.is_compute() {
-                self.process_compute_pass(&mut encoder, pass)?
+                self.process_compute_pass(&mut encoder, pass, draws)?
             } else if let Some(frame) = frame {
                 self.process_render_pass(&mut encoder, pass, frame, draws)?
             }

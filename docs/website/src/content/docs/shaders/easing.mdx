@@ -8,7 +8,7 @@ eased output, also typically in `[0, 1]`, that you use to animate
 properties non-linearly. The standard naming convention from Robert
 Penner's classic library is preserved here: `in_*` curves accelerate
 from rest, `out_*` curves decelerate to rest, and `in_out_*` curves do
-both — easing in for the first half of the duration and easing out
+both, easing in for the first half of the duration and easing out
 for the second.
 
 Every entry below is a single pure WGSL function in the registry. Pull
@@ -44,7 +44,7 @@ fn in_back(t: f32) -> f32
 
 ## in_cubic
 
-`t^3` — slow start, steep finish.
+`t^3`: slow start, steep finish.
 
 ```wgsl
 fn in_cubic(t: f32) -> f32
@@ -108,7 +108,7 @@ fn in_out_quart(t: f32) -> f32
 
 ## in_out_sine
 
-`-(cos(pi t) - 1) / 2` — the smoothest of the standard S-curves.
+`-(cos(pi t) - 1) / 2`: the smoothest of the standard S-curves.
 
 ```wgsl
 fn in_out_sine(t: f32) -> f32
@@ -118,7 +118,7 @@ fn in_out_sine(t: f32) -> f32
 
 ## in_quad
 
-`t^2` — gentle slow start.
+`t^2`: gentle slow start.
 
 ```wgsl
 fn in_quad(t: f32) -> f32
@@ -128,7 +128,7 @@ fn in_quad(t: f32) -> f32
 
 ## in_quart
 
-`t^4` — much slower start than `in_quad`, holds near zero longer.
+`t^4`: much slower start than `in_quad`, holds near zero longer.
 
 ```wgsl
 fn in_quart(t: f32) -> f32
@@ -138,7 +138,7 @@ fn in_quart(t: f32) -> f32
 
 ## in_sine
 
-`1 - cos(t * pi/2)` — quarter-sine ramp in.
+`1 - cos(t * pi/2)`: quarter-sine ramp in.
 
 ```wgsl
 fn in_sine(t: f32) -> f32
@@ -181,7 +181,7 @@ fn out_bounce(t: f32) -> f32
 
 ## out_cubic
 
-`1 - (1 - t)^3` — fast start, smooth landing.
+`1 - (1 - t)^3`: fast start, smooth landing.
 
 ```wgsl
 fn out_cubic(t: f32) -> f32
@@ -212,7 +212,7 @@ fn out_expo(t: f32) -> f32
 
 ## out_quad
 
-`1 - (1 - t)^2` — gentle landing.
+`1 - (1 - t)^2`: gentle landing.
 
 ```wgsl
 fn out_quad(t: f32) -> f32
@@ -222,7 +222,7 @@ fn out_quad(t: f32) -> f32
 
 ## out_quart
 
-`1 - (1 - t)^4` — sharper deceleration than `out_quad`, very gentle
+`1 - (1 - t)^4`: sharper deceleration than `out_quad`, very gentle
 final approach.
 
 ```wgsl
@@ -233,7 +233,7 @@ fn out_quart(t: f32) -> f32
 
 ## out_sine
 
-`sin(t * pi/2)` — quarter-sine ramp out.
+`sin(t * pi/2)`: quarter-sine ramp out.
 
 ```wgsl
 fn out_sine(t: f32) -> f32

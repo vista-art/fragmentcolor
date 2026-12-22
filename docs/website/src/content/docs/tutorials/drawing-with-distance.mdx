@@ -24,17 +24,17 @@ export const region = (step, name) =>
 
 A triangle on the GPU is three corners and a rule for filling the space between them. That covers anything with corners. A circle has none, and neither does the soft bridge where a circle melts into a star.
 
-This tutorial draws shapes the other way around. Every pixel runs the same small function and answers one question for itself: how far am I from the shape? The sign of the answer says inside or outside. Its size says how far. With that one number we draw a circle, a box and a star, merge them, paint them with contour lines, and set them moving with time and the pointer. The last step rebuilds the Shapes demo from the [playground](/), the live editor on this site.
+In this tutorial we draw shapes the other way around. Put yourself in the place of a single pixel and ask one question: how far am I from the shape? The sign of the answer tells you whether you're inside or outside, and its size tells you how far. With that one number we draw a circle, a box and a star, merge them, paint them with contour lines, and set them moving with time and the pointer. In the last step we rebuild the Shapes demo from the [playground](/), the live editor on this site.
 
-The [Hello, million triangles!](/tutorials/hello-triangle/) page comes first, and this one assumes you know what `Shader::new`, `set` and `render` do.
+On the program side you need three calls: `Shader::new` to compile a shader, `set` to fill in one of its inputs by name, and `render` to draw a frame. To meet them one at a time, see [Hello, million triangles!](/tutorials/hello-triangle/).
 
 ## Every pixel gets a coordinate
 
-A fragment shader runs once per pixel it covers, so the first job is to cover all of them. One oversized triangle does it. Its corners sit at `(-1, -1)`, `(3, -1)` and `(-1, 3)` in the `[-1, 1]` space from the hello triangle tutorial, and its long edge runs exactly through the canvas corner at `(1, 1)`, which puts the whole canvas inside it. The GPU clips the parts that hang off the edges and runs the fragment stage for every pixel that's left.
+A fragment shader is a small program that picks a color, once for every pixel we cover. The first job is to cover all of them, and one oversized triangle is enough. The GPU measures the canvas from `-1` to `1` along both axes, and in that space we put the corners at `(-1, -1)`, `(3, -1)` and `(-1, 3)`. The long edge then runs exactly through the canvas corner at `(1, 1)`, with the whole canvas inside the triangle. The GPU clips the parts that hang off the edges and runs the fragment stage for every pixel that's left.
 
 <Code lang="wgsl" code={region("01-coordinates", "triangle").rust} />
 
-Every later step keeps this vertex stage and changes only the fragment stage.
+We keep this vertex stage in every later step and change only the fragment stage.
 
 The vertex stage writes `@builtin(position)` in that `[-1, 1]` space. By the time the fragment stage reads it, the GPU has converted it to pixels: `xy` counts from the top left corner of the canvas, with y growing downward. The GPU samples each pixel at its center, so on an 800 by 600 canvas the top left pixel reads `(0.5, 0.5)` and the bottom right one reads `(799.5, 599.5)`.
 
@@ -68,49 +68,49 @@ Pixels make an awkward unit for drawing. A circle 100 pixels wide spans a third 
   <Label at={[690, 295]} anchor="end" code small>0.67</Label>
 </Figure>
 
-That gives `p`. Where both of its coordinates run from `-0.5` to `0.5` lies the unit square, which always fits the canvas exactly along the shorter side. Painted as a color, `p.x` drives red and `p.y` drives green, at full strength inside the unit square and at 30 percent past its edges.
+That gives `p`. Where both of its coordinates run from `-0.5` to `0.5` lies the unit square, which always fits the canvas exactly along the shorter side. To see it, let's paint it as a color, with red from `p.x` and green from `p.y`, at full strength inside the unit square and at 30 percent past its edges.
 
 <Code lang="wgsl" code={region("01-coordinates", "paint").rust} />
 
 <Demo file="drawing-with-distance/01-coordinates/example.rs" />
 
-The bright square keeps its shape at any window size, and only the dim margins grow. Dividing x by the width and y by the height would have stretched it, the way the hello triangle did before its tutorial fixed the aspect ratio.
+The bright square keeps its shape at any window size, and only the dim margins grow. Had we divided x by the width and y by the height, it would have stretched along with the canvas.
 
-On the host, `setup` builds the shader once from `SHADER`, the string that holds the WGSL above:
+On the host, the program around the shader, we build the shader once in `setup` from `SHADER`, the string that holds the WGSL above:
 
 <Snippet file="drawing-with-distance/01-coordinates/example.rs" region="setup" />
 
-and `frame` runs on every redraw, with `size` holding the canvas size in pixels as `[width, height]`:
+and draw it in `frame`, which runs on every redraw. `size` is the canvas size in pixels, as `[width, height]`:
 
 <Snippet file="drawing-with-distance/01-coordinates/example.rs" region="frame" />
 
-Something has to call them. In the Rust programs, a small `winit` loop calls `frame` whenever the window needs a new image, and on this page each demo canvas does the same. The playground's programs use this layout too. From step to step, the shader changes and the list of uniforms grows, while the loop stays put. Each step's complete Rust program and its JavaScript port are in [`docs/tutorials/drawing-with-distance`](https://github.com/vista-art/fragmentcolor/tree/main/docs/tutorials/drawing-with-distance), and this command runs the first one:
+Something has to call them. In the Rust programs, a small `winit` loop calls `frame` whenever the window needs a new image, and on this page each demo canvas does the same. The playground's programs use this layout too. From step to step, the shader changes and the list of uniforms grows, while the loop stays put. Each step's complete Rust program and its JavaScript port are in [`docs/tutorials/drawing-with-distance`](https://github.com/vista-art/fragmentcolor/tree/main/docs/tutorials/drawing-with-distance), and you can run the first one with this command:
 
 ```bash
 ./fc example tutorial_drawing_with_distance_coordinates
 ```
 
-One line of `fs_main` already measures a distance. `max(abs(p.x), abs(p.y))` is the distance from the middle along whichever axis reaches farther, which makes it `0.5` all around the edge of the unit square. Comparing it with `0.5` decides inside or outside. That line holds the whole idea of this tutorial.
+Without noticing, we already measured a distance in one line of `fs_main`. `max(abs(p.x), abs(p.y))` is the distance from the middle along whichever axis reaches farther, which makes it `0.5` all around the edge of the unit square. We compared it with `0.5` to tell inside from outside, and that's the whole idea of this tutorial.
 
 ## A circle is a distance
 
-`length(p)` is the distance from `p` to the origin. Subtracting a radius from it gives a circle:
+`length(p)` is the distance from `p` to the origin. To get a circle, subtract a radius from it:
 
 <Code lang="wgsl" code={region("02-circle", "paint").rust} />
 
 Points on the circle get `0.0`. Inside, the numbers turn negative and bottom out at `-0.3` in the center; outside, they keep growing toward the corners of the canvas. The size of `d` is how far `p` lies from the circle's outline, and its sign tells you which side you're on. A function that gives that signed number for every point of the plane is a **signed distance field**, or SDF.
 
-To see the field, `show` paints the sign and adds a stripe every `0.05` units of distance:
+To see the field, we paint the sign and add a stripe every `0.05` units of distance, all in `show`:
 
 <Code lang="wgsl" code={region("02-circle", "show").rust} />
 
-`select(a, b, condition)` returns `b` where the condition holds and `a` elsewhere, which paints magenta where `d` is negative. Every `0.05` units, `fract(d * 20.0)` climbs from `0.0` to `1.0`. `step(0.5, x)` is `0.0` while `x` stays below `0.5` and `1.0` after, and it turns each climb into a dark half and a light half.
+`select(a, b, condition)` returns `b` where the condition holds and `a` elsewhere, which is how we paint magenta where `d` is negative. Every `0.05` units, `fract(d * 20.0)` climbs from `0.0` to `1.0`. `step(0.5, x)` is `0.0` while `x` stays below `0.5` and `1.0` after, and it turns each climb into a dark half and a light half.
 
 <Demo file="drawing-with-distance/02-circle/example.rs" />
 
 Magenta meets azure exactly where `d` crosses zero. That line is the circle.
 
-Six dark stripes run from the edge to the center, one for every `0.05` of the radius. Outside, the rings keep their spacing all the way to the borders of the canvas, and counting them back from any spot to the outline reads off that spot's distance.
+Six dark stripes run from the edge to the center, one for every `0.05` of the radius. Outside, the rings keep their spacing all the way to the borders of the canvas, and you can count them back from any spot to the outline to read its distance.
 
 <Figure src="/tutorials/drawing-with-distance/circle-field.webp" height={420} alt="The circle's distance field in stripes, with three points marked. A point outside the circle has an arrow to the nearest point of the edge, labeled d = 0.19. A point inside has an arrow out to the edge, labeled d = -0.14. A callout marks the edge itself as d = 0, and the center reads d = -0.3." caption="Each value is the length of its arrow to the circle's edge, negative inside.">
   <Dot at={pixel([0.45, 0.2])} />
@@ -122,9 +122,9 @@ Six dark stripes run from the edge to the center, one for every `0.05` of the ra
   <Arrow from={[150, 70]} to={circleEdge([-0.6, 0.6], 0.3)} label="d = 0" labelAt="start" tone="mark" code />
 </Figure>
 
-A circle moves when the point does: `length(p - c) - r` is a circle of radius `r` centered on `c`. Every shape on this page measures from `p` minus its position. Size works in reverse. Dividing `p` by `2.0` before measuring draws the circle twice as large, and multiplying the result by `2.0` keeps it a true distance: `(length(p / 2.0) - r) * 2.0`.
+To move the circle, we move the point instead: `length(p - c) - r` is a circle of radius `r` centered on `c`. We measure every shape on this page from `p` minus its position. Size works in reverse: to draw the circle twice as large, divide `p` by `2.0` before measuring, then multiply the result by `2.0` to keep it a true distance: `(length(p / 2.0) - r) * 2.0`.
 
-The shader library ships this function as [`sdf2d/circle`](/shaders/sdf2d/#circle):
+You'll find this function in the shader library as [`sdf2d/circle`](/shaders/sdf2d/#circle):
 
 ```wgsl
 fn circle(p: vec2<f32>, r: f32) -> f32 {
@@ -132,18 +132,18 @@ fn circle(p: vec2<f32>, r: f32) -> f32 {
 }
 ```
 
-From here on we import it by slug, the way the hello triangle tutorial imported `noise/simplex2`.
+From here on we import it by that name, its **slug**, instead of writing it out.
 
 ## Corners: a box and a star
 
-A box makes the question harder, because the nearest point might lie on an edge or on a corner. Symmetry does most of the work. A box centered on the origin looks the same in all four quarters of the plane, so `abs(p)` folds every point into the top right quarter, and the function only has to handle that one.
+A box makes the question harder, because the nearest point might lie on an edge or on a corner. Symmetry helps. A box centered on the origin looks the same in all four quarters of the plane, and we can fold every point into the top right quarter with `abs(p)` and handle only that one.
 
 <Code lang="wgsl" code={region("03-box-and-star", "box").rust} />
 
 `q` says how far the point sits past the right edge (`q.x`) and past the top edge (`q.y`). A negative value means it hasn't reached that edge yet.
 
 - Outside the box, at least one of them is positive. `max(q, vec2<f32>(0.0))` zeroes the negative one, and the `length` of what's left is the distance to the nearest edge, or to the corner when both are positive.
-- Inside, both are negative. The nearest edge is the one with the larger value, `max(q.x, q.y)`, and wrapping it in `min(..., 0.0)` silences that term outside the box.
+- Inside, both are negative. The nearest edge is the one with the larger value, `max(q.x, q.y)`, and we wrap it in `min(..., 0.0)` to silence that term outside the box.
 
 At any point one of the two terms is zero, and the sum is the other one.
 
@@ -165,17 +165,17 @@ At any point one of the two terms is zero, and the sum is the other one.
 
 Inigo Quilez publishes this form of the box, with exact distances for dozens of other shapes and a live example for each, on his page of [2D distance functions](https://iquilezles.org/articles/distfunctions2d/). The [history](#where-distance-fields-come-from) at the end of this page tells how the technique reached shaders.
 
-The star repeats the trick twice. Rotating by whole arm angles brings every point into the wedge of a single arm, and mirroring across that arm's middle line leaves one straight edge to measure. Its exact distance is Quilez's own derivation, and the shader library includes his version as [`sdf2d/star`](/shaders/sdf2d/#star). It takes `star(p, r, n, m)`. `r` is the distance from the center to each tip, and `n` counts the arms as a `u32`, which is why the call below writes `5u`. `m` runs from `2.0` to `n`: at `2.0` the star is a plain pentagon, and larger values carve the valleys deeper.
+For the star, we use the trick twice. First we rotate every point by whole arm angles into the wedge of a single arm. Then we mirror it across that arm's middle line, which leaves one straight edge to measure. Quilez derived the exact distance, and his version is in the shader library as [`sdf2d/star`](/shaders/sdf2d/#star). You call it as `star(p, r, n, m)`. `r` is the distance from the center to each tip, and `n` is the number of arms as a `u32`, which is why we write `5u` below. `m` runs from `2.0` to `n`: at `2.0` the star is a plain pentagon, and larger values carve the valleys deeper.
 
-Keeping the smaller of the two distances draws both shapes at once. The next section shows why `min` works.
+To draw both shapes at once, we keep the smaller of the two distances. The next section explains why `min` works.
 
 <Code lang="wgsl" code={region("03-box-and-star", "paint").rust} />
 
-The box you wrote and the imported star end up in the same program. `setup` names the slug next to the WGSL:
+The box you wrote and the imported star end up in the same program. In `setup`, we list the slug next to the WGSL:
 
 <Snippet file="drawing-with-distance/03-box-and-star/example.rs" region="setup" />
 
-Rust, Python, Swift and Kotlin read slugs from a copy of the shader library built into FragmentColor. In the browser they come over the network, so JavaScript calls `Shader.fetch`, which downloads the slugs before it compiles the shader.
+In Rust, Python, Swift and Kotlin, slugs come from a copy of the shader library built into FragmentColor. In the browser they come over the network, and there you call `Shader.fetch`, which downloads them before it compiles the shader.
 
 <Demo file="drawing-with-distance/03-box-and-star/example.rs" />
 
@@ -226,7 +226,7 @@ The next picture holds one circle and one box in each quarter of the unit square
 
 One more `min`, on the last line of `fs_main`, gathers the four into one picture.
 
-This step imports the circle and the box from the library, along with the operations. `sdf2d/box` is the function you wrote, under the same name:
+This time we import the circle and the box from the library too, along with the operations. `sdf2d/box` is the function you wrote, under the same name:
 
 <Snippet file="drawing-with-distance/04-combine/example.rs" region="setup" />
 
@@ -234,17 +234,17 @@ This step imports the circle and the box from the library, along with the operat
 
 The two unions differ where the outlines cross. In the upper left, the circle meets the box at two sharp notches; in the lower right, the notches fill with curves. Inside the bite of the subtraction, the rings circle the center of the missing disc.
 
-`min`, `max` and `op_subtract` keep the zero line and the sign exact. Away from the edge the number can fall short of the true distance, inside a union for instance. Outlines read only the zero line. The fill gradient in the next section reads the number itself, and inside a union it can come out slightly off.
+`min`, `max` and `op_subtract` keep the zero line and the sign exact. Away from the edge the number can fall short of the true distance, inside a union for instance. You won't notice on an outline, which only needs the zero line. The fill gradient in the next section uses the number itself, and inside a union it can come out slightly off.
 
 ## Coloring the field
 
-The stripes in `show` are a debugging view. Quilez shades [his examples](https://iquilezles.org/articles/distfunctions2d/) with soft contour bands; this page lights the field its own way, in the three colors of the FragmentColor logo: magenta, violet and azure. This step draws the star, a box and a small circle set close enough to both that the smooth unions merge all three into one outline. Its `setup` pulls the shapes and the smooth union from the library:
+The stripes in `show` are a debugging view. Quilez shades [his examples](https://iquilezles.org/articles/distfunctions2d/) with soft contour bands. Here we light the field in the three colors of the FragmentColor logo: magenta, violet and azure. We draw the star, a box and a small circle, set close enough to both that the smooth unions merge all three into one outline. The shapes and the smooth union come from the library:
 
 <Snippet file="drawing-with-distance/05-color/example.rs" region="setup" />
 
 <Code lang="wgsl" code={region("05-color", "scene").rust} />
 
-Every line that writes `color` adds one layer:
+Every time we write to `color`, we add one layer:
 
 <Code lang="wgsl" code={region("05-color", "color").rust} />
 
@@ -257,28 +257,28 @@ Every line that writes `color` adds one layer:
 
 1. The backdrop is the site's near-black. `max(d, 0.0)` zeroes `d` inside the shapes and gives `outside`, and `exp(-10.0 * outside)` is `1.0` on the edge and drops to a tenth of that about `0.23` units out, which wraps every outline in an azure glow.
 2. `pixel_size` is `fwidth(d)`, how much `d` changes from this pixel to its neighbors: the width of one pixel, measured as a distance. `fract(d * 20.0 + 0.5) - 0.5` says how far `d` sits from the nearest multiple of `0.05`, in units of `0.05`, and dividing by `20.0 * pixel_size` turns that into pixels. `smoothstep(a, b, x)` is `0.0` below `a`, `1.0` above `b` and a smooth ramp between. `1.0 - smoothstep(0.5, 1.5, ring)` therefore keeps only the pixels within about a pixel of a multiple: a thin ring every `0.05` units. Each ring joins points at the same distance from the shapes, like the height lines on a hiking map, and `exp(-3.0 * outside)` fades the rings more slowly than the glow.
-3. `select` swaps everything inside the shapes for a fill. `smoothstep(0.0, 0.12, -d)` rises from `0.0` at the edge to `1.0` at a depth of `0.12`, and `mix` turns that into violet by the outline and magenta deep inside.
+3. With `select`, we swap everything inside the shapes for a fill. `smoothstep(0.0, 0.12, -d)` rises from `0.0` at the edge to `1.0` at a depth of `0.12`, and `mix` turns that into violet by the outline and magenta deep inside.
 4. Mixing toward white by `1.0 - smoothstep(0.5 * pixel_size, 1.5 * pixel_size, abs(d))` draws the outline: full white within half a pixel of the edge, gone past one and a half, a line about two pixels wide.
 
 <Demo file="drawing-with-distance/05-color/example.rs" />
 
-Each layer reads one property of the field. The fill says inside and its gradient how deep, the white line traces the edge, and the glow and the rings give the distance outside. Because both the rings and the outline measure in pixels through `fwidth`, they stay thin on a phone, on a 4K monitor and at any zoom, and the shader never reads `resolution` to keep them that way.
+Look at what each layer tells you about the field. The fill means inside, and its gradient how deep. The white line is the edge, and the glow and the rings give you the distance outside. We sized the rings and the outline in pixels through `fwidth`, which keeps them thin on a phone, on a 4K monitor and at any zoom, without ever reading `resolution`.
 
 ## Time
 
-Animation takes one more input: the seconds since the program started. It's a uniform like `resolution`, at `@binding(1)`:
+To animate, we need one more input: the seconds since the program started. It's a uniform like `resolution`, at `@binding(1)`:
 
 <Code lang="wgsl" code={region("06-time", "uniforms").rust} />
 
-`frame` receives the time from its caller and sets it on every redraw, next to the resolution:
+We get the time as an argument of `frame` and set it on every redraw, next to the resolution:
 
 <Snippet file="drawing-with-distance/06-time/example.rs" region="frame" />
 
-In the shader, time moves the star and the box:
+In the shader, we use it to move the star and the box:
 
 <Code lang="wgsl" code={region("06-time", "scene").rust} />
 
-`rotate2(p, a)` from [`map/rotate2`](/shaders/map/#rotate2) turns a point counterclockwise around the origin by `a` radians. Applied to every point with `time * 0.4` as the angle, it rotates the coordinates the star measures from, which spins the star itself the other way: clockwise, once around in about 16 seconds. `0.05 * sin(time)` lifts and lowers the box by `0.05` units on a 6.3 second cycle. With `rotate2` in use, the slug list grows by one:
+`rotate2(p, a)` from [`map/rotate2`](/shaders/map/#rotate2) turns a point counterclockwise around the origin by `a` radians. When we apply it to every point with `time * 0.4` as the angle, we rotate the coordinates the star is measured from, and the star itself spins the other way: clockwise, once around in about 16 seconds. With `0.05 * sin(time)`, the box goes up and down by `0.05` units on a 6.3 second cycle. With `rotate2` in use, the slug list grows by one:
 
 <Figure height={340} alt="A five-pointed star drawn twice around one center. The dashed one stands upright; the solid one is turned clockwise. A point p sits on the top tip of the turned star, and an arc arrow carries it counterclockwise by the angle a to the point q on the top tip of the upright star." caption="`star` receives `q`, the pixel `p` rotated counterclockwise by `a`, and the star on screen comes out turned clockwise.">
   <Path d={rotation.upright} tone="muted" dashed />
@@ -295,7 +295,7 @@ In the shader, time moves the star and the box:
 
 <Snippet file="drawing-with-distance/06-time/example.rs" region="setup" />
 
-The rings move too. Subtracting time inside `fract` slides each one outward:
+We can move the rings too. To slide each one outward, subtract time inside `fract`:
 
 <Code lang="wgsl" code={region("06-time", "ripple").rust} />
 
@@ -305,39 +305,39 @@ A ring sits wherever `d * 20.0 - 0.5 * time` lands on a whole number. As `time` 
 
 ## The pointer and the knobs
 
-Two kinds of input remain: the pointer, and six settings to tune by hand. With `resolution` and `time`, that makes nine uniforms, enough to gather into a struct. `shader.set` names a field with a dot: `"u.time"`, `"u.pointer"`.
+Two kinds of input remain: the pointer, and six settings to tune by hand. With `resolution` and `time`, that makes nine uniforms, enough to gather into a struct. To set a field, write its name after a dot: `"u.time"`, `"u.pointer"`.
 
 <Code lang="wgsl" code={region("07-pointer", "params").rust} />
 
-Moving `resolution` into the struct turns each `resolution` in `center` into `u.resolution`:
+With `resolution` in the struct, we write `u.resolution` in `center`:
 
 <Code lang="wgsl" code={region("07-pointer", "center").rust} />
 
-The playground gives a control to every value its `setup` sets and its `frame` leaves alone. A `// min..max` comment after the field, like the ones on `blend`, `rings` and `glow`, becomes the slider's range, and a `vec3<f32>` whose name contains `color` or `tint` gets a color picker instead. On the GPU the comments do nothing, and in your own program those fields are plain values, set once in `setup`:
+In the playground, you get a control for every value we set in `setup` and leave alone in `frame`. To give a slider its range, write a `// min..max` comment after the field, like the ones on `blend`, `rings` and `glow`. A `vec3<f32>` whose name contains `color` or `tint` gets a color picker instead. The comments mean nothing to the GPU, and in your own program those fields are plain values, set once in `setup`:
 
 <Snippet file="drawing-with-distance/07-pointer/example.rs" region="setup" />
 
-Like `time`, the pointer arrives in `frame` as an argument, and `frame` sets it along with the other two inputs that change while the program runs:
+Like `time`, the pointer arrives in `frame` as an argument, and we set it along with the other two inputs that change while the program runs:
 
 <Snippet file="drawing-with-distance/07-pointer/example.rs" region="frame" />
 
-Where the position comes from depends on the platform. In the Rust program, `winit` reports each cursor move in the window's physical pixels, and the loop hands the latest one to `frame`. On this page, each demo listens for `pointermove` on its canvas, subtracts the element's position on the page and scales from CSS units to the drawing buffer's own resolution; the playground's `index.js` tab shows that code. Until the pointer first moves over the demo, both supply its middle instead. Python, Swift and Kotlin read the pointer from their own toolkits, such as a `rendercanvas` `pointer_move` event, a UIKit touch or an Android `MotionEvent`, and may need the same conversion to the surface's pixels.
+Where the position comes from depends on the platform. In the Rust program, `winit` reports each cursor move in the window's physical pixels, and the loop hands the latest one to `frame`. On this page, each demo listens for `pointermove` on its canvas, subtracts the element's position on the page and scales from CSS units to the drawing buffer's own resolution; the playground's `index.js` tab shows that code. Until you move the pointer over the demo, both use its middle instead. In Python, Swift and Kotlin, you read the pointer from your own toolkit, such as a `rendercanvas` `pointer_move` event, a UIKit touch or an Android `MotionEvent`, and may have to convert it to the surface's pixels the same way.
 
-Pointer positions count from the top left corner with y growing downward, the same space `@builtin(position)` uses. `center` converts them like any pixel, and one subtraction parks the circle under the pointer:
+Pointer positions count from the top left corner with y growing downward, the same space `@builtin(position)` uses. We convert them with `center` like any pixel, then park the circle under the pointer with one subtraction:
 
 <Code lang="wgsl" code={region("07-pointer", "paint").rust} />
 
 <Demo file="drawing-with-distance/07-pointer/example.rs" />
 
-The circle follows the pointer across the canvas, and whenever it comes within `blend` of the star or the box, the outlines reach for each other.
+Take the circle for a walk. When you bring it within `blend` of the star or the box, you'll see the outlines reach for each other.
 
 ## The Shapes demo
 
-The playground's Shapes demo is this program with a few changes: a hexagon from `sdf2d/hexagon` in place of the box, the two shapes at `x = -0.3` and `x = 0.3`, and the pointer field named `mouse`. It also computes `p` from a value the vertex stage passes down, which gives the same coordinates as `center`. Its sliders take their ranges from the same `// min..max` comments. Near `0.4`, `blend` fuses the shapes; at `5`, `rings` leaves a fifth of a unit between neighbors, and the three color pickers recolor the fill, rim and glow. The `shader.wgsl` and `main.js` tabs are editable and rebuild as you type, the language tabs follow your edits, and **+ Add** brings in more slugs from the shader library.
+The playground's Shapes demo is this program with a few changes: a hexagon from `sdf2d/hexagon` in place of the box, the two shapes at `x = -0.3` and `x = 0.3`, and the pointer field named `mouse`. It also computes `p` from a value the vertex stage passes down, which gives the same coordinates as `center`. Its sliders take their ranges from the same `// min..max` comments. Try `blend` near `0.4` to fuse the shapes, or `rings` at `5` to leave a fifth of a unit between neighbors. The three color pickers are for the fill, rim and glow. You can also edit the `shader.wgsl` and `main.js` tabs, which rebuild as you type, and read the same program in the other language tabs. For more slugs from the shader library, press **+ Add**.
 
 <Playground demos={["shapes"]} />
 
-`center` keeps its job through all seven steps, and only what follows it changes. A pixel goes in as `p` and comes out as a color, and noise, fractals and lighting fit in the same place.
+We kept `center` through all seven steps and only changed what follows it. A pixel goes in as `p` and comes out as a color, and noise, fractals and lighting fit in the same place.
 
 ## Where distance fields come from
 
@@ -351,4 +351,4 @@ Text brought distance fields to everyday screens. At Mitsubishi Electric Researc
 
 In the same years, real-time shaders took up the idea. Demoscene programmers, who fit whole animations into tiny programs, marched rays through distance fields the way sphere tracing does, and in 2004 Keenan Crane rendered 3D slices of [quaternion Julia sets](https://www.cs.cmu.edu/~kmcrane/Projects/QuaternionJulia/), fractals that live in four dimensions, in a GPU fragment program. [Inigo Quilez](https://iquilezles.org/) carried the technique to a wide audience. His NVScene 2008 talk, [*Rendering Worlds with Two Triangles with raytracing on the GPU in 4096 bytes*](https://iquilezles.org/articles/nvscene2008/), explained how 4 KB demos raymarch whole worlds through distance fields. The articles that followed work out the exact 2D distances and the [smooth minimum](https://iquilezles.org/articles/smin/) on this page, and in 2013 he and Pol Jeremias created [Shadertoy](https://www.shadertoy.com/), where people share shaders drawn this way. His [article on raymarching distance fields](https://iquilezles.org/articles/raymarchingdf/) traces that earlier work in detail.
 
-From his catalog this page takes the box and star distances and the smooth minimum. More of his shapes, from the rhombus to the trapezoid, are in the shader library under [`sdf2d/`](/shaders/sdf2d/).
+The box and star distances and the smooth minimum on this page come from his catalog. You'll find more of his shapes, from the rhombus to the trapezoid, in the shader library under [`sdf2d/`](/shaders/sdf2d/).

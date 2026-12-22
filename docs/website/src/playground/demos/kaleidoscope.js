@@ -3,7 +3,7 @@
 export default {
   id: "kaleidoscope",
   title: "Kaleidoscope",
-  summary: "Map functions bend the coordinates before any pattern is drawn. The pointer sets the twirl center, repeated in every mirror segment.",
+  summary: "A pattern drawn on coordinates that were already folded, mirrored and twirled. Pick the center of the twirl with the pointer, and find it again in every mirror segment.",
   category: "Shaders",
   thumbnail: "/playground/thumbs/kaleidoscope.webp",
   kind: "fragment",

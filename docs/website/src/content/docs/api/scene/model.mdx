@@ -1,6 +1,6 @@
 ---
 title: Model
-description: "A `Model` pairs a [Mesh](/api/geometry/mesh) with a [Material](/api/scene/material) and adds a per-Model 4×4 transform. It's the unit you actually add to a `Pass` when rendering 3D content. The Mesh holds the geometry and the Material the shading, while the Model places them in the world."
+description: "A `Model` pairs a [Mesh](/api/geometry/mesh) with a [Material](/api/scene/material) and adds a per-Model 4×4 transform. It's what you add to a `Pass` to render 3D content. The Mesh holds the geometry and the Material the shading, while the Model places them in the world."
 category: scene
 categoryLabel: Scene
 sidebar:
@@ -13,9 +13,9 @@ import { Code, Tabs, TabItem, Aside } from "@astrojs/starlight/components";
 
 A `Model` pairs a [Mesh](/api/geometry/mesh) with a
 [Material](/api/scene/material) and adds a per-Model
-4×4 transform. It's the unit you actually add to a `Pass` when rendering 3D
-content. The Mesh holds the geometry and the Material the shading, while the
-Model places them in the world.
+4×4 transform. It's what you add to a `Pass` to render 3D content. The Mesh
+holds the geometry and the Material the shading, while the Model places them
+in the world.
 
 Each `Model::new` takes ownership of the material it's given. Cloning the
 material before passing it in is cheap: a clone shares the handle and copies
@@ -30,7 +30,7 @@ the same Shader and Mesh into one instance buffer and draws them in one
 instanced call. `Blend` Models draw one at a time, back to front, since
 their order matters.
 
-For the fan-out case (one Material, many positioned items), the pattern is:
+To draw many items with one Material, share the Mesh and the Material between their Models:
 
 ```text
 template = PbrMaterial::new().base_color(...)
@@ -40,12 +40,11 @@ for each item:
   pass.add(&model)
 ```
 
-Each step runs as rarely as it can: one pipeline per shader, one set of
-bind groups per pass and one draw per Mesh. Give every Model the same
-`mesh.clone()` to draw them all in one call: `Mesh::clone` shares the
-handle, so the Models share one Mesh. A transform changed after
-`pass.add(&model)` shows up on the next render, without adding the Model
-again.
+Each step runs as rarely as it can: one pipeline per shader, one set of bind
+groups per pass and one draw per Mesh. To draw every Model in one call, give
+them all the same `mesh.clone()`, which shares the handle. If you change a
+transform after `pass.add(&model)`, you'll see it on the next render without
+adding the Model again.
 
 
 ## Methods
@@ -56,8 +55,8 @@ again.
 ### Model::material \{#material\}
 
 The [Material](/api/scene/material) the Model draws
-with: the same handle `Model::new` took, so a setter on it changes every
-Model that draws with that material.
+with: the same handle `Model::new` took. A setter on it changes every Model
+that draws with that material.
 
 In Rust it returns `&Material`, the enum with a variant per material type,
 such as `Material::Pbr(PbrMaterial)`, `Material::Toon(ToonMaterial)` or
@@ -174,9 +173,8 @@ lang="kotlin"
 
 ### Model::mesh \{#mesh\}
 
-Borrow the Mesh the Model owns. Useful for adding more vertices or instances
-to the geometry after construction without losing access through the Model
-handle.
+Borrow the Mesh the Model owns. Use it to add vertices or instances after you
+build the Model.
 
 #### Example
 
@@ -307,28 +305,26 @@ as the `model_0` to `model_3` instance attributes, the four columns of a
 `mat4x4<f32>`.
 
 If you want several Models that share a look, clone the material before each
-`Model::new`. A material clone shares the handle and copies nothing, so the
+`Model::new`. A material clone shares the handle and copies nothing. The
 Models share one bind-group setup, and Models whose meshes lay out their
-vertices alike share one pipeline. The transform belongs to
-the Model, not to the material's shader or the Mesh, so Models can share
-both. Models with the same material and Mesh draw in one instanced call.
+vertices alike share one pipeline. The transform belongs to the Model, not to
+the material's shader or the Mesh, and Models can share both. Models with the
+same material and Mesh draw in one instanced call.
 
-`PbrMaterial` reads six attributes from every vertex: a 3D position
-(`vec3`), `normal` (`vec3`), `uv0` (`vec2`), `color0` (`vec4`), `uv1`
-(`vec2`) and `tangent` (`vec4`). Each input finds its attribute by name,
-then by the location
-[`Vertex::set`](/api/geometry/vertex#set) gave the
-attribute, so a vertex that sets them under these names can set them in any
-order. An attribute under another name stands in for an input when it sits
+`PbrMaterial` reads six attributes from every vertex: a 3D position (`vec3`),
+`normal` (`vec3`), `uv0` (`vec2`), `color0` (`vec4`), `uv1` (`vec2`) and
+`tangent` (`vec4`). Each input finds its attribute by name, then by the
+location [`Vertex::set`](/api/geometry/vertex#set)
+gave the attribute. A vertex that sets them under these names can set them in
+any order. An attribute under another name stands in for an input when it sits
 at the input's location and fits its type. The shader has no default for any
-input, so `Scene.add` and `Pass.add` refuse a Model when an input finds no
+input. `Scene.add` and `Pass.add` refuse a Model when an input finds no
 attribute by either rule. The error names the input, or the attribute at the
 input's location when that attribute has the wrong type: a vertex that sets
 only `uv0` fails on `uv0`, which sits where `normal` is read. `Vertex::pbr`
-sets all five after the position to neutral values, and `.set(...)`
-replaces the ones your mesh has data for. The `model_0` to `model_3`
-columns come from the Model, not the mesh. A `Shader` of your own can use
-any layout.
+sets all five after the position to neutral values, and `.set(...)` replaces
+the ones your mesh has data for. The `model_0` to `model_3` columns come from
+the Model, not the mesh. A `Shader` of your own can use any layout.
 
 #### Example
 
@@ -431,10 +427,9 @@ lang="kotlin"
 ### Model::rotate \{#rotate\}
 
 Rotate the Model around `axis` (in local space) by `radians`. Post-multiplies
-the current transform by an axis-angle rotation, so a rotated-then-translated
-Model spins in place around its own origin rather than orbiting the world
-origin. The axis is normalized internally, so an axis of any length but 0
-turns the Model the same way.
+the current transform by an axis-angle rotation: a Model you have already
+moved spins in place around its own origin instead of orbiting the world
+origin. An axis of any length but 0 turns the Model the same way.
 
 An axis item or an angle that is NaN or an infinity returns
 `ModelError::NotFinite`, which names the call and the item, such as
@@ -562,14 +557,14 @@ lang="kotlin"
 ### Model::scale \{#scale\}
 
 Scale the Model by per-axis `factor` (in local space). Post-multiplies the
-current transform by a scale matrix, so the Model grows or shrinks around
-its own origin without sliding through space.
+current transform by a scale matrix. The Model grows or shrinks around its own
+origin.
 
-Unequal factors are fine: the built-in materials light a stretched Model
-the way its surfaces face. A negative factor mirrors the Model, which turns
-its faces' winding around on screen. A single-sided material then culls the
-outer faces, so give a mirrored Model a double-sided material, which lights
-them as the front.
+Unequal factors are fine: the built-in materials light a stretched Model the
+way its surfaces face. A negative factor mirrors the Model, which turns its
+faces' winding around on screen. A single-sided material then culls the outer
+faces. Give a mirrored Model a double-sided material, which lights them as the
+front.
 
 A factor that is NaN or an infinity returns `ModelError::NotFinite`, which
 names the call and the item, and the Model keeps its size. The other
@@ -692,14 +687,12 @@ lang="kotlin"
 
 ### Model::set_transform \{#set_transform\}
 
-Replace the Model's 4×4 transform wholesale, in column-major order. Useful
-when you already have a matrix from a math library or a glTF node and want
-to apply it directly without composing through `translate` / `rotate` /
-`scale`.
+Replace the Model's 4×4 transform, in column-major order. Use it when you
+already have a matrix, from a math library or a glTF node, instead of
+composing one with `translate`, `rotate` and `scale`.
 
-The renderer reads the new matrix on the next render, so a Model already
-added to a Pass or Scene moves without being added again. To read the
-current transform, see
+The renderer reads the new matrix on the next render, and you don't have to
+add the Model to its Pass or Scene again. To read the current transform, see
 [Model::transform](/api/scene/model#transform).
 
 A number that is NaN or an infinity returns `ModelError::NotFinite`, which
@@ -835,29 +828,26 @@ lang="kotlin"
 
 ### Model::set_visible \{#set_visible\}
 
-Toggle the Model in or out of the next frame. Hidden Models are skipped
-by the renderer in both the opaque-batched and blend-sorted draw paths;
-no Pass rebuild needed. Hiding a Model hides what its Material draws.
-The skip holds per shader and Mesh: a shader that draws any of the pass's
-Models skips the hidden Model's Mesh, unless a visible Model of the pass
-draws the same Mesh through the same shader, as Models that share a Mesh
-and a Material do. A shader of your own that draws none of the pass's Models,
-such as an outline, still draws the Mesh when it reads no Model columns
-(`model_0` to `model_3`). One that reads them makes `Renderer::render`
-return `MeshError::InvalidInstance`, which names the columns it reads,
-whether the Model is hidden or not.
+Toggle the Model in or out of the next frame. The renderer skips hidden
+Models, opaque or blended, and you don't have to rebuild the Pass. Hiding a
+Model hides what its Material draws. The skip holds per shader and Mesh: a
+shader that draws any of the pass's Models skips the hidden Model's Mesh,
+unless a visible Model of the pass draws the same Mesh through the same
+shader, as Models that share a Mesh and a Material do. A shader of your own
+that draws none of the pass's Models, such as an outline, still draws the Mesh
+when it reads no Model columns (`model_0` to `model_3`). One that reads them
+makes `Renderer::render` return `MeshError::InvalidInstance`, which names the
+columns it reads, whether the Model is hidden or not.
 
-The flag is Arc-shared with `ModelEntry` (the renderer's queue), so
-toggles take effect on the very next `Renderer::render` call. Cheap:
-one bool flip + one entry check during the draw-queue build.
+You'll see the change at the next `Renderer::render`, and it costs next to
+nothing.
 
 Typical uses:
 
-- LOD switches that hide whole sets of detail Models at a distance.
-- Level / chapter transitions that swap which subset of a Scene
-  renders without rebuilding the Scene.
-- Temporary hides for editor gizmos, debug helpers, or selection
-  highlights.
+- Hide whole sets of detail Models at a distance.
+- Swap which part of a Scene renders between levels, without rebuilding the
+  Scene.
+- Hide editor gizmos, debug helpers, or selection highlights for a while.
 
 #### Example
 
@@ -978,15 +968,14 @@ lang="kotlin"
 ### Model::transform \{#transform\}
 
 Read the Model's current 4×4 transform as its four columns of four numbers,
-the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other language
-(four `Float32Array`s in JavaScript).
-Column-major order matches WGSL's `mat4x4<f32>` layout, so `transform()[3]` holds
-the translation. The transform starts at the identity matrix and is modified by
-`set_transform`, `translate`, `rotate`, and `scale`.
+the `[[f32; 4]; 4]` Rust returns, and four lists of four in every other
+language (four `Float32Array`s in JavaScript). The order is column-major, as
+in WGSL's `mat4x4<f32>`, and `transform()[3]` holds the translation. The
+transform starts at the identity matrix and is modified by `set_transform`,
+`translate`, `rotate`, and `scale`.
 
-For the setter, see [Model::set_transform](/api/scene/model#set_transform).
-Rust doesn't allow getter/setter overloads on the same name, so the read
-side is `transform` and the write side is `set_transform`.
+To change it, see
+[Model::set_transform](/api/scene/model#set_transform).
 
 #### Example
 
@@ -1097,9 +1086,8 @@ lang="kotlin"
 ### Model::translate \{#translate\}
 
 Move the Model by `offset` in world coordinates. Pre-multiplies the current
-transform by a translation matrix, so the result is independent of the
-Model's current rotation. `translate([1, 0, 0])` always moves one unit
-along the world X axis.
+transform by a translation matrix. Whatever the Model's rotation,
+`translate([1, 0, 0])` moves it one unit along the world X axis.
 
 An item that is NaN or an infinity returns `ModelError::NotFinite`, which
 names the call and the item, and the Model stays where it was. The other
@@ -1228,9 +1216,7 @@ lang="kotlin"
 Read the current visibility flag. Returns `true` for newly-built Models;
 toggle with [`Model::set_visible`](/api/scene/model#set_visible).
 
-The renderer reads this every frame. Hidden Models are skipped in both
-the opaque-batched and blend-sorted draw paths without requiring a Pass
-rebuild.
+The renderer reads this on every frame and skips hidden Models.
 
 #### Example
 

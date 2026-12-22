@@ -7,9 +7,10 @@ describe a map.
 
 A material hands out one handle per map, such as
 [`PbrMaterial::base_color_map`](https://fragmentcolor.org/api/scene/pbrmaterial#base_color_map)
-or [`PbrMaterial::normal_map`](https://fragmentcolor.org/api/scene/pbrmaterial#normal_map).
-You don't build a `MaterialMap` yourself. Each setter writes into the
-material the map came from and returns the map, so the calls chain:
+or
+[`PbrMaterial::normal_map`](https://fragmentcolor.org/api/scene/pbrmaterial#normal_map).
+You don't build a `MaterialMap` yourself. Each setter writes into the material
+the map came from and returns the map for chaining:
 
 - [`texture`](https://fragmentcolor.org/api/scene/materialmap#texture) sets
   the texture, from a `Texture`, from any input `Renderer::create_texture`
@@ -19,9 +20,9 @@ material the map came from and returns the map, so the calls chain:
 - [`transform`](https://fragmentcolor.org/api/scene/materialmap#transform)
   scales, rotates and offsets the UVs.
 
-A map clones as a handle to the same material, as the material does, so a
-setter through any copy changes what every Model that draws with the
-material shows.
+A clone of a map is a handle to the same material, as a clone of the material
+is. A setter through any copy changes every Model that draws with the
+material.
 
 ## Example
 

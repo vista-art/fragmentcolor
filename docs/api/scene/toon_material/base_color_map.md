@@ -8,7 +8,7 @@ sets its texture, UV set and transform. Its sample multiplies
 [`transform`](https://fragmentcolor.org/api/scene/materialmap#transform).
 
 A source with no format of its own reads as sRGB in this map, as glTF's base
-color does. Unset, the map draws a 1×1 white default, so the material draws
+color does. Unset, the map draws a 1×1 white default, and the material draws
 its base color alone.
 
 ## Example

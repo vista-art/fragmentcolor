@@ -8,9 +8,8 @@ negative value or NaN returns `Err(LightError::NegativeRange(value))`
 regardless of kind, and the light keeps its range.
 
 A value of `0.0` means "unlimited", matching glTF `KHR_lights_punctual`'s
-default; positive values cut the contribution off smoothly past that
-distance. The new value propagates live to every shader the Light has
-already been wired into.
+default; positive values cut the contribution off smoothly past that distance.
+Every shader the Light reaches uses the new value at the next render.
 
 ## Example
 

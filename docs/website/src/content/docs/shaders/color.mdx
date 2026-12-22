@@ -1,6 +1,6 @@
 ---
 title: "Color"
-description: A catalog of color helpers in the FragmentColor shader registry — color-space conversions, grading, and tone mapping.
+description: A catalog of color helpers in the FragmentColor shader registry for color-space conversions, grading, and tone mapping.
 ---
 
 The `color/` registry collects small pure WGSL functions for color-space
@@ -9,7 +9,7 @@ single function you can pull into a composition by slug; the function
 itself never owns a vertex or fragment stage, so you decide how the result
 gets shown on screen.
 
-A typical use is to chain helpers in your fragment stage — convert into a
+A typical use is to chain helpers in your fragment stage: convert into a
 working space (sRGB or linear), reshape with grading or saturation, then
 tonemap before you write to the swap chain:
 
@@ -68,7 +68,7 @@ fn hsv_to_rgb(hsv: vec3<f32>) -> vec3<f32>
 ## hue_shift
 
 Rotate the hue of a linear-RGB color by `radians` via a YIQ-style rotation
-matrix. Cheap and stays in RGB — handy when you just need a wash without
+matrix. Cheap and stays in RGB, handy when you just need a wash without
 a round-trip through HSV.
 
 ```wgsl
@@ -102,7 +102,7 @@ fn lift_gamma_gain(c: vec3<f32>, lift: vec3<f32>, gamma: vec3<f32>, gain: vec3<f
 
 ## linear_srgb_to_oklab
 
-Linear-light sRGB to Björn Ottosson's OkLab — a perceptually uniform
+Linear-light sRGB to Björn Ottosson's OkLab, a perceptually uniform
 space. Ideal for interpolation, lightness adjustments, and chroma work.
 
 ```wgsl
@@ -146,7 +146,7 @@ fn oklab_to_linear_srgb(c: vec3<f32>) -> vec3<f32>
 
 ## oklch_to_linear_srgb
 
-OkLCh — polar OkLab with `(L, C, h)` and `h` in radians — to linear sRGB.
+OkLCh to linear sRGB. OkLCh is polar OkLab, `(L, C, h)` with `h` in radians.
 Lets you treat chroma and hue as independent axes when grading.
 
 ```wgsl
@@ -211,7 +211,7 @@ fn tonemap_aces(c: vec3<f32>) -> vec3<f32>
 ## tonemap_filmic
 
 The Jim Hejl / Richard Burgess-Dawson filmic curve. Outputs gamma-encoded
-values directly — no separate sRGB encode step needed.
+values directly, with no separate sRGB encode step.
 
 ```wgsl
 fn tonemap_filmic(c: vec3<f32>) -> vec3<f32>

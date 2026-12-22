@@ -8,11 +8,11 @@ is a single string, or an array of strings, of any of these shapes:
 - an `https://` URL pointing at a `.wgsl` file
 - a local file path ending in `.wgsl`, `.glsl`, `.frag`, or `.vert`
 
-When you pass an array, parts are deduplicated by source hash and concatenated
-in order before validation, so you can compose pure helper functions from the
-registry with your own source. The `enable`, `requires` and `diagnostic`
-directives a later part opens with move to the top, the only place WGSL takes
-them, so a helper can carry the `enable` it needs.
+Pass an array to combine helper functions from the registry with your own
+source. The parts are deduplicated by source hash and concatenated in order
+before validation. The `enable`, `requires` and `diagnostic` directives a
+later part opens with move to the top, the only place WGSL takes them. A
+helper can carry the `enable` it needs.
 
 If validation fails, the error message points at the line and column in the
 parts as written, joined in order by two line breaks. A shader that passes is
@@ -104,8 +104,7 @@ let shader = Shader::new([
 
 ## Web
 
-In WASM the constructor cannot perform network requests, because
-constructors cannot be async. Pass raw source strings to `new Shader([...])`,
-or use the async
-[Shader::fetch](https://fragmentcolor.org/api/core/shader#fetch)
-builder to resolve URLs and slugs over the browser's `fetch()`.
+On the web, the constructor can't download anything, because constructors
+can't be async. Pass raw source strings to `new Shader([...])`, or use the
+async [Shader::fetch](https://fragmentcolor.org/api/core/shader#fetch) builder
+to resolve URLs and slugs over the browser's `fetch()`.

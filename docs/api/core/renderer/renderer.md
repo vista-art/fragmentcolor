@@ -3,13 +3,13 @@
 The [Renderer](https://fragmentcolor.org/api/core/renderer) is the main entry point for
 [FragmentColor](https://fragmentcolor.org) and normally the first object you create.
 
-It is used to render
-[Shaders](https://fragmentcolor.org/api/core/shader) and
-[Passes](https://fragmentcolor.org/api/core/pass) (single passes or any iterable of them)
-to a [Target](https://fragmentcolor.org/api/targets/target) (canvas, window, or texture).
+Use it to render [Shaders](https://fragmentcolor.org/api/core/shader) and
+[Passes](https://fragmentcolor.org/api/core/pass) (single passes or any
+iterable of them) to a [Target](https://fragmentcolor.org/api/targets/target)
+(canvas, window, or texture).
 
-The [Renderer](https://fragmentcolor.org/api/core/renderer) internals are lazily initialized
-when the user creates a [Target](https://fragmentcolor.org/api/targets/target).
+It opens the GPU when you create your first
+[Target](https://fragmentcolor.org/api/targets/target).
 
 See the constructor [Renderer::new()](https://fragmentcolor.org/api/core/renderer#new)
 description below for details.

@@ -362,28 +362,33 @@ final class GeneratedExamples: ExampleCase {
 
     func test_core_renderer_read_storage() async {
         await example("docs/api/core/renderer/read_storage.md") {
+            let values = [Float(1), 2, 3, 4].withUnsafeBytes { Data($0) }
+
             let renderer = Renderer()
             let target = try await renderer.createTextureTarget([16, 16])
 
             let compute = try Shader("""
-                struct Out { values: array<f32, 4> };
-                @group(0) @binding(0) var<storage, read_write> out: Out;
+                struct Swarm { gain: f32, values: array<f32> };
+                @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
                 @compute @workgroup_size(1) fn main() {
-                    out.values[0] = 1.0;
-                    out.values[1] = 2.0;
-                    out.values[2] = 3.0;
-                    out.values[3] = 4.0;
+                    for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+                        swarm.values[i] *= swarm.gain;
+                    }
                 }
 
             """)
 
-            let pass = Pass.compute("seed")
+            // `values` holds the bytes of four floats, so the array takes four items.
+            try compute.set("swarm.values", values)
+            try compute.set("swarm.gain", 10.0)
+
+            let pass = Pass.compute("amplify")
             pass.setComputeDispatch(1, 1, 1)
             try pass.addShader(compute)
             try renderer.render(pass, target)
 
-            let bytes = try await renderer.readStorage(compute, "out")
-            let second = try await renderer.readStorage(compute, "out.values[1]")
+            let bytes = try await renderer.readStorage(compute, "swarm")
+            let second = try await renderer.readStorage(compute, "swarm.values[1]")
         }
     }
 

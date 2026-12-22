@@ -1,14 +1,14 @@
 # Model::scale
 
 Scale the Model by per-axis `factor` (in local space). Post-multiplies the
-current transform by a scale matrix, so the Model grows or shrinks around
-its own origin without sliding through space.
+current transform by a scale matrix. The Model grows or shrinks around its own
+origin.
 
-Unequal factors are fine: the built-in materials light a stretched Model
-the way its surfaces face. A negative factor mirrors the Model, which turns
-its faces' winding around on screen. A single-sided material then culls the
-outer faces, so give a mirrored Model a double-sided material, which lights
-them as the front.
+Unequal factors are fine: the built-in materials light a stretched Model the
+way its surfaces face. A negative factor mirrors the Model, which turns its
+faces' winding around on screen. A single-sided material then culls the outer
+faces. Give a mirrored Model a double-sided material, which lights them as the
+front.
 
 A factor that is NaN or an infinity returns `ModelError::NotFinite`, which
 names the call and the item, and the Model keeps its size. The other

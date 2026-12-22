@@ -1,13 +1,11 @@
 # Model::set_transform
 
-Replace the Model's 4×4 transform wholesale, in column-major order. Useful
-when you already have a matrix from a math library or a glTF node and want
-to apply it directly without composing through `translate` / `rotate` /
-`scale`.
+Replace the Model's 4×4 transform, in column-major order. Use it when you
+already have a matrix, from a math library or a glTF node, instead of
+composing one with `translate`, `rotate` and `scale`.
 
-The renderer reads the new matrix on the next render, so a Model already
-added to a Pass or Scene moves without being added again. To read the
-current transform, see
+The renderer reads the new matrix on the next render, and you don't have to
+add the Model to its Pass or Scene again. To read the current transform, see
 [Model::transform](https://fragmentcolor.org/api/scene/model#transform).
 
 A number that is NaN or an infinity returns `ModelError::NotFinite`, which

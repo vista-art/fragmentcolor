@@ -5,10 +5,9 @@ description: A catalog of repeating procedural pattern functions in the Fragment
 
 A **pattern** is a pure WGSL function that maps a UV point to a mask in
 `[0, 1]` (or richer per-cell info, like the hex grid below). Tile a UV
-surface with one of these and you have stripes, dots, hex grids, weaves
-and bricks — no textures, no vertex buffers, no allocations. The mask is
-already anti-aliased, so it composes cleanly with SDFs, noise, and
-post-processing.
+surface with one of these to get stripes, dots, hex grids, weaves or
+bricks, without a texture or a vertex buffer. The mask is already
+anti-aliased and composes cleanly with SDFs, noise, and post-processing.
 
 Every entry below is a single pure WGSL function in the registry. Pull
 one into a composition by slug, then call it from your fragment stage:
@@ -27,7 +26,7 @@ let shader = Shader::new(&["pattern/dots", main])?;
 
 Each preview below renders the pattern directly across the frame and
 mixes a muted background against a single accent. Tune the parameters to
-your own scene; the registry shape is just the function.
+your own scene.
 
 ## brick
 

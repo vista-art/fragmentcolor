@@ -190,11 +190,9 @@ lang="kotlin" meta="collapse={2-3, 20-20}"
 
 Creates a new render Pass.
 
-The name is required. Graphics debuggers show it as the pass label,
-[`Scene::find_pass`](/api/scene/scene#find_pass)
-looks passes up by it, and
-[`require`](/api/core/pass#require) tells
-dependencies apart by it.
+The name is required. You'll see it as the pass's label in graphics debuggers,
+and you can look the pass up by it with
+[`Scene::find_pass`](/api/scene/scene#find_pass).
 
 #### Example
 
@@ -278,8 +276,8 @@ pass. After that, `add_shader` returns `PassError::ShaderKind` for a shader of
 the other kind and leaves the pass as it was.
 
 Each shader of a compute pass dispatches on its own. A shader that reads a
-texture through one binding and writes it through another makes `render` return
-`PassError::TextureConflict`, so read the result in a later pass.
+texture through one binding and writes it through another makes `render`
+return `PassError::TextureConflict`. Read the result in a later pass.
 
 #### Example
 
@@ -451,8 +449,8 @@ locate a pass in a scene's graph, and it's the label graphics debuggers
 (RenderDoc, Xcode GPU capture) show for the pass.
 
 Names aren't required to be unique. If two passes share a name, name lookup
-returns the first one. `require` tells passes apart by identity, so a pass can
-require two passes of one name, or another pass of its own name.
+returns the first one. `require` tells passes apart by identity, and a pass
+can require two passes of one name, or another pass of its own name.
 
 #### Example
 
@@ -532,7 +530,7 @@ lang="kotlin"
 
 Configures this [Pass](/api/core/pass) to load the previous contents of the [Target](/api/targets/target) instead of clearing it.
 
-This is useful when layering multiple passes where the next pass should blend with the prior results.
+Use it when you layer passes and want one to blend with what the passes before it drew.
 
 #### Example
 
@@ -950,12 +948,12 @@ the pass that declares the light roots, both the ones already there and
 the ones added afterwards, through a Model or
 [`add_shader`](/api/core/pass#add_shader).
 
-Camera and Light hold Arc-shared state, so a later `camera.look_at(...)`
-or `light.set_color(...)` reaches those shaders with no further `add`
-call.
+Camera and Light hold Arc-shared state. When you call `camera.look_at(...)` or
+`light.set_color(...)` later, those shaders see the change without another
+`add`.
 
-The pass holds every Light added to it, so a Light keeps lighting after
-the caller drops its handle.
+The pass holds every Light you add to it, and the Light keeps lighting after
+you drop your handle.
 
 Returns `Result<&Pass, PassError>`. A Model fails at attach time when
 the Mesh layout doesn't match the Material's shader, and with
@@ -1135,7 +1133,7 @@ Sets the viewport region for this [Pass](/api/core/pass).
 
 The pass's shaders draw only inside this rectangle of the [Target](/api/targets/target), and each shader's output scales to fill it.
 
-The `viewport` argument accepts anything convertible into a `ScreenRegion`: an `[x, y, w, h]` array, a `(w, h)` tuple, an origin and a size as two pairs, `((x, y), (w, h))`, in each language's list or tuple form, or a `ScreenRegion` constructed explicitly. JavaScript also takes an object of `x`, `y`, `width` and `height`, such as a `DOMRect`, or of the bounds `minX`, `minY`, `maxX` and `maxY`, and Python takes a dict of the same keys. Both read each key in camelCase or snake_case, so `min_x` works as well as `minX`. An object or dict that holds neither set of keys in full is an `InvalidInputError` that names them. Pixels count from the top-left corner of the target.
+The `viewport` argument accepts anything convertible into a `ScreenRegion`: an `[x, y, w, h]` array, a `(w, h)` tuple, an origin and a size as two pairs, `((x, y), (w, h))`, in each language's list or tuple form, or a `ScreenRegion` constructed explicitly. JavaScript also takes an object of `x`, `y`, `width` and `height`, such as a `DOMRect`, or of the bounds `minX`, `minY`, `maxX` and `maxY`, and Python takes a dict of the same keys. Both read each key in camelCase or snake_case: `min_x` works as well as `minX`. An object or dict that holds neither set of keys in full is an `InvalidInputError` that names them. Pixels count from the top-left corner of the target.
 
 A width or height of 0 is an error that leaves the pass's viewport as it was, and so is a far edge past `u32::MAX`, the largest pixel coordinate. A region whose max lies before its min, which a region built field by field, a JavaScript `{ minX, minY, maxX, maxY }` object or a Python dict of the bounds can hold, returns `ScreenRegionError::Reversed` and is never swapped back. To draw on the whole target, leave the viewport unset.
 
@@ -1514,11 +1512,11 @@ Attach a per-pass color render target. When set, this pass renders into the prov
 
 A Pass has at most one color target. Call `set_target` again to swap it. Use this to render intermediate results (e.g., a shadow map) that later passes can sample.
 
-The texture needs `RENDER_ATTACHMENT` usage, a color format, one mip level and one layer. A pass draws into one level of one layer, so a texture with a mip chain or with layers returns `PassError::InvalidColorTarget`, and so does a depth format. `create_texture` builds a mip chain unless `mipmaps` is false. A texture from another `Renderer`, or one that `unregister_texture` removed, makes `render` return `RendererError::TextureNotFoundError`.
+The texture needs `RENDER_ATTACHMENT` usage, a color format, one mip level and one layer. A pass draws into one level of one layer, and a texture with a mip chain or with layers returns `PassError::InvalidColorTarget`, and so does a depth format. `create_texture` builds a mip chain unless `mipmaps` is false. A texture from another `Renderer`, or one that `unregister_texture` removed, makes `render` return `RendererError::TextureNotFoundError`.
 
 `render` checks the pass against its target before it takes a frame:
 
-- Each shader writes at `@location(0)` the values the format takes: the same scalar type, in at least as many channels. An `Rgba32Uint` target takes `vec4<u32>`, so a shader that writes `vec4<f32>` returns `PassError::InvalidColorTarget`.
+- Each shader writes at `@location(0)` the values the format takes: the same scalar type, in at least as many channels. An `Rgba32Uint` target takes `vec4<u32>`, and a shader that writes `vec4<f32>` returns `PassError::InvalidColorTarget`.
 - A shader with `AlphaMode::Blend` needs a format the device blends. The integer formats never blend and return the same error. `Rgba32Float` blends only on a device with float32 blending, and on any other one returns `RendererError::FeatureError`, which Python raises as `FeatureError` and Swift and Kotlin throw as `Feature`. Blending reads the alpha channel, so the shader writes a `vec4`, whatever the format holds. The device's own blending is the last check of a pass, so a pass that fails another check, such as a format that never blends or an output without alpha, gets the same error on every device.
 - The pass can't bind the texture it draws into. A shader that samples it returns `PassError::TextureConflict`. Sample it in a later pass.
 
@@ -1623,7 +1621,7 @@ A Pass has at most one depth attachment. Call `set_depth_target` again to swap i
 
 The target must be a depth `Texture` (`Depth32Float` is the canonical format) created by the same `Renderer` via [`create_depth_texture`](/api/core/renderer#create_depth_texture). A `TextureTarget` always has a color format, so passing one returns an error. A depth texture from another `Renderer`, or one that `unregister_texture` removed, makes `render` return `RendererError::TextureNotFoundError`.
 
-The depth attachment matches the pass's color attachment, which is its own target or the frame it draws into. A different width or height returns `RendererError::DepthSizeMismatch`, which names both sizes, so a window that resizes needs a depth texture of the new size, or a `resize` of the one it has. A different sample count returns `RendererError::DepthSampleCountMismatch`, so mixing 1× and 4× MSAA in the same pass fails. A shader in the pass that reads the depth texture returns `PassError::TextureConflict`. Read it in a later pass. A shader whose fragment entry point writes no color, such as `@fragment fn fs_main() {}`, fills the depth texture and leaves the color as it is.
+The depth attachment matches the pass's color attachment, which is its own target or the frame it draws into. A different width or height returns `RendererError::DepthSizeMismatch`, which names both sizes. When your window resizes, create a depth texture of the new size, or call `resize` on the one you have. A different sample count, such as 1× next to 4× MSAA, returns `RendererError::DepthSampleCountMismatch`. A shader in the pass that reads the depth texture returns `PassError::TextureConflict`. Read it in a later pass. A shader whose fragment entry point writes no color, such as `@fragment fn fs_main() {}`, fills the depth texture and leaves the color as it is.
 
 A pass that draws a `Model` and has no depth target gets a depth buffer from the renderer. It matches the pass's color attachment in size and sample count and clears at the start of the pass. In a pass that draws models, the shaders that draw none, such as a fullscreen backdrop or an overlay, ignore depth and draw in order, with that buffer or a depth target you set. A pass without models draws without depth unless you call `set_depth_target`, and then every shader in it tests depth.
 
@@ -1912,10 +1910,10 @@ All dependencies will render before this Pass.
 
 `require` establishes a dependency: the given `dependencies` must render before `self`.
 
-This allows you to build DAG render graphs directly from passes.
-The graph is validated at build time and does not perform cycle checks at render time.
+With it, you build a render graph directly from passes. Cycles are caught when
+you call `require`, never at render time.
 
-- A pass is the same pass by identity, never by name, so two passes that share a name are two dependencies.
+- A pass is the same pass by identity, never by name. Two passes that share a name are two dependencies.
 - Dependencies are stored in insertion order.
 - Traversal is dependencies-first, then the current pass, with deduplication.
 - A render runs each pass once, after the passes it requires, also when a list or a `Scene` holds a pass and the passes it requires.

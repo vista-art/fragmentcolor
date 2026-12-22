@@ -9,8 +9,8 @@ vertices are reused for every instance.
 Adding instances also clears any previously set instance count override
 (see `Mesh::set_instance_count`).
 
-The instances land as one change, so a render on another thread sees all of
-them or none.
+The instances land as one change. A render on another thread sees all of them
+or none.
 
 Every instance counts, even one without attributes: three empty instances
 draw the mesh three times, and the shader tells them apart with

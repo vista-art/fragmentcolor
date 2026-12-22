@@ -12,16 +12,14 @@ cap the influence with
 scale the radiance with
 [`set_intensity`](https://fragmentcolor.org/api/scene/light#set_intensity).
 
-Use this for flashlights, headlamps, theater lighting, mood key-lights:
-anything where the lit volume is a cone aimed at a target. For an
-unconstrained point source see
-[`Light::point`](https://fragmentcolor.org/api/scene/light#point);
-for parallel-ray illumination see
+Use it for flashlights, headlamps or theater lighting, where you aim a cone of
+light at a target. For an unconstrained point source see
+[`Light::point`](https://fragmentcolor.org/api/scene/light#point); for
+parallel-ray illumination see
 [`Light::directional`](https://fragmentcolor.org/api/scene/light#directional).
 
-A spot light carries every kind-specific field, so every kind-specific
-setter (`set_position`, `set_direction`, `set_range`, `set_cone_angles`)
-applies to it.
+Every kind-specific setter applies to a spot light: `set_position`,
+`set_direction`, `set_range` and `set_cone_angles`.
 
 An item of `position`, `direction` or `color` that is NaN or an infinity
 returns `LightError::NotFinite`, which names the call, vector and item,

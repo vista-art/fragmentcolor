@@ -4,12 +4,10 @@ Return a snapshot of every [`Model`](https://fragmentcolor.org/api/scene/model)
 added to this Scene via [`Scene::add`](https://fragmentcolor.org/api/scene/scene#add),
 including Models the loader instantiated from glTF `mesh` nodes.
 
-Each entry is an Arc-shared clone of the original handle. Mutating one
-of them (`set_visible`, `translate`, `set_transform`, …) propagates live
-to every shader the Model was wired into, no re-attach needed. The
-returned `Vec` is the *snapshot at call time*. Adding more Models after
-the call doesn't grow this `Vec`, but the handles you already have stay
-live.
+Each entry is an Arc-shared clone of the original handle. When you change one
+(`set_visible`, `translate`, `set_transform`, …), you'll see it at the next
+render. The returned `Vec` is a snapshot, and Models you add afterwards don't
+appear in it.
 
 Order: insertion order. Loader-produced Models appear in glTF node-walk
 order; user-added Models appear after.

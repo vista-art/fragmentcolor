@@ -14,13 +14,13 @@ import { Code, Tabs, TabItem, Aside } from "@astrojs/starlight/components";
 The [Renderer](/api/core/renderer) is the main entry point for
 [FragmentColor](https://fragmentcolor.org) and normally the first object you create.
 
-It is used to render
-[Shaders](/api/core/shader) and
-[Passes](/api/core/pass) (single passes or any iterable of them)
-to a [Target](/api/targets/target) (canvas, window, or texture).
+Use it to render [Shaders](/api/core/shader) and
+[Passes](/api/core/pass) (single passes or any
+iterable of them) to a [Target](/api/targets/target)
+(canvas, window, or texture).
 
-The [Renderer](/api/core/renderer) internals are lazily initialized
-when the user creates a [Target](/api/targets/target).
+It opens the GPU when you create your first
+[Target](/api/targets/target).
 
 See the constructor [Renderer::new()](/api/core/renderer#new)
 description below for details.
@@ -170,11 +170,12 @@ The created depth texture inherits the renderer's current sample count:
 - If you called `create_target(window)` (surface-backed), it matches the negotiated MSAA (e.g., 2×/4×) for that surface.
 - If you are rendering offscreen via `create_texture_target`, it defaults to 1.
 
-This ensures the depth attachment `sample_count` matches the pass sample count.
-A depth texture with a different `sample_count` than the pass makes `render` return
-`RendererError::DepthSampleCountMismatch`, and one whose width or height differs from
-the pass's color attachment returns `RendererError::DepthSizeMismatch`, before it takes
-a frame. A window that resizes needs a depth texture of the new size, or a `resize` of this one.
+This ensures the depth attachment `sample_count` matches the pass sample
+count. A depth texture with a different `sample_count` than the pass makes
+`render` return `RendererError::DepthSampleCountMismatch`, and one whose width
+or height differs from the pass's color attachment returns
+`RendererError::DepthSizeMismatch`, before it takes a frame. When your window
+resizes, create one of the new size, or call `resize` on this one.
 
 #### Example
 
@@ -261,7 +262,7 @@ A depth of 1, or none, makes a 2D texture, and a larger depth makes a 3D texture
 
 `options.usage` overrides the default mask of `STORAGE_BINDING | TEXTURE_BINDING | COPY_SRC | COPY_DST`. Every binding has the same named `TextureUsage` flags, combined with `|` (`or` in Kotlin). The other bindings take the size, format, optional bytes and optional usage as separate arguments. An empty mask, or a bit outside the five `TextureUsage` flags, is the same `InvalidInput` error. So is a usage the format can't take on this device, such as `STORAGE_BINDING` on `Depth32Float` or `Rgba8UnormSrgb`, and a depth texture with a depth past 1.
 
-`R32Uint`, `R32Sint` and `R32Float` hold one 32-bit value per texel, which reads back as 4 little-endian bytes. A compute shader reads and writes them in place through a `read_write` storage slot, which WebGPU guarantees for these three formats, so it works in the browser too. An `R32Uint` or `R32Sint` texture also binds to an `atomic` slot, such as `texture_storage_2d<r32uint, atomic>`, where [texture atomics](/api/core/shader#texture-atomics) change a texel safely from many invocations at once. They need no usage flag of their own. Texture atomics run on Vulkan, DX12, and Metal from macOS 14 and iOS 17. The browser's WebGPU and GL have none, so there `Renderer::render` returns `RendererError::FeatureError` for such a shader before it takes a frame.
+`R32Uint`, `R32Sint` and `R32Float` hold one 32-bit value per texel, which reads back as 4 little-endian bytes. A compute shader reads and writes them in place through a `read_write` storage slot, which WebGPU guarantees for these three formats, in the browser too. An `R32Uint` or `R32Sint` texture also binds to an `atomic` slot, such as `texture_storage_2d<r32uint, atomic>`, where [texture atomics](/api/core/shader#texture-atomics) change a texel safely from many invocations at once. They need no usage flag of their own. Texture atomics run on Vulkan, DX12, and Metal from macOS 14 and iOS 17. The browser's WebGPU and GL have none, and there `Renderer::render` returns `RendererError::FeatureError` for such a shader before it takes a frame.
 
 #### Example
 
@@ -544,7 +545,7 @@ Create a [Texture](/api/texture/texture) from bytes, a file path, a URL, a KTX2 
 
 #### Raw pixels or an encoded image
 
-When you pass a `size`, the bytes are treated as raw pixels in the chosen format. Without a size, the bytes (or the file/URL contents) are decoded as PNG, JPEG, BMP, HDR, etc. A size applies to bytes only: a path, a URL, a KTX2 file and a `Mipmap` carry their own, so a size with one is an `InvalidInput` error, raised before any file read or fetch. An empty byte list, path or URL holds nothing to read, and is an `InvalidInput` error too.
+When you pass a `size`, the bytes are treated as raw pixels in the chosen format. Without a size, the bytes (or the file/URL contents) are decoded as PNG, JPEG, BMP, HDR, etc. A size applies to bytes only: a path, a URL, a KTX2 file and a `Mipmap` carry their own, and a size with one is an `InvalidInput` error, raised before any file read or fetch. An empty byte list, path or URL holds nothing to read, and is an `InvalidInput` error too.
 
 #### Invalid sizes
 
@@ -563,11 +564,11 @@ Decode and mipmap generation run on a background worker on native platforms. On 
 #### Per-language shapes
 
 - **Rust:** `create_texture(input)`. `input` accepts bare bytes, `(bytes, [w, h])`, `(bytes, format)`, `(bytes, options)`, a path or a URL string, alone or as `(path, format)` or `(path, options)`, a `Texture`, a `Mipmap`, alone or as `(chain, options)`, or a KTX2 input. A string that starts with `http://` or `https://` is a URL; any other string is a path.
-- **JS:** `await renderer.createTexture(input, options?)`. `input` is `Uint8Array` / `ArrayBuffer` / URL string / CSS selector / `HTMLImageElement` / `HTMLCanvasElement` / `OffscreenCanvas` / `ImageData` / a `Texture` / a `Mipmap`. `options` is `{ size?, format?, mipmaps?, sampler?, usage? }`; when `size` is set, `input` is read as raw pixel bytes. `ImageData` and canvases bring their own size and RGBA pixels, so their options may repeat that size and pick an 8-bit RGBA or BGRA format, and anything else throws. The options object takes the size under `size`, and a `width` or `height` beside another option throws. A `Texture` keeps the options it was created with, so options beside one throw an `InvalidInputError`.
+- **JS:** `await renderer.createTexture(input, options?)`. `input` is `Uint8Array` / `ArrayBuffer` / URL string / CSS selector / `HTMLImageElement` / `HTMLCanvasElement` / `OffscreenCanvas` / `ImageData` / a `Texture` / a `Mipmap`. `options` is `{ size?, format?, mipmaps?, sampler?, usage? }`; when `size` is set, `input` is read as raw pixel bytes. `ImageData` and canvases bring their own size and RGBA pixels. Their options may repeat that size and pick an 8-bit RGBA or BGRA format, and anything else throws. The options object takes the size under `size`, and a `width` or `height` beside another option throws. A `Texture` keeps the options it was created with, and options beside one throw an `InvalidInputError`.
 - **Python:** `renderer.create_texture(input, size=None, format=None, mipmaps=None, sampler=None, usage=None)`. `input` is `bytes` / `bytearray` / `memoryview` / a list or tuple of ints / a path or URL `str` / `os.PathLike` / uint8 numpy `ndarray[H, W, C]` / `Texture` / `Mipmap`. Numpy arrays fill in `size` for you, and a `size` that differs from the array's raises `InvalidInputError`, as does any keyword beside a `Texture`, which keeps the options it was created with. An array is raw bytes in the named format: one whose channels match the format's bytes per pixel uploads as it is, such as an `(H, W)` array as `R8Unorm` or a 4-channel array as `Bgra8Unorm` with no swap, and one with 1 or 3 channels gains an opaque alpha for an 8-bit RGBA or BGRA format. Any other shape raises `InvalidInputError`.
 - **Swift / Kotlin:** `try await renderer.createTexture(bytes)`, `createTexture(bytes, format)`, `createTexture(bytes, [w, h])`, `createTexture(bytes, size)`, `createTexture(bytes, options)`, `createTexture(path)`, `createTexture(path, format)`, `createTexture(path, options)`, `createTexture(chain)` or `createTexture(chain, options)`. Bytes are `Data`, `[UInt8]` or `[Int]` in Swift and `ByteArray` or `List<Int>` in Kotlin, in every bytes form, and an `Int` outside 0 to 255 throws. The bytes forms without `options` also take an optional `usage`.
 
-#### How the discriminator works
+#### How each form is read
 
 | Form | Treatment |
 |------|-----------|
@@ -576,7 +577,7 @@ Decode and mipmap generation run on a background worker on native platforms. On 
 | `(bytes, format)` / options with `format` set | Encoded image reinterpreted as `format` (e.g. `Rgba8Unorm` for normal-map data, `R16Unorm` for 16-bit grayscale, `Rgba32Float` for full float precision). |
 | `path` / `URL` | File or HTTP fetch, then decoded. A size with it is an error. |
 | `Mipmap` | Pre-built CPU mip chain; GPU-only upload, in the format it was built in. Build via [Mipmap::build](/api/texture/mipmap#build) on a worker thread. A `format` option may pick that format's sRGB twin, which reads the same bytes, and any other format is an `InvalidInput` error that names `create_texture`. |
-| `Texture` | Returned as it is. It keeps the options it was created with, so any option beside it is an `InvalidInput` error that names the call. |
+| `Texture` | Returned as it is. It keeps the options it was created with, and any option beside it is an `InvalidInput` error that names the call. |
 | `Ktx2Bytes` / `Ktx2Path` / `Ktx2Url` | KTX2 container (BC / ETC2 / ASTC / uncompressed), found by its identifier in plain bytes or a plain path too; the file's declared format and pre-baked mip chain win. A `format` option may pick that format's sRGB twin, which reads the same bytes, and any other format is an `InvalidInput` error that names `create_texture`. |
 
 #### Mipmaps
@@ -589,7 +590,7 @@ An HDR image decodes into `Rgba16Float`. A value past the half float range satur
 
 #### Channel order and formats
 
-A decoded image, an `ImageData` or a canvas holds RGBA by definition, so it uploads into `Bgra8Unorm` blue first and its colors sample right. Every path that takes an `ImageData` or a canvas does this: `createTexture`, the Material texture setters, `Texture.write` and `writeRegion`, `Mipmap.build` and the `createStorageTexture` seed. Raw bytes, a NumPy array among them, are texels in the named format and upload as given, never swapped.
+A decoded image, an `ImageData` or a canvas holds RGBA by definition. It uploads into `Bgra8Unorm` blue first, and its colors sample right. Every path that takes an `ImageData` or a canvas does this: `createTexture`, the Material texture setters, `Texture.write` and `writeRegion`, `Mipmap.build` and the `createStorageTexture` seed. Raw bytes, a NumPy array among them, are texels in the named format and upload as given, never swapped.
 
 A decoded image fills the 8-bit and 16-bit color formats and `Rgba16Float` or `Rgba32Float`. Any other format, such as `Rgba32Uint`, `R32Uint`, `R32Float` or `Depth32Float`, is an `InvalidInput` error: pass raw bytes with a size for an integer or `R32Float` texture, and draw into a depth texture.
 
@@ -1028,12 +1029,10 @@ lang="kotlin" meta="collapse={2-2}"
 
 Create a new [Renderer](/api/core/renderer).
 
-The renderer's GPU adapter and device are initialized lazily on the first
-target you create, so the same `Renderer` works whether you end up
-rendering offscreen or attaching it to a window. By the time `render()`
-is called the GPU resources are already in place. `render` requires a
-[Target](/api/targets/target), and the only way to
-build one is through this renderer:
+The GPU adapter and device open when you create your first target. You use the
+same `Renderer` whether you render offscreen or into a window. `render`
+requires a [Target](/api/targets/target), and the
+only way to build one is through this renderer:
 
 - `renderer.create_target(Window)` for an on-screen target, or
 - `renderer.create_texture_target([w, h])` for offscreen rendering.
@@ -1120,30 +1119,34 @@ lang="kotlin"
 
 ### Renderer::read_storage \{#read_storage\}
 
-Round-trip the GPU-side bytes of a [`Shader`](/api/core/shader)'s
-storage binding back to the CPU. Submits any pending uploads, copies the
-storage buffer into a pooled readback staging buffer, maps it, and returns
-the bytes.
+Read the bytes of a [`Shader`](/api/core/shader)'s
+storage binding back from the GPU. The call submits any pending uploads,
+copies the storage buffer into a readback buffer, waits for the copy, and
+returns the bytes.
 
 `binding` names a storage root, or a field or an item of one, as a
 [`Shader::set`](/api/core/shader#set) key does,
-such as `"out.values[1]"`. A field or an item copies only the 4-byte words
-that hold it and returns only its own bytes.
+such as `"swarm.values[1]"`. A field or an item copies only the 4-byte words
+that hold it and returns only its own bytes. A runtime-sized array reads back
+at the length its buffer has, whichever shader set it.
 
-This is the only way to observe what a compute pass *wrote* into a storage
-binding. [`Shader::get`](/api/core/shader) returns
-what was last set on the CPU side, so GPU writes don't show up through it.
-A [`Shader::set`](/api/core/shader#set) on a field
-or an item of the root uploads only the 4-byte words that hold it at the next
-render that binds it, so the rest of the root keeps what a compute pass wrote
+This is the only way to see what a compute pass wrote into a storage binding.
+[`Shader::get`](/api/core/shader) returns what you
+last set on the CPU side, and GPU writes don't show up through it. A
+[`Shader::set`](/api/core/shader#set) on a field or
+an item of the root uploads only the 4-byte words that hold it at the next
+render that binds it. The rest of the root keeps what a compute pass wrote
 there. Setting one `f16` also writes the `f16` that shares its word, from the
 shader's copy. When two Renderers draw one shader, each uploads only the sets
 it hasn't taken yet and keeps what its own passes wrote. The whole root goes
 up, over what the pass wrote, when raw bytes replace it, and when the render
 creates the buffer or recreates it at a new size, as two shaders that declare
-the root at different sizes make it do. Two shaders that declare it at the
-same size share one buffer. The first render of either on a buffer the other
-created uploads each field and item it ever set.
+the root at different sizes make it do. A new length for a runtime-sized array
+uploads its items alone, and the fields before the array keep what the pass
+wrote. Two shaders that declare the root at the same size share one buffer.
+The first render of either on a buffer the other created uploads each field
+and item it ever set, except what newer bytes on a shared runtime-sized array
+replaced.
 
 `read_storage` returns a Promise in JS, is `async` in Swift and `suspend`
 in Kotlin, and blocks until the bytes arrive in Python. Only the web yields
@@ -1173,10 +1176,10 @@ no storage root of that name, when no render pass has bound the root yet
 it at another size. A field the root doesn't have, or an item past the
 array's end, throws the `ShaderError` that `Shader::set` throws for it.
 
-In JavaScript, `readStorage` waits for the frames rendered before it to
-report their GPU errors and throws the first one, as
+In JavaScript, `readStorage` waits for the frames rendered before it to report
+their GPU errors and throws the first one, as
 [`Renderer::render`](/api/core/renderer#render)
-describes. An error throws only once, so when another call, such as the next
+describes. An error throws only once. When another call, such as the next
 `render`, has already thrown it, `readStorage` returns the bytes the failed
 frame left behind.
 
@@ -1194,24 +1197,27 @@ let target = renderer.create_texture_target([16, 16]).await?;
 
 let compute = Shader::new(
     r#"
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     "#,
 )?;
 
-let pass = Pass::compute("seed");
+// \`values\` holds the bytes of four floats, so the array takes four items.
+compute.set("swarm.values", values)?;
+compute.set("swarm.gain", 10.0)?;
+
+let pass = Pass::compute("amplify");
 pass.set_compute_dispatch(1, 1, 1);
 pass.add_shader(&compute)?;
 renderer.render(&pass, &target)?;
 
-let bytes = renderer.read_storage(&compute, "out").await?;
-let second = renderer.read_storage(&compute, "out.values[1]").await?;
+let bytes = renderer.read_storage(&compute, "swarm").await?;
+let second = renderer.read_storage(&compute, "swarm.values[1]").await?;
 `}
 lang="rust"
 />
@@ -1222,32 +1228,36 @@ lang="rust"
 <Code
 code={`
 import { Pass, Renderer, Shader } from "fragmentcolor";
+const values = new Uint8Array(new Float32Array([1, 2, 3, 4]).buffer);
 
 const renderer = new Renderer();
 const target = await renderer.createTextureTarget([16, 16]);
 
 const compute = new Shader(\`
 
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     
 \`);
 
-const pass = Pass.compute("seed");
+// \`values\` holds the bytes of four floats, so the array takes four items.
+compute.set("swarm.values", values);
+compute.set("swarm.gain", 10.0);
+
+const pass = Pass.compute("amplify");
 pass.setComputeDispatch(1, 1, 1);
 pass.addShader(compute);
 renderer.render(pass, target);
 
-const bytes = await renderer.readStorage(compute, "out");
-const second = await renderer.readStorage(compute, "out.values[1]");
+const bytes = await renderer.readStorage(compute, "swarm");
+const second = await renderer.readStorage(compute, "swarm.values[1]");
 `}
-lang="js"
+lang="js" meta="collapse={2-2}"
 />
 
 </TabItem>
@@ -1256,31 +1266,36 @@ lang="js"
 <Code
 code={`
 from fragmentcolor import Pass, Renderer, Shader
+import struct
+values = struct.pack("<4f", 1, 2, 3, 4)
 
 renderer = Renderer()
 target = renderer.create_texture_target([16, 16])
 
 compute = Shader("""
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     
 """)
 
-rpass = Pass.compute("seed")
+# \`values\` holds the bytes of four floats, so the array takes four items.
+compute.set("swarm.values", values)
+compute.set("swarm.gain", 10.0)
+
+rpass = Pass.compute("amplify")
 rpass.set_compute_dispatch(1, 1, 1)
 rpass.add_shader(compute)
 renderer.render(rpass, target)
 
-bytes = renderer.read_storage(compute, "out")
-second = renderer.read_storage(compute, "out.values[1]")
+bytes = renderer.read_storage(compute, "swarm")
+second = renderer.read_storage(compute, "swarm.values[1]")
 `}
-lang="python"
+lang="python" meta="collapse={2-3}"
 />
 
 </TabItem>
@@ -1289,31 +1304,36 @@ lang="python"
 <Code
 code={`
 import FragmentColor
+import Foundation
+let values = [Float(1), 2, 3, 4].withUnsafeBytes { Data($0) }
 
 let renderer = Renderer()
 let target = try await renderer.createTextureTarget([16, 16])
 
 let compute = try Shader("""
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     
 """)
 
-let pass = Pass.compute("seed")
+// \`values\` holds the bytes of four floats, so the array takes four items.
+try compute.set("swarm.values", values)
+try compute.set("swarm.gain", 10.0)
+
+let pass = Pass.compute("amplify")
 pass.setComputeDispatch(1, 1, 1)
 try pass.addShader(compute)
 try renderer.render(pass, target)
 
-let bytes = try await renderer.readStorage(compute, "out")
-let second = try await renderer.readStorage(compute, "out.values[1]")
+let bytes = try await renderer.readStorage(compute, "swarm")
+let second = try await renderer.readStorage(compute, "swarm.values[1]")
 `}
-lang="swift"
+lang="swift" meta="collapse={2-3}"
 />
 
 </TabItem>
@@ -1322,31 +1342,36 @@ lang="swift"
 <Code
 code={`
 import org.fragmentcolor.*
+val values = java.nio.ByteBuffer.allocate(16).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    .putFloat(1f).putFloat(2f).putFloat(3f).putFloat(4f).array()
 
 val renderer = Renderer()
 val target = renderer.createTextureTarget(listOf(16u, 16u))
 
 val compute = Shader("""
-    struct Out { values: array<f32, 4> };
-    @group(0) @binding(0) var<storage, read_write> out: Out;
+    struct Swarm { gain: f32, values: array<f32> };
+    @group(0) @binding(0) var<storage, read_write> swarm: Swarm;
     @compute @workgroup_size(1) fn main() {
-        out.values[0] = 1.0;
-        out.values[1] = 2.0;
-        out.values[2] = 3.0;
-        out.values[3] = 4.0;
+        for (var i = 0u; i < arrayLength(&swarm.values); i++) {
+            swarm.values[i] *= swarm.gain;
+        }
     }
     
 """)
 
-val pass = Pass.compute("seed")
+// \`values\` holds the bytes of four floats, so the array takes four items.
+compute.set("swarm.values", values)
+compute.set("swarm.gain", 10.0f)
+
+val pass = Pass.compute("amplify")
 pass.setComputeDispatch(1u, 1u, 1u)
 pass.addShader(compute)
 renderer.render(pass, target)
 
-val bytes = renderer.readStorage(compute, "out")
-val second = renderer.readStorage(compute, "out.values[1]")
+val bytes = renderer.readStorage(compute, "swarm")
+val second = renderer.readStorage(compute, "swarm.values[1]")
 `}
-lang="kotlin"
+lang="kotlin" meta="collapse={2-3}"
 />
 
 </TabItem>
@@ -1363,8 +1388,8 @@ Read back the mip-0 contents of a registered texture as tightly-packed bytes in 
 - On the web the call yields until the browser maps the copy. On native it blocks the thread that awaits it until the GPU finishes the copy, for at most 10 seconds, and fails after that, also where the call is async, in Rust, Swift and Kotlin. In the standard Python build the call holds the GIL meanwhile, so other Python threads wait too. The free-threaded build lets them run, though any garbage collection that starts before the call returns pauses them all until it does.
 - Equivalent to calling [`Texture::get_image`] on the texture handle. Use this entry point when you only kept the `TextureId` around.
 - The texture must have `COPY_SRC` usage. Creation helpers like `create_storage_texture` enable it by default.
-- GLES and WebGL2 can't copy a depth texture to a buffer, so reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
-- A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, has no size per pixel, so reading it back is an `InvalidInput` error.
+- GLES and WebGL2 can't copy a depth texture to a buffer, and reading one back there returns `TextureError::Readback`. So does a texture whose readback needs a buffer past the device's largest, `max_buffer_size`.
+- A block-compressed texture, such as one loaded from a BC7 or ASTC KTX2 file, has no size per pixel, and reading it back is an `InvalidInput` error.
 - In JavaScript, `readTexture` first waits for the frames rendered before it to report their GPU errors and throws the first one, as [`Renderer::render`](/api/core/renderer#render) describes.
 
 #### Example
@@ -1455,11 +1480,11 @@ lang="kotlin"
 
 Renders the given object to the given [Target](/api/targets/target).
 
-`renderable` can be a `Shader`, a `Pass`, a `Mesh`, a `Scene`, or any iterable of `Pass` (`Vec<Pass>`, `&[Pass]`, `&[&Pass]`). Passes in an iterable render in order, each after the passes it [requires](/api/core/pass#require). A render runs each pass once, at the first place a list, a `Scene` or a `require` puts it, so with `b.require(&a)`, `render(&vec![a, b])`, `render(&vec![b])` and `render(&b)` all run `a`, then `b`.
+`renderable` can be a `Shader`, a `Pass`, a `Mesh`, a `Scene`, or any iterable of `Pass` (`Vec<Pass>`, `&[Pass]`, `&[&Pass]`). Passes in an iterable render in order, each after the passes it [requires](/api/core/pass#require). A render runs each pass once, at the first place a list, a `Scene` or a `require` puts it. With `b.require(&a)`, the calls `render(&vec![a, b])`, `render(&vec![b])` and `render(&b)` all run `a`, then `b`.
 
 #### Meshes
 
-A shader that reads `@location` vertex inputs needs a mesh. Without one, `render` returns `ShaderError::InvalidKey` naming the input. The inputs are the `@location` arguments of the vertex entry point and the `@location` members of its struct arguments, and each one reads the mesh attribute of its own name. The checks on the shader and its textures come first, so an input past `max_vertex_attributes` returns `RendererError::LimitError` instead.
+A shader that reads `@location` vertex inputs needs a mesh. Without one, `render` returns `ShaderError::InvalidKey` naming the input. The inputs are the `@location` arguments of the vertex entry point and the `@location` members of its struct arguments, and each one reads the mesh attribute of its own name. An input past `max_vertex_attributes` returns `RendererError::LimitError` instead, because the checks on the shader and its textures come first.
 
 Each mesh a shader draws is checked against the device, and a mesh past one of its limits returns `RendererError::LimitError`, as a shader does: a vertex or instance stride past `max_vertex_buffer_array_stride`, and mesh data that needs a buffer past `max_buffer_size`. Its `item` names the stride or the buffer. WebGL2 takes strides up to 255 bytes.
 
@@ -1488,7 +1513,7 @@ An unset PBR map slot binds its 1x1 default instead of failing, when the slot ta
 
 A `Renderer` draws only into the targets it created. A target from another `Renderer` returns `RendererError::ForeignTarget`, unless every pass is a compute pass, which draws into no target, and a pass target or texture uniform from another `Renderer` returns `RendererError::TextureNotFoundError`.
 
-A `Material` map set from bytes, a path, a URL or a `Mipmap` belongs to no `Renderer`: each one draws it from a copy of its own. These checks come before `render` uploads a map, so a refused render changes nothing. A `Renderer` that has opened no device yet returns `RendererError::NoContext` for a target without an owner.
+A `Material` map set from bytes, a path, a URL or a `Mipmap` belongs to no `Renderer`: each one draws it from a copy of its own. These checks come before `render` uploads a map, and a refused render changes nothing. A `Renderer` that has opened no device yet returns `RendererError::NoContext` for a target without an owner.
 
 Each pass is checked against what it draws into before it records. It needs:
 
@@ -1497,7 +1522,7 @@ Each pass is checked against what it draws into before it records. It needs:
 - a [viewport](/api/core/pass#set_viewport) and a [compute dispatch](/api/core/pass#set_compute_dispatch) that the device takes
 - no texture that the pass both writes and reads
 
-A render pass can't bind a texture it draws into, and no pass can read a texture one of its bindings writes, so a compute dispatch that samples a texture and stores into it returns `PassError::TextureConflict` too.
+A render pass can't bind a texture it draws into, and no pass can read a texture one of its bindings writes. A compute dispatch that samples a texture and stores into it returns `PassError::TextureConflict` too.
 
 #### Hidden windows
 
@@ -1517,9 +1542,9 @@ Its `kind` tells validation errors, internal errors such as a shader the backend
 
 #### What a failed frame shows
 
-A frame that fails is still presented. wgpu clears an image that no valid command drew into, so after a GPU error the window usually shows a cleared frame.
+A frame that fails is still presented. wgpu clears an image that no valid command drew into, and after a GPU error you usually see a cleared frame.
 
-`render` records every pass before it submits any. On macOS and iOS the commands end after a compute pass whose shader binds a storage texture with atomic access, and `render` waits for the GPU to finish them before the rest go, so a readback, a later pass and the next `render` all see the pass's counts. A GPU error in a pass after that point leaves what the earlier passes drew on the image.
+`render` records every pass before it submits any. On macOS and iOS the commands end after a compute pass whose shader binds a storage texture with atomic access, and `render` waits for the GPU to finish them before the rest go. A readback, a later pass and the next `render` all see the pass's counts. A GPU error in a pass after that point leaves what the earlier passes drew on the image.
 
 These fail before `render` takes a frame, and the window keeps its last image:
 
@@ -1550,7 +1575,7 @@ The other languages raise that last one as the base `FragmentColorError`, `Other
 
 JavaScript gets the GPU's errors late, because WebGPU reports them after `render` has returned. Each error logs a `console.error` when it lands, and the next `render` still throws the first one, as an `Error` named `DeviceError`, with `kind`, `label` and `detail` properties, before doing any work. The label names a render, compute or light binning pipeline, or the frame.
 
-`load`, `readTexture`, `readStorage`, and `getImage` on a `Texture` or `TextureTarget` wait for the frames before them to report, so they throw a frame's error even when called right after it. A call that waits throws only the error of a frame rendered before it began: the error of a frame rendered while it waits, even one rendered in the same task right after the call, stays for the next call. Only the first error to land throws, and only once; the ones that land after it, before a call takes it, only log.
+`load`, `readTexture`, `readStorage`, and `getImage` on a `Texture` or `TextureTarget` wait for the frames before them to report, and throw a frame's error even when you call them right after it. A call that waits throws only the error of a frame rendered before it began: the error of a frame rendered while it waits, even one rendered in the same task right after the call, stays for the next call. Only the first error to land throws, and only once; the ones that land after it, before a call takes it, only log.
 
 A pipeline that failed stays in the cache until its error lands, and a frame that draws with it before then reports a frame error. Once the error lands, the pipeline leaves the cache. In a loop that renders each frame, the next `render` throws the error before doing any work, and the one after it builds the pipeline again and reports the same error.
 
@@ -1741,7 +1766,7 @@ lang="kotlin"
 
 ### Renderer::unregister_texture(id) \{#unregister_texture\}
 
-Remove a texture from the renderer’s registry now.
+Remove a texture from the renderer's registry now.
 
 The renderer releases a texture on its own when the last thing holding it
 drops: every `Texture` handle, the `TextureTarget` that owns it, and each

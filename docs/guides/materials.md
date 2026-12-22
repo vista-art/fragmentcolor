@@ -1,12 +1,12 @@
 # Guide: Materials (draw the same shape with different textures)
 
-Let's treat a Shader like a "material." We'll use the same WGSL program twice, 
+Let's treat a `Shader` like a "material." We'll use the same WGSL program twice,
 but with different textures, and draw both in a single pass.
 
-Why this is nice
+## Why this is nice
 
-- Mesh stays pure geometry
-- Shader holds the texture (and other parameters)
+- The `Mesh` stays pure geometry
+- The `Shader` holds the texture and any other parameters
 - The renderer can reuse the same pipeline while swapping textures
 
 ```rust
@@ -71,16 +71,16 @@ assert_eq!(target.size().height, 64);
 # fn main() -> Result<(), Box<dyn std::error::Error>> { pollster::block_on(run()) }
 ```
 
-What's happening under the hood
+## What's happening under the hood
 
-- Both Shader instances share the same WGSL, so the renderer can reuse the pipeline.
-- Each Shader binds a different texture, so you get two textured draws in one pass.
+- Both `Shader` objects have the same WGSL, and the renderer reuses one pipeline for them.
+- Each `Shader` has a texture of its own. You get two textured draws in one pass.
 
-Pitfalls / gotchas
+## Pitfalls / gotchas
 
 - Remember to declare both `texture_2d<f32>` and `sampler` for sampling.
-- set("tex", &Texture) wires the texture automatically (a default sampler is provided if needed).
+- `set("tex", &texture)` is all you need to bind the texture. If you don't give it a sampler, you get a default one.
 
-Next steps
+## Next steps
 
-- Continue to instancing-basics to paint a small swarm with per-instance offsets and tints (coming next).
+- Continue to `instancing-basics.md` to draw a small swarm where each copy has its own offset and tint.

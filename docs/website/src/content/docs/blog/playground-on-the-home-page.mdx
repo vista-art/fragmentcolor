@@ -10,7 +10,7 @@ tags: ["website", "playground", "demos", "webgpu"]
 
 The [0.12.6 notes](/blog/announcing-v0-12-6/) announced it in passing. Since that release, the playground has gained a demo dropdown, a dive into the Mandelbrot set, and gestures to steer it.
 
-Each edit rebuilds the program, and the sliders follow `main.js`. Numbers and colors in the code get inline sliders and swatches, the **Library** bar adds functions from the shader library, and generated tabs show the same program in Rust, Python, Swift, and Kotlin, beside an `index.js` tab that runs the files as a Vite project.
+The program rebuilds as you type, and the sliders follow `main.js`. You can drag the numbers and pick the colors right in the code, add functions from the shader library in the **Library** bar, and read the same program in Rust, Python, Swift, and Kotlin in the generated tabs. To run the files as a Vite project, take the `index.js` tab with you.
 
 **+ Add** on that bar opens a searchable picker over the whole [shader library](/shaders/).
 
@@ -19,7 +19,7 @@ Those language tabs are full programs. Only the fragment demos share a template.
 ## Fifteen demos
 
 - [**Cells**](/#cells): Worley noise under a fractal warp.
-- [**Particles**](/#particles): a million particles that a compute pass moves and an instanced draw renders.
+- [**Particles**](/#particles): a million particles, moved by a compute pass and drawn as instances.
 - [**Life**](/#life): four species of particles that chase or avoid one another.
 - [**Mandelbrot**](/#mandelbrot): the deep zoom [below](#down-to-1e-1000).
 - [**Shapes**](/#shapes): a circle, a star, and a hexagon blended by Inigo Quilez's smooth union and colored by distance in the logo's palette.
@@ -29,7 +29,7 @@ Those language tabs are full programs. Only the fragment demos share a template.
 - [**Post Effects**](/#postfx): six screen effects over a test card, from curvature to grain, with the raw card left of the pointer.
 - Nebula, Swirl, Rose Window, Plankton, Monolith, and Signal, [shown below](#the-artworks).
 
-Particles, Life, and Mandelbrot run compute shaders. Without WebGPU, they play a recording.
+Particles, Life, and Mandelbrot run compute shaders. Without WebGPU, you'll see a recording instead.
 
 <div class="not-content" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: 1.5rem;">
   <figure style="margin: 0;">
@@ -48,7 +48,7 @@ A demo can also name the FragmentColor release it needs, and the picker leaves i
 
 Mandelbrot is the newest demo. It dives into a spiral in Seahorse Valley until the view is 1e-1000 tall, then zooms back out, with the depth printed in the bottom left corner. The [Infinite Mandelbrot zoom](/tutorials/infinite-zoom/) tutorial builds it step by step.
 
-The first scroll, drag, or pinch ends the dive.
+Scroll, drag, or pinch to take over.
 
 From then on, the center of the view is a `BigInt` whose precision rises with the zoom. Wherever you head, a fresh reference orbit grows a little on each frame and takes over once it covers the screen. When nothing moves, only the render pass runs.
 
@@ -61,7 +61,7 @@ Gestures came to the playground with Mandelbrot. They reach only the demos that 
 
 ## The artworks
 
-The dropdown ends with the artworks from the old home page and the `/demos` gallery. Holding, clicking, dragging, and scrolling drove them there. Those inputs are now their `press`, `pulse`, `drag`, and `zoom` sliders. Monolith opens at 60% of every slider, and Rose Window in full bloom.
+The dropdown ends with the artworks from the old home page and the `/demos` gallery. There you held, clicked, dragged, and scrolled to drive them. Here you do it with the `press`, `pulse`, `drag`, and `zoom` sliders. Monolith opens at 60% of every slider, and Rose Window in full bloom.
 
 <div class="not-content" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; margin-top: 1.5rem;">
   <figure style="margin: 0;">

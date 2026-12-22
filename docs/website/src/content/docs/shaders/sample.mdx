@@ -3,10 +3,9 @@ title: "Sampling"
 description: Sample distributions and low-discrepancy sequences from the FragmentColor shader registry.
 ---
 
-These helpers generate sample points — on the disk, on the hemisphere,
-across a low-discrepancy sequence — that you can use as offsets into a
-texture, as importance-sampled directions for shading, or as the input
-side of a Monte Carlo estimator. Inputs are typically a `(rnd, n)` pair;
+These helpers generate sample points on a disk, on a hemisphere or along a
+low-discrepancy sequence. Use them as offsets into a texture, as directions
+for importance sampling, or as the input of a Monte Carlo estimator. Inputs are typically a `(rnd, n)` pair;
 outputs are positions or directions.
 
 Pull one in by slug and use it inside your fragment:

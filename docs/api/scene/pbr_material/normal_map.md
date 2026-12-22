@@ -12,8 +12,7 @@ A source with no format of its own reads as linear in this map, since it
 holds directions rather than color.
 
 Unset, this map draws a 1×1 flat tangent-space default `(128, 128, 255, 255)`,
-so the decoded normal is `(0, 0, 1)` and the world normal passes through
-unchanged.
+which leaves the world normal unchanged.
 
 ## Example
 

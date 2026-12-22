@@ -20,7 +20,7 @@ Contributions are welcome! This document outlines the current workflow for devel
     - Swift / Kotlin: `// DOC: Renderer.createTextureTarget (begin)` ... `// DOC: (end)`
 - Swift and Kotlin example files under `platforms/{swift,kotlin}/examples/` are auto-generated
   from the Rust `## Example` snippets via `scripts/swift.rs` and `scripts/kotlin.rs`. Do not
-  hand-edit those files — update the source `docs/api/**/*.md` and rerun `cargo build`.
+  hand-edit those files. Update the source `docs/api/**/*.md` and rerun `cargo build`.
 
 ## Conventions
 
@@ -45,7 +45,7 @@ Contributions are welcome! This document outlines the current workflow for devel
 
 1. Create a version branch from `main`: `vMAJOR.MINOR.PATCH-dev`. The `-dev` suffix keeps the branch out of the way of the release tag created in step 6. Without it, the branch and tag share a name and one of them has to be renamed at release time.
 2. Run `./fc bump_version.py` to bump versions in `Cargo.toml`, `pyproject.toml`, and the top-level version in `docs/website/package.json`.
-   It should also refresh launch-facing version references such as the root README, Python example requirements, and the website version badge.
+   It should also refresh the version references visible at launch, such as the root README, Python example requirements, and the website version badge.
 3. Open a PR and iterate until all checks are green (lint, fmt, tests, healthchecks, docs site build). Keep `main` protected and green.
    A patch release changes no public signature in any language. The **API compatibility** workflow fails when a version that keeps the last tag's major and minor removes or changes one: `cargo-semver-checks` checks the Rust API, and `./fc signatures` checks the bindings against the tag's `generated/signatures.txt`. A release that breaks the API bumps the minor version.
 4. Merge the PR to `main`.

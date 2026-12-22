@@ -570,7 +570,7 @@ export default {
   id: "particles",
   title: "Particles",
   summary:
-    "One million particles, moved by a compute shader and drawn by an instanced render pass. The pointer pulls them in; when it rests, an orbit takes over.",
+    "One million particles, moved by a compute shader and drawn by an instanced render pass. Move the pointer to pull them in, or leave it still and let them drift on their own.",
   category: "Compute",
   thumbnail: "/playground/thumbs/particles.webp",
   kind: "compute",

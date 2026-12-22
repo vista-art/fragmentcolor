@@ -1,8 +1,7 @@
 # Texture::aspect
 
-Return the texture's `width / height` as `f32`. Useful for setting up
-projection matrices or laying out a sprite without recomputing the ratio
-on every frame.
+Return the texture's `width / height` as `f32`. Use it to set up a projection
+matrix or lay out a sprite.
 
 ## Example
 

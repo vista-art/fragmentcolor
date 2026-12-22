@@ -2,6 +2,7 @@
 //! and the calls that open it once for every target and texture of that renderer.
 
 use crate::ErrorKind;
+use crate::ShaderHash;
 use crate::core::lower_cap;
 use crate::core::renderer::device_errors;
 use crate::core::renderer::frame::FrameQueue;
@@ -9,14 +10,13 @@ use crate::core::renderer::frame::bind_groups::PbrDefaults;
 use crate::core::renderer::lights::{self, LightPath};
 use crate::core::renderer::pipelines::{ComputePipeline, ComputePipelineKey};
 use crate::core::renderer::pipelines::{RenderPipeline, RenderPipelineKey};
-use crate::core::renderer::{InitializationError, Renderer, RendererError, checks, device, pools};
+use crate::core::renderer::storage_roots::RootBuffer;
+use crate::core::renderer::{InitializationError, Renderer, RendererError, checks, device};
 use crate::core::renderer::{ReadbackBufferPool, TexturePool, UniformBufferPool};
 use crate::texture::{TextureId, TextureObject};
-use crate::{ShaderHash, ShaderObject};
 use dashmap::{DashMap, DashSet};
-use parking_lot::{Mutex, RwLock, RwLockUpgradableReadGuard};
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
-use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -59,7 +59,7 @@ pub(crate) struct RenderContext {
     // Persistent storage buffer registry: root name -> the buffer behind it
     pub(super) storage_registry: DashMap<String, RootBuffer>,
     /// The storage roots and sizes already warned about, so each pair warns once.
-    span_warnings: DashSet<(String, u64)>,
+    pub(super) size_warnings: DashSet<(String, u64)>,
     /// What `check_shader` decided for each shader source on this device,
     /// so a source is checked once, whether it passed or not.
     pub(super) checked: DashMap<ShaderHash, checks::shader::Verdict>,
@@ -114,20 +114,6 @@ pub(crate) struct RenderContext {
     pub(crate) late: Arc<device_errors::late::ErrorSlot>,
 }
 
-/// The persistent buffer behind a storage root, and what tells it from any other.
-#[derive(Debug)]
-pub(super) struct RootBuffer {
-    pub(super) buffer: wgpu::Buffer,
-    /// The root's size. The buffer holds it rounded up to 4 bytes.
-    pub(super) span: u64,
-    /// Tells this buffer from every other one, the one that replaces it included,
-    /// so a shader's storage changes know which of its sets this buffer holds.
-    id: u64,
-    /// Lives as long as the registry holds this buffer. A shader's storage
-    /// changes keep a weak copy, so they forget a buffer that was replaced or dropped.
-    token: Arc<()>,
-}
-
 /// Frame-local scratch allocations cached on `RenderContext`. Cleared at
 /// the start of each `build_pass_draws` invocation and reused across
 /// frames so the per-frame draw-queue build doesn't churn allocations.
@@ -173,7 +159,7 @@ impl RenderContext {
             aligned_uniform_bindings: AtomicBool::new(false),
             writes_wgsl: AtomicBool::new(false),
             storage_registry: DashMap::new(),
-            span_warnings: DashSet::new(),
+            size_warnings: DashSet::new(),
             checked: DashMap::new(),
             features,
             limits: limits.clone(),
@@ -196,145 +182,6 @@ impl RenderContext {
             #[cfg(wasm)]
             late: Arc::default(),
         }
-    }
-
-    /// The persistent buffer behind the storage root `name`, with `shader`'s changes in it.
-    ///
-    /// It is created, or recreated at a new `span`, with the shader's whole root, and
-    /// holds `span` rounded up to 4 bytes, the size the root binds and reads back at. After
-    /// that, it takes only the word ranges `UniformStorage::list_changes` gives this buffer,
-    /// so the rest of the root keeps what a compute pass wrote, which a whole upload would lose.
-    pub(super) fn storage_buffer(
-        &self,
-        shader: &ShaderObject,
-        name: &str,
-        span: u64,
-    ) -> wgpu::Buffer {
-        let held = self.storage_registry.get(name).map(|entry| {
-            (
-                entry.span,
-                entry.buffer.clone(),
-                entry.id,
-                entry.token.clone(),
-            )
-        });
-        let existing = match held {
-            Some((held, buffer, id, token)) if held == span => Some((buffer, id, token)),
-            Some((held, ..)) => {
-                self.warn_span(name, held, span);
-                None
-            }
-            None => None,
-        };
-        let created = existing.is_none();
-        let (buffer, id, token) = existing.unwrap_or_else(|| self.create_root_buffer(name, span));
-        // An upgradable read blocks a `set` until the upload is recorded, so no change is lost.
-        let storage = shader.storage.upgradable_read();
-        // A new buffer starts zeroed and takes every range the shader changed, which equals its whole root.
-        let ranges = storage.list_changes(name, id);
-        if ranges.is_empty() && !created {
-            return buffer;
-        }
-        if let Some(bytes) = storage.get_bytes(name)
-            && !ranges.is_empty()
-        {
-            self.write_ranges(&buffer, &pools::pad_bytes(bytes), &ranges);
-        }
-        RwLockUpgradableReadGuard::upgrade(storage).record_upload(name, id, &token);
-        buffer
-    }
-
-    /// Warns once per root and size that shaders declare the storage root `name` at two sizes.
-    fn warn_span(&self, name: &str, held: u64, span: u64) {
-        if self.span_warnings.insert((name.to_string(), span)) {
-            log::warn!(
-                "Storage root `{name}` is declared at {span} bytes here and at {held} bytes in another shader. \
-                 A Renderer keeps one buffer per root name, so it makes a new buffer at each size, \
-                 and what a compute pass wrote there is lost. Give each root a name of its own, or declare it at one size."
-            );
-        }
-    }
-
-    /// Creates the buffer behind the storage root `name` at `span`, in place of any other,
-    /// and returns it with its id and token.
-    fn create_root_buffer(&self, name: &str, span: u64) -> (wgpu::Buffer, u64, Arc<()>) {
-        static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(&format!("Persistent Storage Buffer: {name}")),
-            size: pools::align_size(span),
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_DST
-                | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let token = Arc::new(());
-        let root = RootBuffer {
-            buffer: buffer.clone(),
-            span,
-            id,
-            token: token.clone(),
-        };
-        self.storage_registry.insert(name.to_string(), root);
-        (buffer, id, token)
-    }
-
-    /// Copies each of `ranges` of `bytes` to the same offset in `buffer`.
-    ///
-    /// The ranges are word-aligned, as buffer copies need.
-    /// One range goes through `write_buffer`. More go into one staging buffer, packed,
-    /// with one copy each, since each `write_buffer` stages its bytes in a buffer of its own.
-    /// The copies are submitted before the frame that binds `buffer`, as `write_buffer` is too.
-    fn write_ranges(&self, buffer: &wgpu::Buffer, bytes: &[u8], ranges: &[Range<usize>]) {
-        let slices: Vec<(usize, &[u8])> = ranges
-            .iter()
-            .filter_map(|range| {
-                let end = range.end.min(bytes.len());
-                bytes
-                    .get(range.start..end)
-                    .map(|slice| (range.start, slice))
-            })
-            .filter(|(_, slice)| !slice.is_empty())
-            .collect();
-        if let [(offset, slice)] = slices[..] {
-            self.queue.write_buffer(buffer, offset as u64, slice);
-            return;
-        }
-        let size: usize = slices.iter().map(|(_, slice)| slice.len()).sum();
-        if size == 0 {
-            return;
-        }
-        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Storage Ranges Staging Buffer"),
-            size: size as u64,
-            usage: wgpu::BufferUsages::MAP_WRITE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: true,
-        });
-        let Ok(mut view) = staging.slice(..).get_mapped_range_mut() else {
-            for (offset, slice) in slices {
-                self.queue.write_buffer(buffer, offset as u64, slice);
-            }
-            return;
-        };
-        let mut at = 0;
-        for (_, slice) in &slices {
-            view.slice(at..at + slice.len()).copy_from_slice(slice);
-            at += slice.len();
-        }
-        drop(view);
-        staging.unmap();
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Storage Ranges Upload"),
-            });
-        let mut at = 0;
-        for (offset, slice) in &slices {
-            let len = slice.len() as u64;
-            encoder.copy_buffer_to_buffer(&staging, at, buffer, *offset as u64, len);
-            at += len;
-        }
-        self.queue.submit([encoder.finish()]);
     }
 
     /// Refuses the step `label` with a `DeviceError` once the device is lost.

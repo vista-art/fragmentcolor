@@ -7,12 +7,11 @@ positions but need to keep distinct UVs, normals, or tangents (the typical
 case for sharp creases and texture seams).
 
 By default the mesh dedupes vertices by full attribute equality before
-producing an index array. That's fine for hand-built meshes, wrong for assets
-where two corners with identical positions must stay separate because
+producing an index array. That suits meshes you build by hand. It's wrong for
+assets where two corners with identical positions must stay separate because
 their other attributes differ. After `set_indices`, every vertex you added
-with `add_vertex` is packed in insertion order and the indices you supply
-are used verbatim. Call `clear_indices` to return to the auto-derived
-path.
+with `add_vertex` is packed in insertion order and the indices you supply are
+used verbatim. Call `clear_indices` to return to the auto-derived path.
 
 The list draws whole triangles of vertices the mesh holds. `Renderer.render`
 returns `MeshError::IndexRange` for an index past the last vertex, and

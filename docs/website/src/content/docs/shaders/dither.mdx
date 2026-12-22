@@ -54,8 +54,8 @@ fn bayer8x8(p: vec2<i32>) -> f32
 
 ## interleaved_gradient_noise
 
-Jorge Jimenez's IGN — a fast, blue-noise-flavored dither that breaks up
-banding without the regular grid look of Bayer matrices.
+Jorge Jimenez's IGN, a fast dither close to blue noise. It breaks up banding
+without the regular grid you see with Bayer matrices.
 
 ```wgsl
 fn interleaved_gradient_noise(p: vec2<f32>) -> f32

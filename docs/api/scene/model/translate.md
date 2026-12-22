@@ -1,9 +1,8 @@
 # Model::translate
 
 Move the Model by `offset` in world coordinates. Pre-multiplies the current
-transform by a translation matrix, so the result is independent of the
-Model's current rotation. `translate([1, 0, 0])` always moves one unit
-along the world X axis.
+transform by a translation matrix. Whatever the Model's rotation,
+`translate([1, 0, 0])` moves it one unit along the world X axis.
 
 An item that is NaN or an infinity returns `ModelError::NotFinite`, which
 names the call and the item, and the Model stays where it was. The other

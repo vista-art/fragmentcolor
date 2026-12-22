@@ -3,8 +3,8 @@ title: "Hash"
 description: A catalog of hash functions in the FragmentColor shader registry.
 ---
 
-A **hash function** turns a small input — a coordinate, a cell index, a
-seed integer — into a deterministic pseudo-random output. In a shader,
+A **hash function** turns a small input, such as a coordinate, a cell
+index or a seed integer, into a deterministic pseudo-random output. In a shader,
 that lets you generate procedural noise, jitter, value tables, and
 per-cell variation without sampling a texture and without any global
 state. The same input always produces the same output, so the result is
@@ -23,9 +23,9 @@ let main = r#"
 let shader = Shader::new(&["hash/hash12", main])?;
 ```
 
-Each preview below renders the hash output as a noise field — grayscale
-for scalar-returning hashes, RGB for vector-returning hashes — sampled
-across the 256x256 viewport. Float-input hashes are sampled on the UV
+Each preview below renders the hash output as a noise field across the
+256x256 viewport, in grayscale for hashes that return a scalar and in RGB
+for those that return a vector. Float-input hashes are sampled on the UV
 plane scaled up; integer-input hashes are sampled on a per-pixel grid
 key. Use these as building blocks for procedural patterns or tune the
 input scale to taste.
@@ -118,7 +118,7 @@ fn iqint1(n: u32) -> f32
 ## pcg
 
 PCG random integer hash, 1D to 1D. Pass the output to successive calls
-to step an RNG, or just use it as a stateless hash. Returns a `u32` —
+to step an RNG, or just use it as a stateless hash. Returns a `u32`;
 divide by `4294967295.0` to get a float in `[0, 1]`.
 
 ```wgsl

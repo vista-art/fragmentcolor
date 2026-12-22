@@ -10,16 +10,16 @@ between the normal and the light, at `ndl * 0.5 + 0.5`:
 - the middle colors the edge of the shadow
 - the right edge colors the faces turned straight at it
 
-The ramp's color times the base color is that light's diffuse term, so a
+The ramp's color times the base color is that light's diffuse term, and a
 colored ramp tints the shadows.
 
 The ramp takes over once it holds a texture wider than one texel. A texture
-one texel wide reads as no ramp, so the bands draw, with no error. The ramp
-samples its middle row, so a ramp one texel tall is enough. Its texture's
-own sampler applies: set `smooth: false` for hard steps between its texels.
-A source with no format of its own reads as sRGB, as a painted gradient is.
+one texel wide reads as no ramp: the bands draw, with no error. The ramp
+samples its middle row, and a ramp one texel tall is enough. Its texture's own
+sampler applies: set `smooth: false` for hard steps between its texels. A
+source with no format of its own reads as sRGB, as a painted gradient is.
 
-The ramp reads the light, not the mesh's UVs, so its
+The ramp reads the light, not the mesh's UVs. Its
 [`uv`](https://fragmentcolor.org/api/scene/materialmap#uv) and
 [`transform`](https://fragmentcolor.org/api/scene/materialmap#transform)
 return `MaterialError::NoUv`, which names the call, and change nothing.

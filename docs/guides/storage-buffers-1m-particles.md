@@ -1,14 +1,14 @@
 # Guide: Storage buffers (one million particles)
 
-Let's render a big crowd with minimal CPU work. We'll keep geometry tiny (a triangle)
-and drive positions/colors from a storage buffer, indexing by the instance index.
+Let's render a big crowd with minimal CPU work. Our geometry is a single tiny
+triangle. Its positions and colors come from a storage buffer that we index by instance.
 The same technique scales to millions of instances.
 
-Why this matters
+## Why this matters
 
 - Move instance data out of the mesh and into a storage buffer
-- Draw many copies with mesh.set_instance_count(N)
-- Update data by replacing a single byte blob: shader.set("particles", &bytes)
+- Draw many copies with `mesh.set_instance_count(n)`
+- Update them all with one call, `shader.set("particles", &bytes)`
 
 ```rust
 # // Hidden harness so this runs as a doctest and transpiles to other languages
@@ -30,18 +30,16 @@ let target = renderer.create_texture_target([64u32, 64u32]).await?;
 
 // 2) WGSL: storage-driven rendering. No per-instance attributes; we index by instance_index.
 let wgsl = r#"
-const N: u32 = 1000000; // sized storage array (bump for bigger stress tests)
-
 struct Particle { pos: vec2<f32>, col: vec4<f32> };
-struct Particles { data: array<Particle, N> };
 
-@group(0) @binding(0) var<storage, read> particles: Particles;
+// No length here: the bytes we set below decide how many particles it holds.
+@group(0) @binding(0) var<storage, read> particles: array<Particle>;
 
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) col: vec4<f32> };
 
 @vertex
 fn vs_main(@location(0) base: vec2<f32>, @builtin(instance_index) i: u32) -> VOut {
-  let p = particles.data[i];
+  let p = particles[i];
   var out: VOut;
   out.pos = vec4<f32>(base + p.pos, 0.0, 1.0);
   out.col = p.col;
@@ -57,8 +55,7 @@ let shader = Shader::new(wgsl)?;
 // 3) Provide a storage blob. WGSL aligns col (a vec4) to 16 bytes, so each Particle
 //    takes 32: pos at 0, 8 bytes of padding, col at 16.
 const STRIDE: usize = 32;
-let bytes_len = (STRIDE as u64 * 1_000_000u64) as usize; // full span for the shader’s N
-let mut blob = vec![0u8; bytes_len];
+let mut blob = vec![0u8; STRIDE * n as usize];
 // Optional: seed a few visible points near center in red/green/blue (kept minimal for speed)
 {
     let mut write_particle = |idx: usize, x: f32, y: f32, c: [f32; 4]| {
@@ -97,17 +94,17 @@ assert_eq!(image.len(), 64 * 64 * 4);
 # fn main() -> Result<(), Box<dyn std::error::Error>> { pollster::block_on(run()) }
 ```
 
-What's happening under the hood
+## What's happening under the hood
 
-- The storage root "particles" becomes a GPU buffer. We upload one big blob of bytes once.
-- The vertex shader fetches a Particle by instance_index and offsets a tiny triangle.
-- mesh.set_instance_count(n) draws n copies with no per-instance attributes.
+- The storage root `particles` becomes a GPU buffer, and we upload all of its bytes once.
+- In the vertex shader, we look up a `Particle` by `instance_index` and offset the triangle by it.
+- `mesh.set_instance_count(n)` draws `n` copies without any instance attributes.
 
-Pitfalls / gotchas
+## Pitfalls / gotchas
 
 - Pack bytes the way WGSL lays the struct out. A `vec4` aligns to 16 bytes, so `Particle { pos: vec2<f32>, col: vec4<f32> }` is 32 bytes with `col` at offset 16, though its fields add up to 24.
-- The WGSL array length is fixed at compile time. For interactive stress tests, set FC_PARTICLES to override the runtime instance count.
+- Pass whole particles. `shader.set` refuses a length that ends inside one, and a shader that needs the count reads `arrayLength(&particles)`.
 
-Next steps
+## Next steps
 
-- Continue to compute-driven-sim to update positions on the GPU each frame using a compute pass.
+- Continue to `compute-driven-sim.md` to update the positions on the GPU with a compute pass.

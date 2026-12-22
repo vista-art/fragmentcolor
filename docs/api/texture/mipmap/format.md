@@ -1,6 +1,6 @@
 # Mipmap::format
 
-Return the texture format the chain was built for: the `format` you passed to `build(...)`, with an alias such as `Rgba` returned as the concrete format it stands for, `Rgba8Unorm`. Useful when you receive a chain you didn't build yourself (passed in from another thread or stored in a cache) and need to confirm it matches the format your shader expects before uploading.
+Return the texture format the chain was built for: the `format` you passed to `build(...)`, with an alias such as `Rgba` returned as the concrete format it stands for, `Rgba8Unorm`. Use it when you get a chain you didn't build yourself, from another thread or a cache, to check that it matches the format your shader expects before you upload it.
 
 ## Example
 

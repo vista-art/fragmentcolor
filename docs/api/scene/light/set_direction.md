@@ -1,11 +1,10 @@
 # Light::set_direction
 
 Update the world-space direction. Defined for directional and spot lights
-only; returns `Ok(self)` for chaining. Calling this on a point light
-returns `Err(LightError::FieldNotApplicable { kind: Point, field:
-"set_direction" })` because point sources radiate omnidirectionally. The
-new value propagates live to every shader the Light has already been
-wired into; no re-attach needed.
+only; returns `Ok(self)` for chaining. Calling this on a point light returns
+`Err(LightError::FieldNotApplicable { kind: Point, field: "set_direction" })`
+because point sources radiate omnidirectionally. Every shader the Light
+reaches uses the new value at the next render.
 
 An item that is NaN or an infinity returns `LightError::NotFinite`, which
 names the call and the item, on any kind, and the light keeps the

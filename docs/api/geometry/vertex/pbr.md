@@ -6,14 +6,13 @@ reads (`NORMAL`, `UV0`, `COLOR0`, `UV1`, `TANGENT`) with a neutral identity
 default; chain `.set(...)` to override the slots a real mesh has data for.
 
 The defaults are the values
-[`Scene::load`](https://fragmentcolor.org/api/scene/scene#load) falls back
-to for a glTF primitive that lacks those attributes, with two exceptions.
-The loader computes a missing normal from the faces, where `Vertex::pbr`
-points every normal along +Z. And the loader copies a primitive's
-`TEXCOORD_0` into `UV1` when it has no `TEXCOORD_1`, where `Vertex::pbr`
-keeps `UV1` at `[0, 0]` after you set `UV0`, until you set `UV1` too.
-Useful for building PBR meshes by hand without spelling out every default
-attribute.
+[`Scene::load`](https://fragmentcolor.org/api/scene/scene#load) falls back to
+for a glTF primitive that lacks those attributes, with two exceptions. The
+loader computes a missing normal from the faces, where `Vertex::pbr` points
+every normal along +Z. And the loader copies a primitive's `TEXCOORD_0` into
+`UV1` when it has no `TEXCOORD_1`, where `Vertex::pbr` keeps `UV1` at `[0, 0]`
+after you set `UV0`, until you set `UV1` too. Use it to build PBR meshes by
+hand without spelling out every attribute.
 
 Defaults:
 

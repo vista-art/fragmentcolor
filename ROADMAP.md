@@ -54,7 +54,7 @@ Items found while reviewing 0.12.6, and the checks and error model that 0.13.0 b
 ### First, because 0.13.0 needs them
 
 - [x] Per-language hidden blocks in `docs/api` examples, so each language's platform setup moves from the transpilers into the docs page (0.12.6)
-- [ ] Runtime-sized storage arrays (`array<T>`), so one compute shader serves every length through `arrayLength`. `Buffer` needs them, and `convert_type` rejects them today. They ship with the 0.13.0 length rule, a whole number of elements
+- [x] Runtime-sized storage arrays (`array<T>`), so one compute shader serves every length through `arrayLength`. The bytes set give the array its length, a whole number of elements, and shaders that share a root by name share its length. `Buffer` builds on them (0.12.11)
 - [x] Atomics in storage buffers reflect as their scalar, so `layout()` and `set` cover every type from the start (0.12.6)
 - [ ] The `#[api]` trial, on a side branch: one attribute on `Shader` that writes the four binding layers with their docs, and the Swift and Kotlin overloads. It lives in a `fragmentcolor-macros` crate plus a small rules crate that `build.rs` also reads. On a no-go, 0.13.0 gets hand-written binding code
 
@@ -176,7 +176,7 @@ The breaks, detailed below: `add_mesh` on `Pass` takes a shader and an instance 
 ### Before coding starts
 
 - The four 0.12.x items under "First" are done, and the `#[api]` trial has its go or no-go
-- Every open question that fixes a 0.13.0 signature or rule is settled: the ones on scene nodes (Open decisions), and the remaining questions on `Pipeline`, shared data and the bindings
+- Every open question that fixes a 0.13.0 signature or rule is settled, which leaves the ones on `Pipeline`, shared data and the bindings
 - `v0.13.0-dev` is cut again from the 0.12 line after 0.12.6 publishes, since it lacks 378 commits of `v0.12.6-dev`. Its HDR commit carries over, and the 16-bit integer and parse message commits go to the 0.12 line
 
 ### Build order
@@ -288,7 +288,8 @@ Each of these adds a case to a public enum that a Rust `match` or a Swift `switc
 
 - [ ] Numbers spread over struct and array keys, in declaration order
 - [x] Bytes on any key with a fixed size, a root, a field or an item, in any root kind, of exactly the key's size (0.12.9)
-- [ ] Bytes on a runtime-sized array take a whole number of elements, and `read_storage` takes spans as `set` does (`"mail.items[0:n]"`)
+- [x] Bytes on a runtime-sized array take a whole number of elements (0.12.11)
+- [ ] `read_storage` takes spans as `set` does (`"mail.items[0:n]"`)
 - [ ] One key grammar on `Mesh`, `Buffer` and `Shader`. `[7].tint` is one instance, `[200:250].tint` a half-open span and `[200:].tint` runs to the end. `tint` with no index writes every instance and the start value new ones take. `Shader` keys start with the root: `particles[7].pos`, `particles.pos`. Today a key reaches one element at a time (`data.arr[3].field`). `tint`, `pos` and `particles` are example names a shader would declare
 - [ ] A value fills its key exactly: one value, or the span length times the slot size in bytes, and a bare key's one value copies everywhere. `set` never changes a count, an index past the end is a typed error, and instance keys end in a slot name. A bare `get` reads the start value: the identity for a matrix, zero otherwise
 - [x] A value converts by its slot's WGSL type, so a plain `7` fills a `u32` in every language. `Shader::set` converts uniforms, and `Vertex::set` and `Instance::set` values convert when the mesh attaches (0.12.6)
@@ -454,7 +455,7 @@ Today the app fills these names and core fills nothing.
 - [x] The scene's pass draws with a pooled depth target that matches the render target's size and sample count, and a depth target the app sets wins (0.12.7)
 - [ ] `SceneNode` is a handle that holds a local transform, a visibility flag, a name, glTF `extras`, models, cameras, lights and child nodes: `SceneNode::new()`, `add(&object)` and `remove(&object)` for a `Model`, `Camera`, `Light` or `SceneNode`, `models()`, `cameras()`, `lights()`, `nodes()`, `parent()`, `transform()`, `set_transform`, `translate`, `rotate`, `scale`, `world()`, `visible()`, `set_visible`, `name()`, `extras()` and `share()`. `name()` and `extras()` return `""` and `"{}"` on a node built by hand
 - [ ] Each instance under a node draws at `node.world() * model.transform() * slot`, where `world()` multiplies the transforms from the root down, parent on the left, as glTF composes nodes. A camera under a node sees through its own view matrix times the inverse of `node.world()`, a point or spot light sits at `node.world()` times its position, and a directional or spot light's direction turns with the node
-- [ ] A node has one parent. `add` returns a `SceneError` that names the node when it already has a parent or when the add would close a cycle. `SceneError` is `#[non_exhaustive]` and lifts into the binding errors with `#[from]`
+- [ ] A node has one parent. A model, camera or light can sit under several nodes and counts once under each, the way one mesh serves several models. `add` returns a `SceneError` that names the node when it already has a parent or when the add would close a cycle. `SceneError` is `#[non_exhaustive]` and lifts into the binding errors with `#[from]`
 - [ ] `set_visible(false)` on a node leaves out every model and light under it, keeps each one's own flag, and keeps its cameras in use
 - [ ] `node.share()` returns a copy of the tree with no parent: the same names, extras, transforms and flags, a new `Model` for each model through `model.share()`, and the same `Camera` and `Light` handles. The copies' models share meshes, so 100 copies of a car with a body and four wheel models draw in 2 draws
 - [ ] The node's `SceneObject` hook asks the hook of each model, camera and light under it for its entry and applies the node's world matrix. The pass recomposes only a subtree whose node or contents changed, so a still scene does no work after its first frame
@@ -679,17 +680,11 @@ Sources, read 2026-10-22: github.com/mmp/pbrt-v4-scenes, github.com/mmp/pbrt-v4,
 
 The plan follows each recommended answer until the question is settled.
 
-Settled: the earlier open questions, each on its recommendation, except the per-object API. `Camera` and `Light` stay handles that push nothing into shaders, `Renderer::load` is warm-up for any renderable, `Scene` is one pass through `scene.pass()`, USD lands in a 0.13.x patch after a license review and a wasm and mobile trial, and the custom data rules hold. Instancing lives on `Mesh`, with index views as documented sugar, a plain range on `pass.add_mesh` beside the shader's own mesh list, and a `Model` with no instance calls. `write_vertices`, `write_instances`, `set` and `layout()` are the verbs. A later shader never widens a mesh's instance slots: adding it fails with an error that names both shaders, unless a compelling case turns up. `Texture::write_region` stays beside `write`, which writes the whole texture through the same path. The parts of a model live one level up: `Model` stays one mesh and one material, and `SceneNode`, a handle in the scene layer, groups models, cameras, lights and child nodes, with `scene.nodes()` returning root nodes in place of the planned record. Nodes hold cameras and lights from 0.13.0, and a kept group draws mirrored instances with the opposite `front_face`. Also settled: the 0.13.0 additions, the 0.13.x tracks, 0.14 as light and surfaces, and the Reference scenes goal. Then the three Materials questions, on their recommendations: `Material` is an enum built with `From`, with no public trait. Toon light takes both, three `bands` by default and a `ramp_map()` that takes over once its texture is wider than one texel, so a ramp one texel wide reads as no ramp. The demo is the glTF fish with a style switcher.
+Settled: the earlier open questions, each on its recommendation, except the per-object API. `Camera` and `Light` stay handles that push nothing into shaders, `Renderer::load` is warm-up for any renderable, `Scene` is one pass through `scene.pass()`, USD lands in a 0.13.x patch after a license review and a wasm and mobile trial, and the custom data rules hold. Instancing lives on `Mesh`, with index views as documented sugar, a plain range on `pass.add_mesh` beside the shader's own mesh list, and a `Model` with no instance calls. `write_vertices`, `write_instances`, `set` and `layout()` are the verbs. A later shader never widens a mesh's instance slots: adding it fails with an error that names both shaders, unless a compelling case turns up. `Texture::write_region` stays beside `write`, which writes the whole texture through the same path. The parts of a model live one level up: `Model` stays one mesh and one material, and `SceneNode`, a handle in the scene layer, groups models, cameras, lights and child nodes, with `scene.nodes()` returning root nodes in place of the planned record. Nodes hold cameras and lights from 0.13.0, and a kept group draws mirrored instances with the opposite `front_face`. Also settled: the 0.13.0 additions, the 0.13.x tracks, 0.14 as light and surfaces, and the Reference scenes goal. Then the three Materials questions, on their recommendations: `Material` is an enum built with `From`, with no public trait. Toon light takes both, three `bands` by default and a `ramp_map()` that takes over once its texture is wider than one texel, so a ramp one texel wide reads as no ramp. The demo is the glTF fish with a style switcher. Then the three scene node questions, on their recommendations: `node.share()` keeps the same `Camera` and `Light` handles, a model, camera or light can sit under several nodes, and a pass keeps a node with `pass.add`, so nodes have no `add_to` in 0.13.0.
 
 Settled before that: one 0.13.0 with every item; `Scene`, `SceneObject`, `Pass::add`, `Renderer::load` and `Model` kept; no public `Batch`; `set_pipeline` with `pipeline()`; override constants through `set`; `add_plugin`; a sync `submit` with `initialize`; the JavaScript throw with `set_source`; magic uniforms; the mobile renames; HDR; the restart of `v0.13.0-dev`; the full package on every platform; the layers with a `build.rs` check; Cargo features for dependencies only, on by default; and loaders that return `Scene`, with no `Asset`. Settled earlier still: `Pipeline` and `Compare`, `Buffer` with write-through `set`, runtime-sized arrays first, core names in Swift and Kotlin with no aliases, plain JavaScript objects when possible, and integrations as platform-specific examples.
 
-A few more questions on `Pipeline`, shared data and the bindings are still open. The ones under Scene nodes set rules the scene work needs, and the Reference scenes goal raises the three under its heading below.
-
-### Scene nodes
-
-- **Cameras and lights in a copy: new handles, or the same ones?** Recommended: `node.share()` keeps the same `Camera` and `Light` handles, so each copy counts them once, and a copy that needs a light of its own removes the shared one and adds a new one. Why: new handles need a copy call on `Camera` and `Light`, since `Camera` has no getters for its projection, and a pass uses one camera anyway.
-- **A model, camera or light under two nodes: allowed, or an error?** Recommended: allowed, counting once under each, the way one mesh serves several models. Why: none of them has a parent link, since the 3D layer cannot name `SceneNode`, and only a crate-private hook through the seal could give them one.
-- **`add_to` on a node?** Recommended: none in 0.13.0, so a pass keeps a node with `pass.add`. Why: a node draws through the kept group, and a later `node.add_to(&pass)` only adds a call.
+A few more questions on `Pipeline`, shared data and the bindings are still open, and the Reference scenes goal raises the three under its heading below.
 
 ### Reference scenes
 
@@ -701,6 +696,8 @@ A few more questions on `Pipeline`, shared data and the bindings are still open.
 
 Latest moves:
 
+- **New in 0.12.11:** runtime-sized arrays in storage buffers, with the 0.13.0 length rule.
+- **Settled:** the three questions on scene nodes, on their recommendations: a copy shares the camera and light handles, a model, camera or light can sit under several nodes, and nodes have no `add_to` in 0.13.0.
 - **Surface channels, new in 0.14:** glTF's clearcoat, diffuse transmission, transmission with volume and IOR, iridescence, sheen, specular, anisotropy and emissive strength as `PbrMaterial` settings, with a `MaterialMap` wherever glTF gives the extension a texture, and volume scattering once its specification is final.
 - **Settled:** the three questions on materials, on their recommendations: the `Material` enum built with `From`, toon bands with a ramp that takes over when wider than one texel, and a style switcher as the demo, which runs on the glTF fish.
 - **New in 0.12.8:** `PbrMaterial`, `UnlitMaterial` and `ToonMaterial`, a `Shader` as the custom material, the `Material` enum, `MaterialMap`, the outline example, one error shape with one Errors page, and the style switcher demo.

@@ -1,16 +1,16 @@
 # Guide: Textures and sampling (a tiny 2×2 image)
 
-Now let’s introduce textures. We’ll upload a tiny 2×2 RGBA image and sample it in the fragment shader.
+Let's use a texture. We'll upload a tiny 2×2 RGBA image and sample it in the fragment shader.
 
-What we’ll build
+## What we'll build
+
 - A 64×64 offscreen target
 - A 2×2 RGBA texture
 - A shader that samples it with a default sampler
 
-Why this matters
-- Textures are the backbone of materials. Starting small keeps everything portable and fast.
+## Why this matters
 
-
+- Most materials start from a texture, and a tiny one is enough to learn how to bind it
 
 ```rust
 # // Hidden harness so this runs as a doctest and transpiles to other languages
@@ -60,14 +60,17 @@ assert_eq!(image.len(), 64 * 64 * 4);
 # fn main() -> Result<(), Box<dyn std::error::Error>> { pollster::block_on(run()) }
 ```
 
-What’s happening under the hood
-- The texture is uploaded to the GPU and bound for sampling.
-- If you don’t set a sampler, FragmentColor provides a sensible default.
-- set("tex", &Texture) wires up the view and sampler for you.
+## What's happening under the hood
 
-Pitfalls / gotchas
+- FragmentColor uploads the texture to the GPU and binds it for sampling.
+- If you don't set a sampler, you get a default one.
+- `set("tex", &texture)` binds both the view and the sampler.
+
+## Pitfalls / gotchas
+
 - Declare both `texture_2d<f32>` and `sampler` in the same group to use `textureSample`.
-- For nearest vs smooth filtering or wrap vs clamp, see Texture::set_sampler_options.
+- To choose between nearest and smooth filtering, or between wrap and clamp, see `Texture::set_sampler_options`.
 
-Next steps
-- Continue to materials.md to draw the same geometry with different textures in one pass.
+## Next steps
+
+- Continue to `materials.md` to draw the same geometry with different textures in one pass.

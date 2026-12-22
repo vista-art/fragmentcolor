@@ -13,12 +13,12 @@ the pass that declares the light roots, both the ones already there and
 the ones added afterwards, through a Model or
 [`add_shader`](https://fragmentcolor.org/api/core/pass#add_shader).
 
-Camera and Light hold Arc-shared state, so a later `camera.look_at(...)`
-or `light.set_color(...)` reaches those shaders with no further `add`
-call.
+Camera and Light hold Arc-shared state. When you call `camera.look_at(...)` or
+`light.set_color(...)` later, those shaders see the change without another
+`add`.
 
-The pass holds every Light added to it, so a Light keeps lighting after
-the caller drops its handle.
+The pass holds every Light you add to it, and the Light keeps lighting after
+you drop your handle.
 
 Returns `Result<&Pass, PassError>`. A Model fails at attach time when
 the Mesh layout doesn't match the Material's shader, and with
