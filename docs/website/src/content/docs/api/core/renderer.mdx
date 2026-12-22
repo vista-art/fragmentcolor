@@ -1120,10 +1120,10 @@ lang="kotlin"
 
 ### Renderer::read_storage \{#read_storage\}
 
-Round-trip the GPU-side bytes of a [`Shader`](/api/core/shader)'s
-storage binding back to the CPU. Submits any pending uploads, copies the
-storage buffer into a pooled readback staging buffer, maps it, and returns
-the bytes.
+Read the bytes of a [`Shader`](/api/core/shader)'s
+storage binding back from the GPU. The call submits any pending uploads,
+copies the storage buffer into a readback buffer, waits for the copy, and
+returns the bytes.
 
 `binding` names a storage root, or a field or an item of one, as a
 [`Shader::set`](/api/core/shader#set) key does,
@@ -1131,23 +1131,23 @@ such as `"swarm.values[1]"`. A field or an item copies only the 4-byte words
 that hold it and returns only its own bytes. A runtime-sized array reads back
 at the length its buffer has, whichever shader set it.
 
-This is the only way to observe what a compute pass *wrote* into a storage
-binding. [`Shader::get`](/api/core/shader) returns
-what was last set on the CPU side, so GPU writes don't show up through it.
-A [`Shader::set`](/api/core/shader#set) on a field
-or an item of the root uploads only the 4-byte words that hold it at the next
-render that binds it, so the rest of the root keeps what a compute pass wrote
+This is the only way to see what a compute pass wrote into a storage binding.
+[`Shader::get`](/api/core/shader) returns what you
+last set on the CPU side, and GPU writes don't show up through it. A
+[`Shader::set`](/api/core/shader#set) on a field or
+an item of the root uploads only the 4-byte words that hold it at the next
+render that binds it. The rest of the root keeps what a compute pass wrote
 there. Setting one `f16` also writes the `f16` that shares its word, from the
 shader's copy. When two Renderers draw one shader, each uploads only the sets
 it hasn't taken yet and keeps what its own passes wrote. The whole root goes
 up, over what the pass wrote, when raw bytes replace it, and when the render
 creates the buffer or recreates it at a new size, as two shaders that declare
-the root at different sizes make it do. A new length for a runtime-sized
-array uploads its items alone, so the fields before the array keep what the
-pass wrote. Two shaders that declare the root at the same size share one
-buffer. The first render of either on a buffer the other created uploads each
-field and item it ever set, except what newer bytes on a shared runtime-sized
-array replaced.
+the root at different sizes make it do. A new length for a runtime-sized array
+uploads its items alone, and the fields before the array keep what the pass
+wrote. Two shaders that declare the root at the same size share one buffer.
+The first render of either on a buffer the other created uploads each field
+and item it ever set, except what newer bytes on a shared runtime-sized array
+replaced.
 
 `read_storage` returns a Promise in JS, is `async` in Swift and `suspend`
 in Kotlin, and blocks until the bytes arrive in Python. Only the web yields
@@ -1177,10 +1177,10 @@ no storage root of that name, when no render pass has bound the root yet
 it at another size. A field the root doesn't have, or an item past the
 array's end, throws the `ShaderError` that `Shader::set` throws for it.
 
-In JavaScript, `readStorage` waits for the frames rendered before it to
-report their GPU errors and throws the first one, as
+In JavaScript, `readStorage` waits for the frames rendered before it to report
+their GPU errors and throws the first one, as
 [`Renderer::render`](/api/core/renderer#render)
-describes. An error throws only once, so when another call, such as the next
+describes. An error throws only once. When another call, such as the next
 `render`, has already thrown it, `readStorage` returns the bytes the failed
 frame left behind.
 

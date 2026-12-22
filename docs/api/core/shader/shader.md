@@ -173,11 +173,11 @@ struct Buf { a: vec4<f32> };
 @group(0) @binding(0) var<storage, read> ssbo: Buf;
 ```
 
-Read-only buffers bind with `read-only` storage access; `read_write` allows writes where the device supports it. Each binding is visible to the stages whose entry points use it, so a fragment entry point can write a storage buffer or texture on a device with writable fragment storage. CPU-side updates use the same `shader.set("path", value)` API as uniforms, with array indexing (e.g. `buf.items[2].v`). Buffer byte spans are computed from the WGSL shape (arrays and structs honor stride and alignment automatically).
+Read-only buffers bind with `read-only` storage access; `read_write` allows writes where the device supports it. Each binding is visible to the stages whose entry points use it, and a fragment entry point can write a storage buffer or texture on a device with writable fragment storage. CPU-side updates use the same `shader.set("path", value)` API as uniforms, with array indexing (e.g. `buf.items[2].v`). Buffer byte spans are computed from the WGSL shape (arrays and structs honor stride and alignment automatically).
 
 ### Runtime-sized arrays
 
-A storage root can be an array with no length, `array<T>`, or a struct that ends in one. The bytes you pass to `set` decide how many items it holds, and the shader reads that count with `arrayLength`, so one shader serves every length.
+A storage root can be an array with no length, `array<T>`, or a struct that ends in one. The bytes you pass to `set` decide how many items it holds, and the shader reads that count with `arrayLength`. One shader serves every length.
 
 ```wgsl
 struct Particle { pos: vec2<f32>, vel: vec2<f32> };
@@ -191,7 +191,7 @@ fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 ```
 
-A `Particle` takes 16 bytes, so `shader.set("swarm.items", bytes)` with 1600 bytes gives the array 100 items and leaves `step` alone. `shader.set("swarm", bytes)` takes the whole struct, the 8 bytes before the first item included. Later bytes can make the array longer or shorter. The renderer then puts a new buffer behind the root and builds no new pipeline.
+A `Particle` takes 16 bytes. `shader.set("swarm.items", bytes)` with 1600 bytes gives the array 100 items and leaves `step` alone. `shader.set("swarm", bytes)` takes the whole struct, the 8 bytes before the first item included. Later bytes can make the array longer or shorter. The renderer then puts a new buffer behind the root and builds no new pipeline.
 
 The array starts with a single zero item, the fewest WebGPU binds. Two layouts ask for more:
 
@@ -204,9 +204,9 @@ The array starts with a single zero item, the fewest WebGPU binds. Two layouts a
 
 A `Renderer` keeps one GPU buffer for each storage root name, which every shader that declares the root shares. A compute pass that writes `particles` and a render pass that reads `particles` therefore see the same data with no copy. Two simulations that run side by side need roots of different names, such as `fluid` and `smoke`, or they write over each other's state. A shader that declares the root at another size replaces its buffer, which drops what earlier passes wrote there, and FragmentColor logs a warning once for each root and size. `Renderer::read_storage` then refuses the shader whose size the buffer no longer holds, since its bytes are gone.
 
-Shaders that share a runtime-sized array share its length. The latest bytes set on any of them give it its length and its items, whichever pass comes first, and a single item or field set after those bytes keeps its value. When two shaders set the same item, the one whose first pass comes later decides. A shader that fixes the array's length shares it while the sizes agree, and its bytes go up as single items do. A shader that never sets the root takes the length the buffer has, so the pass that draws `particles` needs no bytes of its own. An item key counts the items in the shader's own copy, so set single items on the shader that set the array.
+Shaders that share a runtime-sized array share its length. The latest bytes set on any of them give it its length and its items, whichever pass comes first, and a single item or field set after those bytes keeps its value. When two shaders set the same item, the one whose first pass comes later decides. A shader that fixes the array's length shares it while the sizes agree, and its bytes go up as single items do. A shader that never sets the root takes the length the buffer has, and the pass that draws `particles` needs no bytes of its own. An item key counts the items in the shader's own copy. Set single items on the shader that set the array.
 
-A `set` on a field or an item uploads only its bytes at the next render that binds the root, so a compute pass keeps the rest. The [`set`](https://fragmentcolor.org/api/core/shader#set) page lists when the whole root goes up.
+A `set` on a field or an item uploads only its bytes at the next render that binds the root, and the rest keeps what a compute pass wrote. The [`set`](https://fragmentcolor.org/api/core/shader#set) page lists when the whole root goes up.
 
 ## Explicit layouts
 

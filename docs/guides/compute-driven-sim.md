@@ -1,14 +1,14 @@
-# Guide: Compute‑driven simulation (update on the GPU)
+# Guide: Compute-driven simulation (update on the GPU)
 
-Let's move the particle update to run entirely in the GPU!
+Let's move the particle update to the GPU!
 
-A compute pass will nudge positions in place (simple gravity),
-and then a render pass will draw them. No per‑frame CPU uploads.
+We'll nudge the positions in place with a compute pass (simple gravity),
+then draw them with a render pass. The CPU uploads nothing after the first frame.
 
-Why this matters
+## Why this matters
 
 - Keep large buffers on the GPU and update them in place
-- Separate concerns: one compute pass, one render pass, rendered in order
+- Split the work into one compute pass and one render pass
 
 ```rust
 # async fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -144,17 +144,17 @@ assert_eq!(image.len(), 64 * 64 * 4);
 # fn main() -> Result<(), Box<dyn std::error::Error>> { pollster::block_on(run()) }
 ```
 
-What's happening under the hood
+## What's happening under the hood
 
-- The compute pass updates positions/velocities in persistent storage buffers (kept by the renderer).
-- The render pass reads positions + colors and draws n instances. Its shader never sets `positions`: both shaders declare a root of that name, so they share one buffer at one length.
-- Both passes run in the order they appear in the slice passed to render().
+- The compute pass updates positions and velocities in storage buffers that the renderer keeps between frames.
+- The render pass reads positions and colors and draws `n` instances. We never set `positions` on its shader. Both shaders declare a root of that name, and that's how they share one buffer at one length.
+- Both passes run in the order you list them in `render`.
 
-Pitfalls / gotchas
+## Pitfalls / gotchas
 
-- The bytes of each blob give its array a length, and `arrayLength` reads it in the shader. Keep the blobs the same number of items long, since the shaders index them together.
-- Use set_compute_dispatch to cover your active instance count (n).
+- The bytes of each blob give its array a length, and `arrayLength` reads it in the shader. Give each blob the same number of items, since the shaders index them together.
+- Dispatch enough workgroups with `set_compute_dispatch` to cover all `n` particles.
 
-Next steps
+## Next steps
 
-- Try multipass-with-shadows to layer passes creatively (e.g., a simple cast‑shadow pass followed by the main pass).
+- Add a third pass, such as a shadow pass that runs before the main one.
