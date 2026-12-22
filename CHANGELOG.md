@@ -26,9 +26,11 @@ A patch release that lets one shader read a storage array of any length. Every p
 - `list_keys` waits for a `set` on another thread, where it returned an empty list.
 - When the shaders of one render declare a storage root at two sizes, the passes of each size share one buffer, where every change of size started a new one.
 
-### Docs
+### Website and docs
 
-- The guides on storage buffers and compute-driven simulation use runtime-sized arrays, so the particle count lives in one place.
+- The website's playground opens on the Shapes demo, and each demo says what you can do in it.
+- The tutorials, guides and API reference read in shorter, plainer sentences.
+- The guides on storage buffers and compute-driven simulation use runtime-sized arrays, which keeps the particle count in one place.
 
 ## 0.12.10: Free-threaded wheels
 
