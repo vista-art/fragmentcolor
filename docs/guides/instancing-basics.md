@@ -1,12 +1,12 @@
 # Guide: Instancing basics (small swarm)
 
 Let's draw the same tiny triangle many times, each with its own offset and tint.
-This introduces per‑instance attributes, a simple way to place many copies of the same geometry.
+We'll do it with instance attributes, a simple way to place many copies of the same geometry.
 
 ## Why this matters
 
 - One mesh, many instances: efficient and readable
-- Instance attributes let you move and color copies independently
+- You can move and color each copy on its own
 
 ```rust
 # // Hidden harness so this runs as a doctest and transpiles to other languages
@@ -75,14 +75,14 @@ assert_eq!(target.size().height, 64);
 ## What's happening under the hood
 
 - The mesh provides one set of vertices (the triangle) plus a list of instances.
-- The shader declares which attributes it needs at each @location; FragmentColor validates and binds them.
-- At draw time, the GPU runs the vertex stage once per instance and composes pos + offset.
+- You declare the attributes you need in the shader, each at its own `@location`, and FragmentColor validates and binds them.
+- At draw time, the GPU runs the vertex stage for each vertex of each instance, where we add `offset` to `pos`.
 
 ## Pitfalls / gotchas
 
-- Match your attribute names and types: here we used "offset" (vec2) and "tint" (vec4).
+- Match your attribute names and types. Here we used `offset` (`vec2`) and `tint` (`vec4`).
 - Locations must be unique; if you later add UVs or normals, pick different indices.
 
 ## Next steps
 
-- Move on to uniforms-and-push-constants to parameterize your shader with simple values.
+- Move on to `uniforms-and-push-constants.md` to give your shader a couple of knobs.

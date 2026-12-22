@@ -2,18 +2,17 @@
 
 FragmentColor ships a thin wrapper around [winit](https://docs.rs/winit/)
 called [`App`](https://docs.rs/fragmentcolor/latest/fragmentcolor/struct.App.html)
-that's the recommended way to drive a windowed renderer in Rust. It owns
-the event loop, hides winit's lifecycle (pre-init → resumed → resize →
-redraw), and exposes a small set of `on_*` callbacks so the app code
-stays focused on what to render.
+that's the recommended way to drive a windowed renderer in Rust. You
+register a few `on_*` callbacks, and `App` takes care of the event loop
+and winit's lifecycle (pre-init → resumed → resize → redraw).
 
 `App` is Rust-only. It depends on winit, which requires main-thread
 ownership of the event loop. Python, JS, Swift, and Kotlin each have
 their own native answers; see the other pages in this guide for those.
 
 The cross-platform contract (`Renderer`, `Pass`, `Scene`, `Material`,
-`Mesh`, `Camera`, `Light`) is identical across runtimes. The five
-sections below show how to wire them into the Rust event loop.
+`Mesh`, `Camera`, `Light`) is identical across runtimes. In the five
+sections below, you wire them into the Rust event loop.
 
 ## 1. Wire the Renderer to a window
 
@@ -29,15 +28,15 @@ app.add_window(WindowAttributes::default().with_title("My App"));
 # }
 ```
 
-`add_window` queues a window blueprint; the actual surface comes up
-inside winit's `resumed` lifecycle once the OS hands the app the right
-to create one. `App` does that on your behalf and wires the resulting
-`RenderTarget` to the window id.
+`add_window` queues a window blueprint. The actual surface can only be
+created later, inside winit's `resumed` callback, once the OS allows it.
+`App` does that on your behalf and ties the resulting `RenderTarget` to
+the window id.
 
 ## 2. Run async setup
 
-Loading textures, building a `Scene`, decoding a `.glb`: all the work
-that needs the renderer up but only runs once goes into `on_start`. It
+In `on_start`, do the work that needs the renderer but only runs once,
+such as loading textures, building a `Scene` or decoding a `.glb`. It
 fires after windows are created and gets the list of `Arc<Window>`
 handles for any per-window setup.
 
@@ -118,8 +117,8 @@ the next frame renders the new view without re-adding the camera.
 ## 4. Event handlers (resize, input, …)
 
 The window's aspect ratio changes whenever the user drags the corner.
-Pair `on_resize` with `Camera::set_aspect` so the projection stays
-square. Same Arc-shared backing, no Scene rebuild.
+Call `Camera::set_aspect` in `on_resize` to keep the projection square.
+You don't have to rebuild the `Scene`.
 
 ```rust,no_run
 # struct PreviewState { scene: fragmentcolor::Scene, camera: fragmentcolor::Camera, start_time: std::time::Instant }
@@ -173,6 +172,5 @@ directly from there.
 - You need multi-window with significantly different render strategies
   per window.
 
-In all three cases the cross-platform `Renderer` / `Pass` / `Scene`
-APIs work the same. Just drive `renderer.render(...)` from wherever
-your loop ticks. `App` is one shim; you can write your own.
+In all three cases you use `Renderer`, `Pass` and `Scene` the same way.
+Call `renderer.render(...)` from wherever your loop ticks.

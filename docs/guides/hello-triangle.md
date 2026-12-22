@@ -1,17 +1,17 @@
 # Guide: Hello Triangle (first pixels)
 
-Let's draw our very first pixels. We'll render a fullscreen triangle into a tiny offscreen image. No window needed, so this runs cleanly in tests and CI.
+Let's draw our very first pixels. We'll render a fullscreen triangle into a tiny offscreen image. You don't need a window, which makes this a good fit for tests and CI.
 
-What we'll build
+## What we'll build
 
-- A Renderer and a 64×64 offscreen Target
+- A `Renderer` and a 64×64 offscreen `Target`
 - A tiny shader that paints a color
-- One Pass that draws once
+- One `Pass` that draws once
 
-Why this matters
+## Why this matters
 
-- It shows the core flow: Shader → Pass → render(Target)
-- It introduces the Shader, the heart of FragmentColor. Set values by name and it “just works”
+- You see the core flow: `Shader` → `Pass` → `render`
+- You meet the `Shader`, the heart of FragmentColor, and give it values by name
 
 ```rust
 # // Hidden harness so this runs as a doctest and transpiles to other languages
@@ -19,7 +19,7 @@ Why this matters
 # async fn run() -> Result<(), Box<dyn std::error::Error>> {
 use fragmentcolor::{Renderer, Shader, Pass, Target};
 
-// 1) Renderer + offscreen target (headless and CI‑safe)
+// 1) Renderer + offscreen target (headless and CI-safe)
 let renderer = Renderer::new();
 let target = renderer.create_texture_target([64u32, 64u32]).await?;
 
@@ -54,18 +54,18 @@ assert_eq!(target.size().height, 64);
 # fn main() -> Result<(), Box<dyn std::error::Error>> { pollster::block_on(run()) }
 ```
 
-What's happening under the hood
+## What's happening under the hood
 
-- The Renderer sets up GPU state when first used.
-- Shader parses your WGSL and exposes variables as simple set("name", value) calls.
-- A Pass groups shaders. Rendering the pass records commands and produces an image.
+- The `Renderer` sets up the GPU the first time you use it.
+- FragmentColor parses your WGSL, and you reach each variable in it with `set("name", value)`.
+- A `Pass` groups shaders. When you render it, you get an image.
 
-Pitfalls / gotchas
+## Pitfalls / gotchas
 
 - Make sure your shader has both a vertex and fragment entry point.
 - Colors are premultiplied alpha by default.
-- Offscreen targets are RGBA8; get_image() returns tightly packed RGBA pixels.
+- Offscreen targets are RGBA8, and `get_image` returns tightly packed RGBA pixels.
 
-Next steps
+## Next steps
 
-- Continue to Textures and Sampling to bind an image and sample it in the fragment stage: textures-and-sampling.md
+- Continue to `textures-and-sampling.md` to bind an image and sample it in the fragment stage.

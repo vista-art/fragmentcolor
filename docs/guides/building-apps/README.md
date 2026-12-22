@@ -6,9 +6,8 @@ differs is how the **render loop** ticks: each runtime has its own
 ownership model for the event loop and its own conventions for window /
 canvas / surface management.
 
-This guide collects the canonical pattern for each supported runtime.
-Every page follows the same five-section shape so callers can map
-between them:
+Here you'll find a pattern for each supported runtime. Every page has the
+same five sections, and you can compare one runtime with another:
 
 1. Wire the renderer to a window / canvas / surface
 2. Run async setup (load textures, build the Scene, create targets)
@@ -16,8 +15,8 @@ between them:
 4. Event handlers (resize, input, lifecycle)
 5. Drive the render loop
 
-The cross-platform contract is what's shared. The loop and event
-plumbing is what's idiomatic per runtime.
+The calls into FragmentColor stay the same. Only the loop and the event
+handling follow each runtime's idiom.
 
 ## Per-platform tutorials
 
@@ -30,9 +29,8 @@ plumbing is what's idiomatic per runtime.
 | Kotlin (Android) | `GLSurfaceView.onDrawFrame` | `Renderer.render` |
 | Swift (iOS) | `MTKView.draw(in:)` | `Renderer.render` |
 
-Rust is documented today. Python (RenderCanvas), JavaScript (RAF), Kotlin
-(GLSurfaceView), and Swift (MTKView) follow the same five-section shape and
-ship as they're written.
+Only the Rust page exists so far. Pages for Python (RenderCanvas),
+JavaScript (RAF), Kotlin (GLSurfaceView), and Swift (MTKView) are planned.
 
 ## Where the cross-platform parts live
 
@@ -48,5 +46,5 @@ is documented in [`docs/api/`](../../api/). The platforms differ on:
   JS / Python idiomatically close over their state in callbacks; Android
   and iOS lean on the framework's view-controller / activity lifecycle.
 
-Everything else (Scene construction, Material builders, vertex layout,
-lighting, transparency, glTF loading) maps 1:1 across runtimes.
+You write everything else the same way in every runtime, from building a
+`Scene` and its materials to loading glTF.
